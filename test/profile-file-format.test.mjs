@@ -2,9 +2,10 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parseProfileFile } from '../src/modules/tcl-profile.js';
+import { parseProfileFile, UNSUPPORTED_PROFILE_FILE } from '../src/modules/tcl-profile.js';
 
 const tclText = readFileSync(new URL('./fixtures/visualizer-profile.tcl', import.meta.url), 'utf8');
+const simpleTclText = readFileSync(new URL('./fixtures/de1app-simple-pressure.tcl', import.meta.url), 'utf8');
 
 const jsonProfile = {
     title: 'Some JSON Profile',
@@ -61,7 +62,34 @@ test('a .json name wins over the sniff, so a mislabelled file reports a JSON err
     assert.throws(() => parseProfileFile('profile.json', tclText), SyntaxError);
 });
 
-test('a file that is neither format throws rather than returning a partial profile', () => {
-    assert.throws(() => parseProfileFile('notes.txt', 'just some prose about espresso'));
-    assert.throws(() => parseProfileFile('empty.tcl', ''));
+test('a picked file that is neither format is rejected with the uploadable-types reminder', () => {
+    const cases = [
+        ['shot.png', '\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR'],
+        ['notes.txt', 'just some prose about espresso'],
+        ['readme.md', '# Espresso notes\n\nsome text'],
+        ['screenshot', 'JFIF binary-ish bytes'],
+    ];
+    for (const [name, body] of cases) {
+        assert.throws(() => parseProfileFile(name, body), { message: UNSUPPORTED_PROFILE_FILE }, name);
+    }
+});
+
+test('a name that states the format keeps its own parser error, not the reminder', () => {
+    assert.throws(() => parseProfileFile('profile.json', '{"title": "Half a pro'), SyntaxError);
+    assert.throws(() => parseProfileFile('empty.tcl', ''), (err) => {
+        assert.notEqual(err.message, UNSUPPORTED_PROFILE_FILE);
+        return /empty/i.test(err.message);
+    });
+});
+
+test('a real Tcl profile is never mistaken for an unsupported file', () => {
+    for (const name of ['Londinium.tcl', 'download', 'profile.tcl']) {
+        assert.doesNotThrow(() => parseProfileFile(name, tclText), name);
+        assert.doesNotThrow(() => parseProfileFile(name, simpleTclText), name);
+    }
+});
+
+test('a .tcl file with profile keys but no steps keeps its specific parser error', () => {
+    assert.throws(() => parseProfileFile('broken.tcl', 'profile_title {No Steps}\nauthor JW\n'),
+        (err) => err.message !== UNSUPPORTED_PROFILE_FILE && /advanced_shot/.test(err.message));
 });

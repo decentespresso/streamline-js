@@ -1329,7 +1329,7 @@ export async function handleProfileUpload(event) {
 
     } catch (error) {
         logger.error('Failed to upload profile:', error);
-        showToast(`Error uploading profile: ${error.message}`,5000,'error');
+        showToast(`${getTranslation('# Errors').replace(/^#\s*/, '')}: ${getTranslation(error.message)}`, 5000, 'error');
     } finally {
         // Reset the input so the user can upload the same file again
         event.target.value = '';

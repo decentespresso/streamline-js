@@ -2030,7 +2030,7 @@ function renderSettingsTab() {
                     // '# Errors' is a section-header row in the translation sheet,
                     // so every cell carries a literal '# ' ("# Fehler", "# 错误").
                     // Strip it — the translated word is what we want, not the hash.
-                    showToast(`${getTranslation('# Errors').replace(/^#\s*/, '')}: ${err.message}`, 4000, 'error');
+                    showToast(`${getTranslation('# Errors').replace(/^#\s*/, '')}: ${getTranslation(err.message)}`, 4000, 'error');
                 }
             };
             fileInput.click();
