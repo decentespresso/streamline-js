@@ -11,7 +11,7 @@ import { applyFlowCalibrationForProfile, getFlowCalibrationBaseline, pickFlowCal
     FLOW_CAL_KEYS, FLOW_CAL_DEFAULTS } from './flow-calibration.js';
 import { loadECharts } from './echarts-loader.js';
 import { renderChart } from './echarts-renderer.js';
-import { parseTclProfile, isLikelyTclProfile } from './tcl-profile.js';
+import { parseProfileFile } from './tcl-profile.js';
 import { FIELD_LIMITS, EXIT_TYPES, EXIT_UNIT_MAP, EXIT_STEP_MAP, EXIT_MAX_MAP, DEFAULT_LIMITER_RANGE } from './profile-field-limits.js';
 
 // ─── State ──────────────────────────────────────────────────────────────────
@@ -2006,7 +2006,12 @@ function renderSettingsTab() {
                 fileInput = document.createElement('input');
                 fileInput.type = 'file';
                 fileInput.id = 'pe-upload-input';
-                fileInput.accept = '.json,.tcl';
+                // No accept filter, same reasoning as the firmware picker: on
+                // Android the accept list becomes a MIME filter the document
+                // provider has to agree with, and Downloads/Drive report a .tcl
+                // profile as octet-stream -- which greys out the very file the
+                // user came to pick. parseProfileFile sorts the format out from
+                // the name and the content instead.
                 fileInput.style.display = 'none';
                 document.body.appendChild(fileInput);
             }
@@ -2016,15 +2021,7 @@ function renderSettingsTab() {
                 if (!file) return;
                 try {
                     const text = await file.text();
-                    // Legacy de1app/Visualizer profiles are Tcl, not JSON — branch on
-                    // the extension first, and fall back to sniffing the content (a
-                    // JSON profile always starts with '{') for a misnamed file, so
-                    // this one button still handles both formats. The Tcl branch is
-                    // converted to this app's JSON profile shape entirely in
-                    // tcl-profile.js — nothing downstream of this point (including
-                    // validateProfileStructure and reloadEditorWithProfile) ever sees Tcl.
-                    const isTcl = /\.tcl$/i.test(file.name || '') || (!/\.json$/i.test(file.name || '') && isLikelyTclProfile(text));
-                    const parsed = isTcl ? parseTclProfile(text) : JSON.parse(text);
+                    const parsed = parseProfileFile(file.name, text);
                     const validation = validateProfileStructure(parsed);
                     if (!validation.isValid) throw new Error(validation.errorMessage);
                     reloadEditorWithProfile(parsed, null);

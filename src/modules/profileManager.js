@@ -16,6 +16,7 @@ import { profileSendBlocked, setPendingProfileSend, clearPendingProfileSend } fr
 import { profileAtBrewTemp } from './brew-temp.js';
 import { profileFingerprint } from './dye-selection.js';
 import { workflowHoldsProfile } from './wake-profile.js';
+import { parseProfileFile } from './tcl-profile.js';
 
 /**
  * Rename a profile by ID
@@ -1302,7 +1303,7 @@ export async function handleProfileUpload(event) {
 
     try {
         const fileContent = await file.text();
-        const profile = JSON.parse(fileContent);
+        const profile = parseProfileFile(file.name, fileContent);
 
         // Enhanced client-side validation before sending
         const validationResult = validateProfileStructure(profile);

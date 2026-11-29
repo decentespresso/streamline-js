@@ -71,6 +71,7 @@ Use `node scripts/i18n_audit.mjs` as an audit, not as an automatic rewrite. Revi
 - Test touch and mouse paths for controls that support both.
 - Avoid hover-only affordances.
 - Consider virtual-keyboard viewport changes for editor and numeric-input work.
+- Do not put an extension `accept` filter on a `<input type="file">`. On Android it becomes a MIME filter the document provider has to agree with, and Downloads/Drive report uncommon extensions (`.tcl`, `.dat`) as `application/octet-stream`, so the picker greys out the file the user came for. Sniff the format after the pick instead -- profile uploads go through `parseProfileFile` in `src/modules/tcl-profile.js`.
 - Use semantic buttons and labels even when the visual design is custom.
 
 ## Visual Change Checklist

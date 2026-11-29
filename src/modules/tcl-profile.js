@@ -429,3 +429,14 @@ export function isLikelyTclProfile(text) {
     const trimmed = text.trimStart();
     return trimmed.length > 0 && trimmed[0] !== '{';
 }
+
+// Every "user picked a profile file" path routes through here, so .tcl and
+// .json behave identically everywhere. A known extension decides; otherwise the
+// content sniff does, because Android pickers hand back Drive/Downloads copies
+// whose names lost the extension. Always returns this app's JSON profile shape.
+export function parseProfileFile(fileName, text) {
+    const name = typeof fileName === 'string' ? fileName : '';
+    if (/\.tcl$/i.test(name)) return parseTclProfile(text);
+    if (/\.json$/i.test(name)) return JSON.parse(text);
+    return isLikelyTclProfile(text) ? parseTclProfile(text) : JSON.parse(text);
+}
