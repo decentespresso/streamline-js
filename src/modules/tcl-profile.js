@@ -430,21 +430,10 @@ export function isLikelyTclProfile(text) {
     return trimmed.length > 0 && trimmed[0] !== '{';
 }
 
-// Translation key, not a sentence to reword at the call site: both upload
-// handlers run it through getTranslation.
 export const UNSUPPORTED_PROFILE_FILE = 'Only .json and .tcl profile files can be uploaded.';
 
-// Second gate for the sniff path only, because isLikelyTclProfile merely rules
-// JSON out: without a positive signal a photo counts as Tcl and the user gets
-// 'missing "profile_title"' for a file that was never a profile. A name that
-// states the format is trusted instead, so a malformed .json profile still
-// reports where it broke rather than being called the wrong file type.
 const TCL_PROFILE_KEY = /(?:^|[\s{])(?:profile_title|advanced_shot|settings_profile_type|beverage_type)[\s{]/;
 
-// Every "user picked a profile file" path routes through here, so .tcl and
-// .json behave identically everywhere. A known extension decides; otherwise the
-// content sniff does, because Android pickers hand back Drive/Downloads copies
-// whose names lost the extension. Always returns this app's JSON profile shape.
 export function parseProfileFile(fileName, text) {
     const name = typeof fileName === 'string' ? fileName : '';
     const body = typeof text === 'string' ? text : '';

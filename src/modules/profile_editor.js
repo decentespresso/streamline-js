@@ -2006,12 +2006,6 @@ function renderSettingsTab() {
                 fileInput = document.createElement('input');
                 fileInput.type = 'file';
                 fileInput.id = 'pe-upload-input';
-                // No accept filter, same reasoning as the firmware picker: on
-                // Android the accept list becomes a MIME filter the document
-                // provider has to agree with, and Downloads/Drive report a .tcl
-                // profile as octet-stream -- which greys out the very file the
-                // user came to pick. parseProfileFile sorts the format out from
-                // the name and the content instead.
                 fileInput.style.display = 'none';
                 document.body.appendChild(fileInput);
             }
