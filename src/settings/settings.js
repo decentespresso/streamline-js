@@ -7261,8 +7261,8 @@ function renderFirmwareSteps(progress, { failed = false, cancelled = false, canc
         const stoppingHere = isCurrent && cancelling && !(failed || cancelled);
         const stoppedHere = isCurrent && (failed || cancelled);
         const circleCls = stoppedHere
-            ? (failed ? 'bg-[#da515e] text-white' : 'bg-[var(--text-secondary)] text-white')
-            : stoppingHere ? 'bg-[var(--text-secondary)] text-white'
+            ? (failed ? 'bg-[#da515e] text-white' : 'bg-[var(--low-contrast-white)] text-white')
+            : stoppingHere ? 'bg-[var(--low-contrast-white)] text-white'
             : isPast ? 'bg-[#0CA581] text-white'
             : isCurrent ? 'bg-[var(--button-primary-bg)] text-white'
             : 'bg-transparent border-2 border-[var(--border-primary)]';
@@ -7344,7 +7344,7 @@ export function renderFirmwareUpdateSettings() {
                          silent phases. The countdown beside the phase can be absent (no
                          transport to price the ballpark) or frozen mid-stall, and a page
                          where nothing at all moves for ten minutes reads as a hang. -->
-                    <p id="firmware-elapsed" class="text-[24px] font-normal text-[var(--text-secondary)] leading-[1.2]">${firmwareElapsedText()}</p>
+                    <p id="firmware-elapsed" class="text-[24px] font-normal text-[var(--low-contrast-white)] leading-[1.2]">${firmwareElapsedText()}</p>
                     <!-- Only Upload has a real byte-level percentage (see firmwareStepIndex) —
                          showing this bar during the silent erase/verify phases would just be
                          a second thing sitting still next to the tracker. The verify latch,
@@ -9131,7 +9131,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
         setFirmwareFlashInFlight(true);
 
         try {
-            ui.showToast(getTranslation('Please be patient. It can take several minutes for your DE1 to update.'), 10000, 'info');
+            ui.showToast(getTranslation('Please be patient. It can take several minutes for your machine to update.'), 10000, 'info');
             showProgress({ phase: 'erasing', percent: 0 });
             const operation = startOperation(showProgress);
             // The stream ends this operation when its 'error' event arrives, and
@@ -9143,7 +9143,6 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
             operation.catch(() => {});
             await Promise.race([operation, cancelLanded]);
             showProgress({ phase: 'done', percent: 100 });
-            ui.showToast(getTranslation('Your DE1 firmware has been upgraded'), 8000, 'success');
             onDone?.();
         } catch (error) {
             logger.error('Error updating firmware:', error);
