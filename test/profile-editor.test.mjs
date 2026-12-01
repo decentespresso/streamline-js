@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_LIMITER_RANGE } from '../src/modules/profile-field-limits.js';
+import { DEFAULT_LIMITER_RANGE, FIELD_LIMITS, pumpFlowLimit } from '../src/modules/profile-field-limits.js';
 
 // profile_editor.js pulls in browser-only modules, so lift the function out of
 // the source the same way the other editor tests do.
@@ -471,4 +471,10 @@ test('saving sends the profile to the machine and reports a held switch', async 
     await empty.fn(null);
     await empty.fn({ id: 'A' });
     assert.deepEqual(empty.seen, [], 'nothing to send without a profile');
+});
+
+test('pump flow target tops out at 20 mL/s on Bengle, 15 elsewhere', () => {
+    assert.equal(pumpFlowLimit(true).max, 20);
+    assert.equal(pumpFlowLimit(false).max, 15);
+    assert.equal(FIELD_LIMITS.flow.max, 15);
 });

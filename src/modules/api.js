@@ -2356,7 +2356,7 @@ export async function getDe1Settings() {
             const response = await fetch(`${API_BASE_URL}/machine/settings`);
             if (!response.ok) {
                 const errorText = await response.text();
-                const error = new Error(`Failed to get DE1 settings: ${response.statusText}`);
+                const error = new Error(`Failed to get machine settings: ${response.statusText}`);
                 error.status = response.status;
                 error.statusText = response.statusText;
                 error.responseBody = errorText;
@@ -2441,7 +2441,7 @@ export async function getDe1AdvancedSettings() {
             clearTimeout(timeoutId);
             if (!response.ok) {
                 const errorText = await response.text();
-                const error = new Error(`Failed to get DE1 advanced settings: ${response.statusText}`);
+                const error = new Error(`Failed to get machine advanced settings: ${response.statusText}`);
                 error.status = response.status;
                 error.statusText = response.statusText;
                 error.responseBody = errorText;

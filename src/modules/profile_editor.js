@@ -12,7 +12,8 @@ import { applyFlowCalibrationForProfile, getFlowCalibrationBaseline, pickFlowCal
 import { loadECharts } from './echarts-loader.js';
 import { renderChart } from './echarts-renderer.js';
 import { parseProfileFile } from './tcl-profile.js';
-import { FIELD_LIMITS, EXIT_TYPES, EXIT_UNIT_MAP, EXIT_STEP_MAP, EXIT_MAX_MAP, DEFAULT_LIMITER_RANGE } from './profile-field-limits.js';
+import { isBengleMachine } from './machine.js';
+import { FIELD_LIMITS, pumpFlowLimit, EXIT_TYPES, EXIT_UNIT_MAP, EXIT_STEP_MAP, EXIT_MAX_MAP, DEFAULT_LIMITER_RANGE } from './profile-field-limits.js';
 
 // ─── State ──────────────────────────────────────────────────────────────────
 
@@ -1156,7 +1157,7 @@ function renderStepCards() {
 
         if (expanded) {
             const targetUnit = isFlow ? 'mL/s' : 'bar';
-            const PUMP_LIM = isFlow ? FIELD_LIMITS.flow : FIELD_LIMITS.pressure;
+            const PUMP_LIM = isFlow ? pumpFlowLimit(isBengleMachine()) : FIELD_LIMITS.pressure;
 
             const targetStepper = createGridStepper({
                 value: isFlow ? (step.flow || 0) : (step.pressure || 0),
@@ -1229,7 +1230,7 @@ function renderStepCards() {
             // value — "Off" rather than "0 bar" when nothing is limited, which
             // is what the zero actually means.
             const targetUnit = isFlow ? 'mL/s' : 'bar';
-            const targetLim  = isFlow ? FIELD_LIMITS.flow : FIELD_LIMITS.pressure;
+            const targetLim  = isFlow ? pumpFlowLimit(isBengleMachine()) : FIELD_LIMITS.pressure;
             const targetVal  = isFlow ? (step.flow || 0) : (step.pressure || 0);
             const limUnitC   = isFlow ? 'bar' : 'mL/s';
             const limLimC    = isFlow ? FIELD_LIMITS.pressureLimit : FIELD_LIMITS.flowLimit;
@@ -2399,7 +2400,7 @@ function renderScriptLine(line, step, index) {
         }
 
         case 'pump': {
-            const lim  = line.isFlow ? FIELD_LIMITS.flow : FIELD_LIMITS.pressure;
+            const lim  = line.isFlow ? pumpFlowLimit(isBengleMachine()) : FIELD_LIMITS.pressure;
             const unit = line.isFlow ? 'mL/s' : 'bar';
             const modeChip = createScriptChip({
                 states: PUMP_CYCLE_STATES,

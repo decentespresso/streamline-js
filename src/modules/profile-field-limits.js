@@ -32,6 +32,10 @@ export const FIELD_LIMITS = {
     volume:        { min: 0, max: 500, step: 1 },
 };
 
+export function pumpFlowLimit(isBengle) {
+    return isBengle ? { ...FIELD_LIMITS.flow, max: 20 } : FIELD_LIMITS.flow;
+}
+
 // Rea API only supports pressure/flow exit types (profile.dart:129 ExitType
 // enum). 'off' is a UI-only state that maps to `step.exit = null` on save.
 // Weight-based stop is expressed via profile-level `target_weight`; time-based
@@ -40,7 +44,7 @@ export const EXIT_TYPES    = ['pressure', 'flow', 'off'];
 export const EXIT_UNIT_MAP = { pressure: 'bar', flow: 'mL/s' };
 export const EXIT_STEP_MAP = { pressure: 0.1, flow: 0.1 };
 // Exit-condition ceilings are deliberately lower than the pump target ceilings
-// above (flow tops out at 15 mL/s as a pump target but only 8 as an exit
+// above (flow tops out at 15 mL/s, 20 on Bengle, as a pump target but only 8 as an exit
 // trigger) — these gate "stop the shot", not "run the pump at".
 export const EXIT_MAX_MAP  = { pressure: 12,  flow: 8 };
 

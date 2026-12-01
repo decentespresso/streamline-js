@@ -25,16 +25,16 @@
             "extra": 0,
             "lines": [
                 {
-                    "say": "At Decent, we've made a few different interfaces for your tablet, so you can choose how you want to see your brewing information."
+                    "say": "At Decent, we make a few different interfaces for your tablet, so you can choose how you'd like to see your brewing information."
                 },
                 {
                     "say": "We call these skins."
                 },
                 {
-                    "say": "Today, let's look at the Streamline skin."
+                    "say": "Today, let's look at Streamline."
                 },
                 {
-                    "say": "It's a dashboard that puts everything about your shot on one screen.",
+                    "say": "Unlike Insight, which gives each activity its own page, Streamline puts almost everything on a single screen.",
                     "do": [
                         [
                             "outline",
@@ -43,11 +43,29 @@
                     ]
                 },
                 {
-                    "say": "Your coffee dose, your temperature, your pressure, steam, and even flushing afterwards.",
+                    "say": "Your grind and dose, your temperature, steam, flush and hot water,",
                     "do": [
                         [
                             "outline",
                             "#grind-section, #dose-section, #drink-section, #brew-section"
+                        ]
+                    ]
+                },
+                {
+                    "say": "and your shot drawing itself as it pours.",
+                    "do": [
+                        [
+                            "outline",
+                            "#chart-wrap"
+                        ]
+                    ]
+                },
+                {
+                    "say": "It comes in light and dark. This is light mode.",
+                    "do": [
+                        [
+                            "clear",
+                            ""
                         ]
                     ]
                 }
@@ -58,7 +76,7 @@
             "extra": 0,
             "lines": [
                 {
-                    "say": "When you first switch the machine on, look at the top right.",
+                    "say": "When you switch the machine on, look at the top right.",
                     "do": [
                         [
                             "outlineText",
@@ -67,13 +85,10 @@
                     ]
                 },
                 {
-                    "say": "It says Heating while the water comes up to temperature,"
+                    "say": "It says Heating while the water comes up to temperature, and Ready when you can pull a shot."
                 },
                 {
-                    "say": "and Ready when you can actually pull a shot. No guessing."
-                },
-                {
-                    "say": "While you wait, this row keeps an eye on your water and steam temperature, and how much water is left in the tank.",
+                    "say": "While you wait, this row keeps an eye on your water and steam temperature, and how much is left in the tank.",
                     "do": [
                         [
                             "outline",
@@ -88,13 +103,7 @@
             "extra": 0,
             "lines": [
                 {
-                    "say": "Most Decent owners like to switch between different espresso styles, using what we call coffee profiles."
-                },
-                {
-                    "say": "A profile is really a recipe for the machine: how hot, how much pressure, and how that changes while the shot runs."
-                },
-                {
-                    "say": "Streamline keeps your favourites right along the top.",
+                    "say": "Streamline gives you five buttons along the top for your favourite coffee profiles.",
                     "do": [
                         [
                             "outline",
@@ -103,7 +112,7 @@
                     ]
                 },
                 {
-                    "say": "Tap one and it's loaded. No hunting through a list.",
+                    "say": "Tap one and it's loaded. No going off to look for it.",
                     "do": [
                         [
                             "tap",
@@ -121,7 +130,7 @@
                     ]
                 },
                 {
-                    "say": "To put a different coffee on one of these buttons, press and hold it.",
+                    "say": "To change what sits on a button, press and hold it.",
                     "do": [
                         [
                             "press",
@@ -139,47 +148,26 @@
                     ]
                 },
                 {
-                    "say": "Replace with swaps it for another one, and Clear button empties it."
+                    "say": "Edit opens the profile itself, Clear button empties the slot,"
                 },
                 {
-                    "hold": 0.6,
+                    "say": "and Replace with swaps in a different coffee. Let's do that."
+                },
+                {
+                    "hold": 0.5,
                     "do": [
                         [
-                            "tap",
-                            "#app-context-menu-backdrop"
+                            "tapText",
+                            "#app-context-menu .context-menu__item|Replace with"
                         ],
                         [
                             "clear",
                             ""
                         ]
                     ]
-                }
-            ]
-        },
-        {
-            "id": "profilelist",
-            "extra": 0,
-            "lines": [
-                {
-                    "say": "Want to see everything we ship? Tap the profile name, or the two arrows beside it.",
-                    "do": [
-                        [
-                            "outline",
-                            "#profile-name, #profile-select-btn"
-                        ]
-                    ]
                 },
                 {
-                    "say": "That opens the full list.",
-                    "do": [
-                        [
-                            "tap",
-                            "#profile-select-btn"
-                        ]
-                    ]
-                },
-                {
-                    "hold": 1.0,
+                    "hold": 1.2,
                     "do": [
                         [
                             "outline",
@@ -188,40 +176,16 @@
                     ]
                 },
                 {
-                    "say": "The one you're using stays highlighted, so you always know where you are."
-                },
-                {
-                    "say": "There are a lot of profiles in here, and you won't want all of them."
-                },
-                {
-                    "say": "The eye on a row tucks one out of the way. It's hidden, not gone.",
+                    "say": "Pick the coffee you want from the list,",
                     "do": [
                         [
-                            "outline",
-                            ".profile-hide-btn"
+                            "tapText",
+                            "#profile-list [data-profile-key]|Classic Italian espresso"
                         ]
                     ]
                 },
                 {
-                    "say": "The eye at the top brings the hidden ones back.",
-                    "do": [
-                        [
-                            "outline",
-                            "#view_profile"
-                        ]
-                    ]
-                },
-                {
-                    "say": "And the bin deletes one for good.",
-                    "do": [
-                        [
-                            "outline",
-                            "#delete_profile"
-                        ]
-                    ]
-                },
-                {
-                    "say": "Pick the coffee you want, tap Confirm,",
+                    "say": "and tap Confirm.",
                     "do": [
                         [
                             "outline",
@@ -243,11 +207,11 @@
                     ]
                 },
                 {
-                    "say": "and you're back on the main screen with it loaded.",
+                    "say": "It's on the button and loaded, in one go.",
                     "do": [
                         [
                             "outline",
-                            "#profile-name"
+                            "#profile-fav-nav"
                         ]
                     ]
                 }
@@ -258,13 +222,19 @@
             "extra": 0,
             "lines": [
                 {
-                    "say": "So, do you need to change anything before you make coffee? Honestly, not really."
+                    "say": "So, do you need to change anything before you make coffee? Not really.",
+                    "do": [
+                        [
+                            "clear",
+                            ""
+                        ]
+                    ]
                 },
                 {
-                    "say": "Your profile has already set the temperature and the pressure for you."
+                    "say": "Your profile has already set the temperature and the pressure."
                 },
                 {
-                    "say": "But these are here for when you want them.",
+                    "say": "But it's all here when you want it.",
                     "do": [
                         [
                             "outline",
@@ -273,7 +243,7 @@
                     ]
                 },
                 {
-                    "say": "Top left is your grind setting and your dose: how fine you ground, and how many grams went in the basket.",
+                    "say": "Grind and dose, at the top left: how fine you ground, and how many grams went into the basket.",
                     "do": [
                         [
                             "outline",
@@ -286,7 +256,7 @@
                     ]
                 },
                 {
-                    "say": "Those two are notes for you. They get saved with the shot so you can repeat it, but they don't change what the machine does.",
+                    "say": "Those two are notes for you. They're saved with the shot so you can repeat it, but they don't change what the machine does.",
                     "do": [
                         [
                             "tap",
@@ -308,7 +278,7 @@
                     ]
                 },
                 {
-                    "say": "Change it, and the ratio works itself out.",
+                    "say": "Change it, and the ratio follows.",
                     "do": [
                         [
                             "outline",
@@ -358,20 +328,16 @@
             "extra": 0,
             "lines": [
                 {
-                    "say": "Now put your cup on the scale, and press the brew button on your machine's group head.",
+                    "say": "Put your cup on the scale, and press the espresso button on your group head.",
                     "do": [
                         [
                             "state",
                             "espresso"
-                        ],
-                        [
-                            "clear",
-                            ""
                         ]
                     ]
                 },
                 {
-                    "say": "Then just watch it happen.",
+                    "say": "The graphs draw as it pours: pressure, flow, the weight in your cup, and temperature.",
                     "do": [
                         [
                             "outline",
@@ -380,10 +346,7 @@
                     ]
                 },
                 {
-                    "say": "Each line is labelled where it ends: pressure, flow, the weight in your cup, and temperature."
-                },
-                {
-                    "say": "The top right tells you which part of the profile you're in right now.",
+                    "say": "The top right tells you which part of the profile you're in.",
                     "do": [
                         [
                             "outlineText",
@@ -392,7 +355,7 @@
                     ]
                 },
                 {
-                    "say": "And underneath, your preinfusion, extraction and totals fill in as you go.",
+                    "say": "And below, your preinfusion, extraction and totals fill in as you go.",
                     "do": [
                         [
                             "outline",
@@ -403,6 +366,10 @@
                 {
                     "hold": 1.5,
                     "do": [
+                        [
+                            "clear",
+                            ""
+                        ],
                         [
                             "state",
                             "idle"
@@ -420,7 +387,7 @@
             "extra": 0,
             "lines": [
                 {
-                    "say": "Below your coffee settings are steam, flush and hot water.",
+                    "say": "Under your coffee settings are steam, flush and hot water.",
                     "do": [
                         [
                             "outline",
@@ -451,7 +418,7 @@
                     ]
                 },
                 {
-                    "say": "Then press steam on your machine.",
+                    "say": "Then press steam on the machine.",
                     "do": [
                         [
                             "state",
@@ -485,7 +452,16 @@
                     ]
                 },
                 {
-                    "say": "You set them all here, and start them on the machine itself."
+                    "say": "You set them here, and start them on the machine.",
+                    "do": [
+                        [
+                            "clear",
+                            ""
+                        ]
+                    ]
+                },
+                {
+                    "say": "And if your DE1 doesn't have a group head controller, Streamline puts start buttons down the right-hand side instead."
                 }
             ]
         },
@@ -530,7 +506,7 @@
                     ]
                 },
                 {
-                    "say": "And if you want to go deeper, Settings has a user manual,",
+                    "say": "And Settings has a user manual,",
                     "do": [
                         [
                             "outline",
@@ -570,7 +546,7 @@
                     ]
                 },
                 {
-                    "say": "to walk you through the rest.",
+                    "say": "to take you further.",
                     "do": [
                         [
                             "tap",

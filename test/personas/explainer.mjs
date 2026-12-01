@@ -240,6 +240,19 @@ async function requireMock() {
 
 const OPS = {
     outlineText: (page, selector) => OPS.outline(page, selector, true),
+    // "selector|words": click the match whose text contains the words, so a menu
+    // item is named rather than counted.
+    tapText: async (page, arg) => {
+        const [selector, text] = arg.split('|');
+        const hit = await page.evaluate(([s, t]) => {
+            const el = [...document.querySelectorAll(s)]
+                .find(e => e.textContent.toLowerCase().includes(t.toLowerCase()));
+            if (!el) return false;
+            el.click();
+            return true;
+        }, [selector, text]);
+        if (!hit) say(`  ! tapText missed ${arg}`);
+    },
     outline: async (page, selector, textOnly = false) => {
         const alive = await page.evaluate(() => typeof window.__exOutline === 'function');
         if (!alive) await installOverlay(page);
