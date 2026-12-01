@@ -1595,3 +1595,20 @@
 [ 4700644ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
 [ 4700645ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
 [ 4816880ms] [WARNING] [WARN] Device WebSocket disconnected @ http://localhost:8044/src/settings/settings.js:10003
+[ 4846841ms] [WARNING] [WARN] Device WebSocket disconnected @ http://localhost:8044/src/settings/settings.js:10003
+[ 4848496ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[ 4848496ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[ 4849174ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/display' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[ 4849174ms] [ERROR] [ERROR] Display WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1201
+[ 4850897ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[ 4850897ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[ 4853048ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/display' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[ 4853048ms] [ERROR] [ERROR] Display WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1201
+[ 4855271ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[ 4855271ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[ 4857922ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/display' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[ 4857922ms] [ERROR] [ERROR] Display WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1201
+[ 4861960ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[ 4861960ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[ 4865766ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/display' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[ 4865766ms] [ERROR] [ERROR] Display WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1201
