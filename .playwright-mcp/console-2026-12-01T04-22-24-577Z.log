@@ -1,0 +1,530 @@
+[     209ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/streamlineSettings?full=1:1
+[     215ms] [LOG] [AUDIT] i18n: device=en-US|en match=en stored=en chosen=false -> en @ http://localhost:8044/src/modules/i18n.js:453
+[     228ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/dye2.reaplugin/autoFavourites:1
+[     228ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/dye2.reaplugin/recipes:1
+[     228ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/plugins:1
+[     228ms] [ERROR] [ERROR] Error in getPlugins: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2898:36
+    at dedupedGet (http://localhost:8044/src/modules/api.js:35:19)
+    at getPlugins (http://localhost:8044/src/modules/api.js:2896:12)
+    at loadDyeStripData (http://localhost:8044/src/modules/dyeStrip.js:97:9)
+    at enableDye2Ui (http://localhost:8044/src/modules/dyeStrip.js:1382:17)
+    at applyDye2Ui (http://localhost:8044/src/modules/dyeStrip.js:1736:19)
+    at initDyeStrip (http://localhost:8044/src/modules/dyeStrip.js:1769:11) @ http://localhost:8044/src/modules/api.js:2904
+[     237ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/dye2.reaplugin/autoFavourites:1
+[     237ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/dye2.reaplugin/recipes:1
+[     237ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/plugins:1
+[     237ms] [ERROR] [ERROR] Error in getPlugins: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2898:36
+    at dedupedGet (http://localhost:8044/src/modules/api.js:35:19)
+    at getPlugins (http://localhost:8044/src/modules/api.js:2896:12)
+    at loadDyeStripData (http://localhost:8044/src/modules/dyeStrip.js:97:9)
+    at repoll (http://localhost:8044/src/modules/dyeStrip.js:1333:9)
+    at http://localhost:8044/src/modules/dyeStrip.js:1364:9 @ http://localhost:8044/src/modules/api.js:2904
+[     293ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[     293ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at refreshInternal (http://localhost:8044/src/settings/settings-data.js:54:27)
+    at startSettingsData (http://localhost:8044/src/settings/settings-data.js:90:24)
+    at initializeSettingsShell (http://localhost:8044/src/settings/settings-shell.js:371:5)
+    at loadPage (http://localhost:8044/src/modules/router.js:237:19)
+    at async initRouter (http://localhost:8044/src/modules/router.js:49:9)
+    at async HTMLDocument.<anonymous> (http://localhost:8044/src/modules/app.js:2543:9) @ http://localhost:8044/src/modules/api.js:2163
+[     293ms] [LOG] [AUDIT] perf: nav settings fetch=3 inject=3 shell=19 paint=37 total=37ms @ http://localhost:8044/src/modules/perf-probe.js:181
+[     299ms] [LOG] [AUDIT] perf: nav settings:translate total=1ms @ http://localhost:8044/src/modules/perf-probe.js:181
+[     299ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[     299ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[     299ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at prefetchSettingsToIDB (http://localhost:8044/src/modules/app.js:2409:13) @ http://localhost:8044/src/modules/api.js:2163
+[     299ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[     299ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at prefetchSettingsToIDB (http://localhost:8044/src/modules/app.js:2410:13) @ http://localhost:8044/src/modules/api.js:2372
+[     299ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[     299ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at prefetchSettingsToIDB (http://localhost:8044/src/modules/app.js:2411:13) @ http://localhost:8044/src/modules/api.js:2461
+[     299ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[     304ms] [LOG] [AUDIT] perf: nav settings/flowmultiplier module=26 total=30ms @ http://localhost:8044/src/modules/perf-probe.js:181
+[     313ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/calibration/temperature?source=current:1
+[     313ms] [WARNING] [WARN] Background sensor calibration warm-up failed (the page will try again when opened): TypeError: Failed to fetch
+    at getSensorCalibration (http://localhost:8044/src/modules/api.js:500:28)
+    at sensorCalRead (http://localhost:8044/src/settings/settings.js:5297:27)
+    at http://localhost:8044/src/settings/settings.js:5436:13
+    at Array.flatMap (<anonymous>)
+    at Module.warmSensorCalibration (http://localhost:8044/src/settings/settings.js:5435:46)
+    at http://localhost:8044/src/settings/settings-shell.js:68:32 @ http://localhost:8044/src/settings/settings.js:5441
+[     314ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/calibration/pressure?source=current:1
+[     736ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/dye2.reaplugin/autoFavourites:1
+[     736ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/dye2.reaplugin/recipes:1
+[     736ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/plugins:1
+[     736ms] [ERROR] [ERROR] Error in getPlugins: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2898:36
+    at dedupedGet (http://localhost:8044/src/modules/api.js:35:19)
+    at getPlugins (http://localhost:8044/src/modules/api.js:2896:12)
+    at loadDyeStripData (http://localhost:8044/src/modules/dyeStrip.js:97:9)
+    at repoll (http://localhost:8044/src/modules/dyeStrip.js:1333:9) @ http://localhost:8044/src/modules/api.js:2904
+[    1213ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/streamlineSettings?full=1:1
+[    3216ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/streamlineSettings?full=1:1
+[    7220ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/streamlineSettings?full=1:1
+[    9319ms] [LOG] [AUDIT] perf: nav settings/maint_cleaning module=14 total=18ms @ http://localhost:8044/src/modules/perf-probe.js:181
+[    9320ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[    9320ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[   11077ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   11077ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[   13726ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   13726ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[   15225ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/streamlineSettings?full=1:1
+[   17225ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   17225ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[   20812ms] [LOG] [AUDIT] perf: nav settings/firmware render=2 translate=30 total=30ms @ http://localhost:8044/src/modules/perf-probe.js:181
+[   20814ms] [LOG] rendering flush settings form with settings:  null @ http://localhost:8044/src/settings/settings.js:1381
+[   20819ms] [LOG] [AUDIT] perf: nav settings/firmware module=5 total=45ms @ http://localhost:8044/src/modules/perf-probe.js:181
+[   20821ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/plugins:1
+[   20821ms] [ERROR] [ERROR] Error in getPlugins: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2898:36
+    at dedupedGet (http://localhost:8044/src/modules/api.js:35:19)
+    at getPlugins (http://localhost:8044/src/modules/api.js:2896:12)
+    at loadPluginSearchKeywords (http://localhost:8044/src/settings/settings.js:9770:27)
+    at setupSettingsSearch (http://localhost:8044/src/settings/settings.js:9813:5)
+    at initializeSettings (http://localhost:8044/src/settings/settings.js:7976:5)
+    at async Module.mountSettingsCategory (http://localhost:8044/src/settings/categories/legacy-category.js:6:5)
+    at async renderCategory (http://localhost:8044/src/settings/settings-shell.js:123:26) @ http://localhost:8044/src/modules/api.js:2904
+[   20821ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/streamline-app/profile-drafts:1
+[   20821ms] [ERROR] [ERROR] Failed to get value for key 'profile-drafts': TypeError: Failed to fetch
+    at getValueFromStore (http://localhost:8044/src/modules/api.js:2566:32)
+    at fetchProfileDrafts (http://localhost:8044/src/modules/profileManager.js:341:30)
+    at loadAvailableProfiles (http://localhost:8044/src/modules/profileManager.js:222:29)
+    at loadWakeProfileOptionsAsync (http://localhost:8044/src/settings/settings.js:2582:15)
+    at renderWakeLockSettings (http://localhost:8044/src/settings/settings.js:2516:9)
+    at renderSettingsContent (http://localhost:8044/src/settings/settings.js:1050:20)
+    at indexSettingsPageText (http://localhost:8044/src/settings/settings.js:9799:48)
+    at setupSettingsSearch (http://localhost:8044/src/settings/settings.js:9814:5)
+    at initializeSettings (http://localhost:8044/src/settings/settings.js:7976:5)
+    at async Module.mountSettingsCategory (http://localhost:8044/src/settings/categories/legacy-category.js:6:5) @ http://localhost:8044/src/modules/api.js:2576
+[   20821ms] [WARNING] [WARN] Could not load profile drafts from KV: TypeError: Failed to fetch
+    at getValueFromStore (http://localhost:8044/src/modules/api.js:2566:32)
+    at fetchProfileDrafts (http://localhost:8044/src/modules/profileManager.js:341:30)
+    at loadAvailableProfiles (http://localhost:8044/src/modules/profileManager.js:222:29)
+    at loadWakeProfileOptionsAsync (http://localhost:8044/src/settings/settings.js:2582:15)
+    at renderWakeLockSettings (http://localhost:8044/src/settings/settings.js:2516:9)
+    at renderSettingsContent (http://localhost:8044/src/settings/settings.js:1050:20)
+    at indexSettingsPageText (http://localhost:8044/src/settings/settings.js:9799:48)
+    at setupSettingsSearch (http://localhost:8044/src/settings/settings.js:9814:5)
+    at initializeSettings (http://localhost:8044/src/settings/settings.js:7976:5)
+    at async Module.mountSettingsCategory (http://localhost:8044/src/settings/categories/legacy-category.js:6:5) @ http://localhost:8044/src/modules/profileManager.js:344
+[   20821ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/profiles?includeHidden=true:1
+[   20822ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   20822ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   20822ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   20822ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   20822ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   20822ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   20822ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   20822ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   20822ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   20822ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   20822ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   20822ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   20822ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/display' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   20823ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   20824ms] TypeError: Failed to fetch
+    at getProfiles (http://localhost:8044/src/modules/api.js:1331:28)
+    at loadAvailableProfiles (http://localhost:8044/src/modules/profileManager.js:221:31)
+    at loadWakeProfileOptionsAsync (http://localhost:8044/src/settings/settings.js:2582:15)
+    at renderWakeLockSettings (http://localhost:8044/src/settings/settings.js:2516:9)
+    at renderSettingsContent (http://localhost:8044/src/settings/settings.js:1050:20)
+    at indexSettingsPageText (http://localhost:8044/src/settings/settings.js:9799:48)
+    at setupSettingsSearch (http://localhost:8044/src/settings/settings.js:9814:5)
+    at initializeSettings (http://localhost:8044/src/settings/settings.js:7976:5)
+    at async Module.mountSettingsCategory (http://localhost:8044/src/settings/categories/legacy-category.js:6:5)
+    at async renderCategory (http://localhost:8044/src/settings/settings-shell.js:123:26)
+[   20824ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[   20825ms] [WARNING] [WARN] Device WebSocket disconnected @ http://localhost:8044/src/settings/settings.js:9958
+[   20825ms] [ERROR] [ERROR] Display WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1201
+[   20825ms] [WARNING] [WARN] API failed. Attempting to load profiles from IndexedDB fallback. TypeError: Failed to fetch
+    at getProfiles (http://localhost:8044/src/modules/api.js:1331:28)
+    at loadAvailableProfiles (http://localhost:8044/src/modules/profileManager.js:221:31)
+    at loadWakeProfileOptionsAsync (http://localhost:8044/src/settings/settings.js:2582:15)
+    at renderWakeLockSettings (http://localhost:8044/src/settings/settings.js:2516:9)
+    at renderSettingsContent (http://localhost:8044/src/settings/settings.js:1050:20)
+    at indexSettingsPageText (http://localhost:8044/src/settings/settings.js:9799:48)
+    at setupSettingsSearch (http://localhost:8044/src/settings/settings.js:9814:5)
+    at initializeSettings (http://localhost:8044/src/settings/settings.js:7976:5)
+    at async Module.mountSettingsCategory (http://localhost:8044/src/settings/categories/legacy-category.js:6:5)
+    at async renderCategory (http://localhost:8044/src/settings/settings-shell.js:123:26) @ http://localhost:8044/src/modules/profileManager.js:292
+[   20826ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/streamlineProfileOverrides?full=1:1
+[   20829ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/streamline-app/profile-drafts:1
+[   20829ms] [ERROR] [ERROR] Failed to get value for key 'profile-drafts': TypeError: Failed to fetch
+    at getValueFromStore (http://localhost:8044/src/modules/api.js:2566:32)
+    at fetchProfileDrafts (http://localhost:8044/src/modules/profileManager.js:341:30)
+    at loadProfileDrafts (http://localhost:8044/src/modules/profileManager.js:357:30)
+    at loadAvailableProfiles (http://localhost:8044/src/modules/profileManager.js:298:23)
+    at async loadWakeProfileOptionsAsync (http://localhost:8044/src/settings/settings.js:2582:9) @ http://localhost:8044/src/modules/api.js:2576
+[   20829ms] [WARNING] [WARN] Could not load profile drafts from KV: TypeError: Failed to fetch
+    at getValueFromStore (http://localhost:8044/src/modules/api.js:2566:32)
+    at fetchProfileDrafts (http://localhost:8044/src/modules/profileManager.js:341:30)
+    at loadProfileDrafts (http://localhost:8044/src/modules/profileManager.js:357:30)
+    at loadAvailableProfiles (http://localhost:8044/src/modules/profileManager.js:298:23)
+    at async loadWakeProfileOptionsAsync (http://localhost:8044/src/settings/settings.js:2582:9) @ http://localhost:8044/src/modules/profileManager.js:344
+[   20832ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/streamlineProfileOverrides?full=1:1
+[   20832ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   22523ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   22523ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[   23397ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   23397ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[   23777ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/display' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   23778ms] [ERROR] [ERROR] Display WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1201
+[   23834ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   23834ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   23835ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   23835ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   23835ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   23835ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   23836ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   23836ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   23837ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   23837ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   23838ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   23847ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   25323ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   25324ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[   25793ms] [LOG] [AUDIT] perf: nav settings/firmware render=0 translate=3 total=3ms @ http://localhost:8044/src/modules/perf-probe.js:181
+[   25797ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   26842ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   26842ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   26842ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   26843ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   26843ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   26843ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   26843ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   26843ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   26844ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   26844ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   26844ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   26848ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   27207ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/display' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   27207ms] [ERROR] [ERROR] Display WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1201
+[   29778ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   29778ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[   29848ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   29848ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   29848ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   29848ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   29849ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   29849ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   29849ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   29849ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   29849ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   29849ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   29850ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   29853ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   30229ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/store/streamlineSettings?full=1:1
+[   30229ms] [WARNING] [WARN] Settings could not be restored from KV yet: Decaid has not answered. Still retrying; until then this session does not overwrite the durable copy. @ http://localhost:8044/src/modules/settingsSync.js:438
+[   30297ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   30838ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   30838ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[   32855ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   32855ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   32856ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   32856ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   32857ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   32857ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   32858ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   32858ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   32859ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   32859ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   32859ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   32867ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   34175ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/display' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   34175ms] [ERROR] [ERROR] Display WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1201
+[   35866ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   35866ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   35866ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   35866ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   35867ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   35867ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   35867ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   35868ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   35869ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   35869ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   35869ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   35877ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   37346ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   37346ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[   38873ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   38873ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   38873ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   38873ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   38874ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   38874ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   38874ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   38875ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   38875ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   38875ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   38875ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   38879ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   41881ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   41881ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   41882ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   41882ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   41883ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   41883ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   41884ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   41884ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   41885ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   41885ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   41885ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   41894ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   42551ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[   42551ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[   44892ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   44892ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   44893ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   44893ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   44894ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   44894ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   44894ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   44895ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   44896ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   44896ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   44896ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   44904ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   46107ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/display' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[   46107ms] [ERROR] [ERROR] Display WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1201
+[   47756ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   47756ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[   47901ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   47901ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   47902ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   47902ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   47903ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   47903ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   47904ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   47904ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   47905ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   47905ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   47906ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   47912ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   50912ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   50912ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   50913ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   50913ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   50913ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   50913ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   50914ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   50915ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   50915ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   50916ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   50916ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   50924ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   51013ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   51014ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[   53923ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   53923ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   53924ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   53924ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   53925ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   53925ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   53926ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   53927ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   53928ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   53928ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   53928ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   53937ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   56935ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   56935ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   56935ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   56935ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   56936ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   56936ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   56937ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   56937ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   56938ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   56938ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   56938ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   56946ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   58042ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[   58042ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[   59944ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/settings:1
+[   59945ms] [ERROR] [ERROR] Error in getReaSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2152:36
+    at getReaSettings (http://localhost:8044/src/modules/api.js:2166:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7658:13) @ http://localhost:8044/src/modules/api.js:2163
+[   59945ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings:1
+[   59945ms] [ERROR] [ERROR] Error in getDe1Settings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2356:36
+    at getDe1Settings (http://localhost:8044/src/modules/api.js:2377:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7659:13) @ http://localhost:8044/src/modules/api.js:2372
+[   59946ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/settings/advanced:1
+[   59946ms] [ERROR] [ERROR] Error in getDe1AdvancedSettings: TypeError: Failed to fetch
+    at http://localhost:8044/src/modules/api.js:2440:36
+    at getDe1AdvancedSettings (http://localhost:8044/src/modules/api.js:2467:7)
+    at _preloadSettingsInternal (http://localhost:8044/src/settings/settings.js:7660:13) @ http://localhost:8044/src/modules/api.js:2461
+[   59947ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/info:1
+[   59947ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/machine/info:1
+[   59947ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins/default:1
+[   59948ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/webui/skins:1
+[   59948ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/workflow:1
+[   59954ms] [ERROR] Failed to load resource: net::ERR_CONNECTION_REFUSED @ http://localhost:8080/api/v1/devices:1
+[   62447ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   62447ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[   62890ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/display' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[   62891ms] [ERROR] [ERROR] Display WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1201
+[   66158ms] [LOG] [AUDIT] perf: nav settings/firmware render=1 translate=4 total=4ms @ http://localhost:8044/src/modules/perf-probe.js:181
+[   68638ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[   68639ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[   73770ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[   73770ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[   78361ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   78361ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[   82395ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/display' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[   82395ms] [ERROR] [ERROR] Display WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1201
+[   85027ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[   85027ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[   87959ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[   87960ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[   96706ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[   96706ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[   99375ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[   99375ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[  105861ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[  105861ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[  110552ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[  110552ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[  114069ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/display' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[  114069ms] [ERROR] [ERROR] Display WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1201
+[  115935ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[  115935ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[  122258ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[  122259ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[  126638ms] [WARNING] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: WebSocket is closed before the connection is established. @ http://localhost:8044/src/modules/reconnecting-websocket.js:261
+[  126639ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[  131279ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[  131279ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065
+[  133740ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/machine/snapshot' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[  133740ms] [ERROR] [ERROR] WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:653
+[  138669ms] [ERROR] WebSocket connection to 'ws://localhost:8080/ws/v1/devices' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED @ http://localhost:8044/src/modules/reconnecting-websocket.js:239
+[  138669ms] [ERROR] [ERROR] Device WebSocket error: CustomEvent @ http://localhost:8044/src/modules/api.js:1065

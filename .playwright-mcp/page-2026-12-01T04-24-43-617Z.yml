@@ -1,0 +1,51 @@
+- generic [active] [ref=f1e1]:
+  - dialog "Settings" [ref=f1e5]:
+    - generic [ref=f1e6]:
+      - heading "Settings" [level=1] [ref=f1e7]
+      - generic [ref=f1e8]:
+        - button "Cancel" [ref=f1e9] [cursor=pointer]
+        - button "Save" [ref=f1e10] [cursor=pointer]
+      - button "Toggle Fullscreen" [ref=f1e11] [cursor=pointer]
+    - generic [ref=f1e14]:
+      - generic [ref=f1e15]:
+        - searchbox "Search settings" [ref=f1e18]
+        - generic [ref=f1e21]:
+          - generic "Settings Categories" [ref=f1e22]:
+            - navigation [ref=f1e23]:
+              - list [ref=f1e24]:
+                - listitem [ref=f1e25]:
+                  - button "1. Quick Adjustments" [ref=f1e26] [cursor=pointer]
+                - listitem [ref=f1e27]:
+                  - button "2. Connection" [ref=f1e28] [cursor=pointer]
+                - listitem [ref=f1e29]:
+                  - button "3. Calibration" [ref=f1e30] [cursor=pointer]
+                - listitem [ref=f1e31]:
+                  - button "4. Machine" [ref=f1e32] [cursor=pointer]
+                - listitem [ref=f1e33]:
+                  - button "5. Maintenance" [ref=f1e34] [cursor=pointer]
+                - listitem [ref=f1e35]:
+                  - button "6. Skin" [ref=f1e36] [cursor=pointer]
+                - listitem [ref=f1e37]:
+                  - button "7. Language" [ref=f1e38] [cursor=pointer]
+                - listitem [ref=f1e39]:
+                  - button "8. Extensions" [ref=f1e40] [cursor=pointer]
+                - listitem [ref=f1e41]:
+                  - button "9. Miscellaneous" [ref=f1e42] [cursor=pointer]
+                - listitem [ref=f1e43]:
+                  - button "10. Updates" [ref=f1e44] [cursor=pointer]
+                - listitem [ref=f1e45]:
+                  - button "11. User Manual" [ref=f1e46] [cursor=pointer]
+          - generic "Subcategories" [ref=f1e48]:
+            - list [ref=f1e49]:
+              - listitem [ref=f1e50]:
+                - button "1. Firmware Update" [ref=f1e51] [cursor=pointer]
+      - main "Settings Content" [ref=f1e53]:
+        - status [ref=f1e55]:
+          - generic [ref=f1e60]: Loading settings
+  - dialog:
+    - generic:
+      - heading "Choose a Profile" [level=3]
+      - generic:
+        - button "Upload a Profile"
+        - generic:
+          - button "Close"

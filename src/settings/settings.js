@@ -12,7 +12,7 @@ import { logger } from '../modules/logger.js';
 import { isBengleMachine, setMachineModel } from '../modules/machine.js';
 import { brightnessNotices, QUEUED_NOTICE, LOW_BATTERY_NOTICE, GO_TO_SETTING_LABEL, LOW_BATTERY_SETTING_CATEGORY, REQUESTED_APPLIED_TEMPLATE, requestedBrightnessReadout } from '../modules/brightness-notice.js';
 import { resolveSteamStopMode, applyMilkProbeGate, steamDurationIntent, steamOffPatch, steamOnPatch, isSteamOff, MIN_STEAM_DURATION_S, STEAM_ENABLED_MIN_TEMP, STEAM_ENABLED_MAX_TEMP } from '../modules/steam-mode.js';
-import { summarizeFirmwareCatalog, isFirmwareCancellationError, estimateRemainingSeconds, isUploadComplete, estimateVerifyRemainingSeconds, estimateTotalRemainingSeconds, transportFromDeviceId, firmwareEstimatedTotalSeconds, firmwareDurationNote, FIRMWARE_VERIFY_SECONDS, formatDuration } from '../modules/firmware-progress.js';
+import { summarizeFirmwareCatalog, isFirmwareCancellationError, polledPhaseAdvance, polledCancelOutcome, estimateRemainingSeconds, isUploadComplete, estimateVerifyRemainingSeconds, estimateTotalRemainingSeconds, transportFromDeviceId, firmwareEstimatedTotalSeconds, firmwareDurationNote, FIRMWARE_VERIFY_SECONDS, formatDuration } from '../modules/firmware-progress.js';
 import { setScreensaverSuppressed, isMachineAsleep } from '../modules/screensaver-policy.js';
 import { wakeProfileChoices } from '../modules/wake-profile.js';
 import { SCREENSAVER_CLOCK_FORMATS, SCREENSAVER_CLOCK_POSITIONS, SCREENSAVER_DATE_FORMATS, resolveScreensaverDateFormat, resolveScreensaverClockFormat, resolveScreensaverClockPosition } from '../modules/screensaver-clock.js';
@@ -225,6 +225,22 @@ let firmwareProgressAt = 0;
 // that has half a minute at most. Latched by firmwareNoteVerifyStart from the
 // measured rate, NOT from a 100% event — there isn't one; see isUploadComplete.
 let firmwareVerifyStartedAt = 0;
+// Polls GET /machine/firmware for decaid's own operation state while a flash
+// runs. The NDJSON stream is buffered server-side (see polledPhaseAdvance), so
+// on a current Decaid it can deliver an entire 50-minute flash in one flush at
+// the very end — the poll is what moves the tracker through the phases in the
+// meantime.
+let firmwarePollTimer = null;
+// Has a real stream event reported a percentage yet? Until one does, the phase
+// is known (from the poll) but the progress inside it is not, and a percentage
+// is the one thing the poll cannot supply — so the label says "Uploading…"
+// without a number instead of sitting on a made-up 0%.
+let firmwarePercentKnown = false;
+// A cancel has been asked for and has not resolved yet. The tracker and the
+// status line say so from the moment the button is pressed — the request is the
+// user's own action, and leaving the page claiming "Uploading… 18:20 remaining"
+// underneath a disabled Cancelling… button is what made this look hung.
+let firmwareCancelling = false;
 
 // Enhanced cache for settings data with loading states
 let settingsCache = {
@@ -7079,11 +7095,19 @@ function firmwareDurationNoteText() {
 // one) but pulling the plug mid-write is exactly the risk of that window.
 const FIRMWARE_POWER_NOTE = 'Do not power off the machine and leave this page until it finishes.';
 
+// How often decaid's operation state is polled while a flash runs. Nothing on
+// this page needs sub-5s phase news — the phases are minutes long — and the
+// GET also reloads the bundled manifest server-side.
+const FIRMWARE_POLL_MS = 5000;
+
 // Phase -> user-facing line. Shared by the live progress callback and the page
 // re-render, so a rejoined update reads identically to one watched throughout.
 function firmwareProgressLabel(progress) {
     if (!progress) return '';
     const { phase, percent } = progress;
+    // No clock: what is left of the upload stopped being the answer the moment
+    // the user asked for it to stop.
+    if (firmwareCancelling) return `${firmwareStepPrefix(progress)}${getTranslation('Cancelling...')}`;
     const text = {
         erasing: `${getTranslation('Erase')}…`,
         // The stream stays on `uploading` right through verification — it never
@@ -7096,8 +7120,10 @@ function firmwareProgressLabel(progress) {
         // terminal response that fails with 'Firmware verification failed at 0x…'.
         uploading: firmwareVerifyStartedAt
             ? `${getTranslation('Verify')}…`
-            : `${getTranslation('Uploading...')} ${percent}%`,
-        done: getTranslation('Your DE1 firmware has been upgraded. Restart the machine to apply it.'),
+            : `${getTranslation('Uploading...')}${firmwarePercentKnown ? ` ${percent}%` : ''}`,
+        // One word: the panel below carries the result and the instruction that
+        // goes with it, so repeating the sentence here only crowds it.
+        done: getTranslation('Finished'),
     }[phase] || '';
     if (!text) return '';
     // Only while something is actually running: a finished or failed update
@@ -7182,6 +7208,21 @@ function firmwareStepIndex(progress) {
     return -1;
 }
 
+// Wall-clock time since the operation started. Only while one is running: a
+// finished or failed update must not keep a counter ticking beside it.
+function firmwareElapsedText(now = Date.now()) {
+    if (!firmwareUploadInFlight || !firmwareStartedAt) return '';
+    return `${getTranslation('Elapsed:')} ${formatDuration((now - firmwareStartedAt) / 1000)}`;
+}
+
+// The phase as the tracker currently shows it, in polledPhaseAdvance's
+// vocabulary: 'verifying' is the latch, not a phase the stream ever names.
+function firmwareCurrentPhase() {
+    if (!lastFirmwareProgress) return null;
+    const { phase } = lastFirmwareProgress;
+    return phase === 'uploading' && firmwareVerifyStartedAt ? 'verifying' : phase;
+}
+
 // Latch the start of verification the moment the measured upload projection runs
 // out. Called from every repaint — each stream event AND the 1 Hz tick — because
 // the event that would otherwise mark it never arrives (see isUploadComplete):
@@ -7207,7 +7248,7 @@ function firmwareNoteVerifyStart(now = Date.now()) {
 // 4, working" from "hung"; a lit-up node can.
 const FIRMWARE_STEP_LABELS = ['Erase', 'Upload', 'Verify', 'Done'];
 
-function renderFirmwareSteps(progress, { failed = false, cancelled = false } = {}) {
+function renderFirmwareSteps(progress, { failed = false, cancelled = false, cancelling = false } = {}) {
     const current = firmwareStepIndex(progress);
     if (current < 0) return '';
     const last = FIRMWARE_STEP_LABELS.length - 1;
@@ -7215,15 +7256,19 @@ function renderFirmwareSteps(progress, { failed = false, cancelled = false } = {
         // Done (current === last) means every node completed, this one included.
         const isPast = current === last ? true : i < current;
         const isCurrent = i === current && current !== last;
+        // Mid-cancel the node goes neutral but keeps no glyph: the step has not
+        // stopped yet, it is being stopped. The ✕ belongs to the settled state.
+        const stoppingHere = isCurrent && cancelling && !(failed || cancelled);
         const stoppedHere = isCurrent && (failed || cancelled);
         const circleCls = stoppedHere
             ? (failed ? 'bg-[#da515e] text-white' : 'bg-[var(--text-secondary)] text-white')
+            : stoppingHere ? 'bg-[var(--text-secondary)] text-white'
             : isPast ? 'bg-[#0CA581] text-white'
             : isCurrent ? 'bg-[var(--button-primary-bg)] text-white'
             : 'bg-transparent border-2 border-[var(--border-primary)]';
         const glyph = stoppedHere ? '✕' : isPast ? '✓' : '';
         const lineCls = isPast && i < last ? 'bg-[#0CA581]' : 'bg-[#c9c9c9]';
-        const labelCls = isCurrent || isPast ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]';
+        const labelCls = (isCurrent && !stoppingHere) || isPast ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]';
         return `
             <div class="relative flex-1 flex flex-col items-center gap-[8px]">
                 ${i < last ? `<div class="absolute top-[17px] left-1/2 w-full h-[3px] ${lineCls}"></div>` : ''}
@@ -7270,7 +7315,7 @@ export function renderFirmwareUpdateSettings() {
                      duration claim is then the wrong one to make (the live clock beside
                      the tracker is more specific), but "do not power off" is at its most
                      load-bearing exactly while the flash is in progress. -->
-                <p id="firmware-duration-note" class="text-[24px] font-normal text-[var(--text-primary)] leading-[1.4] w-full">${getTranslation(firmwareUploadInFlight ? FIRMWARE_POWER_NOTE : firmwareDurationNoteText())}</p>
+                <p id="firmware-duration-note" class="text-[26px] font-semibold leading-[1.4] w-full ${firmwareUploadInFlight ? 'text-amber-600' : 'text-[var(--text-primary)]'}">${getTranslation(firmwareUploadInFlight ? FIRMWARE_POWER_NOTE : firmwareDurationNoteText())}</p>
             </div>
 
             <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
@@ -7280,9 +7325,26 @@ export function renderFirmwareUpdateSettings() {
                      via inline display, not the hidden attribute: the flex utility would override it.
                      Seeded from lastFirmwareProgress so leaving this page and coming back
                      mid-update rejoins it where it is, not at zero-and-hidden. -->
+                <!-- The end of a flash is a step the user has to take, not just a result:
+                     the new image does not run until the machine is power-cycled at the
+                     rear switch. A toast expires while they are still waiting for the
+                     tracker to finish, so the instruction gets a panel that stays.
+                     Rendered from lastFirmwareProgress, which keeps 'done' after a
+                     success, so leaving the page and coming back still shows it. -->
+                <div id="firmware-done-panel" class="w-full flex flex-col gap-[16px] bg-[var(--box-color)] border-2 border-[#0CA581] rounded-[24px] p-[30px]"
+                     style="display:${lastFirmwareProgress?.phase === 'done' ? 'flex' : 'none'}">
+                    <p class="text-[32px] font-bold text-[var(--text-primary)] leading-[1.2]" data-i18n-key="Your DE1 firmware has been upgraded">Your DE1 firmware has been upgraded</p>
+                    <p class="text-[26px] font-normal text-[var(--text-primary)] leading-[1.4]" data-i18n-key="Switch the machine off and on at the rear switch to start the new firmware.">Switch the machine off and on at the rear switch to start the new firmware.</p>
+                </div>
+
                 <div id="firmware-progress" class="w-full flex flex-col gap-[20px]" style="display:${lastFirmwareProgress ? 'flex' : 'none'}">
                     <div id="firmware-steps">${renderFirmwareSteps(lastFirmwareProgress)}</div>
-                    <p id="firmware-progress-label" class="text-[24px] font-bold text-[var(--text-primary)] leading-[1.2]">${firmwareProgressLabel(lastFirmwareProgress)}</p>
+                    <p id="firmware-progress-label" class="text-[32px] font-bold text-[var(--text-primary)] leading-[1.2]">${firmwareProgressLabel(lastFirmwareProgress)}</p>
+                    <!-- Counts up every second for the whole flash, including the two
+                         silent phases. The countdown beside the phase can be absent (no
+                         transport to price the ballpark) or frozen mid-stall, and a page
+                         where nothing at all moves for ten minutes reads as a hang. -->
+                    <p id="firmware-elapsed" class="text-[24px] font-normal text-[var(--text-secondary)] leading-[1.2]">${firmwareElapsedText()}</p>
                     <!-- Only Upload has a real byte-level percentage (see firmwareStepIndex) —
                          showing this bar during the silent erase/verify phases would just be
                          a second thing sitting still next to the tracker. The verify latch,
@@ -7294,7 +7356,7 @@ export function renderFirmwareUpdateSettings() {
                          it must appear the instant an update starts and disappear once the
                          stream settles, same as the panel it lives in. -->
                     <button id="firmware-cancel-btn" type="button"
-                            class="self-end bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] h-[72px] px-[48px] rounded-[72px] text-[var(--mimoja-blue-v2)] text-[24px] font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+                            class="self-end inline-flex items-center justify-center bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] h-[72px] px-[48px] rounded-[72px] text-[var(--mimoja-blue-v2)] text-[24px] font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                             style="display:${firmwareUploadInFlight ? 'inline-flex' : 'none'}"
                             onclick="window.cancelFirmwareUpdate()">
                         ${getTranslation('Cancel')}
@@ -8939,20 +9001,57 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
             const panel = document.getElementById('firmware-progress');
             const steps = document.getElementById('firmware-steps');
             const label = document.getElementById('firmware-progress-label');
+            const elapsed = document.getElementById('firmware-elapsed');
+            const donePanel = document.getElementById('firmware-done-panel');
             const barWrap = document.getElementById('firmware-progress-bar-wrap');
             const bar = document.getElementById('firmware-progress-bar');
             if (panel) panel.style.display = 'flex';
-            if (steps) steps.innerHTML = renderFirmwareSteps(lastFirmwareProgress);
+            if (steps) steps.innerHTML = renderFirmwareSteps(lastFirmwareProgress, { cancelling: firmwareCancelling });
             if (label) label.textContent = firmwareProgressLabel(lastFirmwareProgress);
+            if (elapsed) elapsed.textContent = firmwareElapsedText();
+            if (donePanel) donePanel.style.display = lastFirmwareProgress?.phase === 'done' ? 'flex' : 'none';
             // Only Upload has a real byte-level percentage — see firmwareStepIndex.
             // Once verification is under way the percentage is frozen at 99, so the
-            // bar would be a second thing sitting still next to the tracker.
-            const uploading = lastFirmwareProgress?.phase === 'uploading' && !firmwareVerifyStartedAt;
+            // bar would be a second thing sitting still next to the tracker. With the
+            // phase known only from the poll there is no percentage at all, and an
+            // empty bar claiming 0% for twenty minutes is the picture this page was
+            // reported for.
+            const uploading = lastFirmwareProgress?.phase === 'uploading' && !firmwareVerifyStartedAt && firmwarePercentKnown;
             if (barWrap) barWrap.style.display = uploading ? 'block' : 'none';
             if (bar) bar.style.width = `${uploading ? lastFirmwareProgress.percent : 0}%`;
         };
 
+        // Decaid's own operation state, for as long as the stream says nothing.
+        // Forward only and phase only — polledPhaseAdvance has the rule, and the
+        // percentage inside a phase stays unknown until a real event carries one.
+        const pollOperationState = async () => {
+            if (!firmwareUploadInFlight) return;
+            const catalog = await getFirmwareCatalog().catch(() => null);
+            const state = catalog?.operation?.state;
+            // A requested cancel outranks phase news: the phases are on their way
+            // out, and the only question left is whether decaid has let go yet.
+            if (firmwareCancelRequested) {
+                if (polledCancelOutcome(state) === 'cancelled') endOnCancel();
+                return;
+            }
+            const advance = polledPhaseAdvance(state, firmwareCurrentPhase());
+            if (!advance) return;
+            if (advance === 'verifying') {
+                // The stream never names verification; the skin latches it, and the
+                // latch is also what the tracker and the 120s bound read.
+                firmwareVerifyStartedAt = firmwareVerifyStartedAt || Date.now();
+                lastFirmwareProgress = { phase: 'uploading', percent: lastFirmwareProgress?.percent ?? 0 };
+            } else {
+                lastFirmwareProgress = { phase: advance, percent: lastFirmwareProgress?.percent ?? 0 };
+            }
+            paint();
+        };
+
         const showProgress = ({ phase, percent }) => {
+            // Late events: the stream keeps delivering after a poll-driven cancel
+            // has already ended this operation (its buffer flushes when the
+            // response finally closes). They must not repaint a finished panel.
+            if (!firmwareUploadInFlight) return;
             // A tick that actually advances means the upload was not finished after
             // all — a link that slowed down can expire the projection early. Give
             // the latch back rather than leaving the label stuck on "Check…".
@@ -8961,6 +9060,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
                 firmwareVerifyStartedAt = 0;
             }
             lastFirmwareProgress = { phase, percent };
+            if (phase === 'uploading') firmwarePercentKnown = true;
             // First real upload tick starts the countdown's clock; every tick
             // re-anchors it.
             firmwareProgressAt = Date.now();
@@ -8971,15 +9071,29 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
             paint();
         };
 
+        let endOnCancel = () => {};
+        const cancelLanded = new Promise((_, reject) => {
+            endOnCancel = () => reject(new Error('FirmwareUpdateCancelledException (decaid reported the operation idle)'));
+        });
+        // Nothing may ever await this but the race below, and the race is only
+        // reached once the operation has started.
+        cancelLanded.catch(() => {});
+
         firmwareUploadInFlight = true;
         firmwareCancelRequested = false;
+        firmwarePercentKnown = false;
+        firmwareCancelling = false;
         firmwareStartedAt = Date.now();
         firmwareTotalEstimateSeconds = await firmwareOperationEstimate();
         // The duration half of the note has done its job; the clock beside the
         // tracker speaks from here. The power-off half stays. Swapped imperatively,
         // like the cancel button, because the card is not re-rendered mid-flash.
         const durationNote = document.getElementById('firmware-duration-note');
-        if (durationNote) durationNote.textContent = getTranslation(FIRMWARE_POWER_NOTE);
+        if (durationNote) {
+            durationNote.textContent = getTranslation(FIRMWARE_POWER_NOTE);
+            durationNote.classList.remove('text-[var(--text-primary)]');
+            durationNote.classList.add('text-amber-600');
+        }
         firmwareUploadStartedAt = 0;
         firmwareUploadStartPercent = 0;
         firmwareProgressAt = 0;
@@ -8993,6 +9107,8 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
         firmwareElapsedTimer = setInterval(() => {
             if (lastFirmwareProgress) paint();
         }, 1000);
+        clearInterval(firmwarePollTimer);
+        firmwarePollTimer = setInterval(pollOperationState, FIRMWARE_POLL_MS);
         const cancelBtn = document.getElementById('firmware-cancel-btn');
         if (cancelBtn) { cancelBtn.style.display = 'inline-flex'; cancelBtn.disabled = false; cancelBtn.textContent = getTranslation('Cancel'); }
         // A reload or a nav away aborts the POST mid-flash, which bricks nothing
@@ -9017,7 +9133,15 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
         try {
             ui.showToast(getTranslation('Please be patient. It can take several minutes for your DE1 to update.'), 10000, 'info');
             showProgress({ phase: 'erasing', percent: 0 });
-            await startOperation(showProgress);
+            const operation = startOperation(showProgress);
+            // The stream ends this operation when its 'error' event arrives, and
+            // that is the authoritative finish. But the event can be buffered for
+            // the rest of the flash, so a cancel decaid has already carried out
+            // (seen through the poll) ends it too, whichever lands first. The
+            // loser's rejection is swallowed here so it cannot surface as an
+            // unhandled one after the race is over.
+            operation.catch(() => {});
+            await Promise.race([operation, cancelLanded]);
             showProgress({ phase: 'done', percent: 100 });
             ui.showToast(getTranslation('Your DE1 firmware has been upgraded'), 8000, 'success');
             onDone?.();
@@ -9061,6 +9185,10 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
             // with a counter still ticking beside them.
             clearInterval(firmwareElapsedTimer);
             firmwareElapsedTimer = null;
+            clearInterval(firmwarePollTimer);
+            firmwarePollTimer = null;
+            firmwarePercentKnown = false;
+            firmwareCancelling = false;
             firmwareStartedAt = 0;
             firmwareTotalEstimateSeconds = 0;
             firmwareUploadStartedAt = 0;
@@ -9070,7 +9198,15 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
             // Back for the next time: whatever happened, the next update is again
             // a thing the user is deciding whether to start.
             const noteEl = document.getElementById('firmware-duration-note');
-            if (noteEl) noteEl.textContent = getTranslation(firmwareDurationNoteText());
+            if (noteEl) {
+                noteEl.textContent = getTranslation(firmwareDurationNoteText());
+                noteEl.classList.remove('text-amber-600');
+                noteEl.classList.add('text-[var(--text-primary)]');
+            }
+            // The counter is stopped; leaving its last value under a terminal line
+            // would read as a clock that is still running.
+            const elapsedEl = document.getElementById('firmware-elapsed');
+            if (elapsedEl) elapsedEl.textContent = '';
             setScreensaverSuppressed(false);
             setFirmwareFlashInFlight(false);
             // The dim we suppressed was the idle->sleeping TRANSITION, and the
@@ -9093,10 +9229,12 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
         const btn = document.getElementById('firmware-cancel-btn');
         if (btn) { btn.disabled = true; btn.textContent = getTranslation('Cancelling...'); }
         firmwareCancelRequested = true;
+        firmwareCancelling = true;
         try {
             await cancelFirmwareUpdate();
         } catch (error) {
             firmwareCancelRequested = false;
+            firmwareCancelling = false;
             if (btn) { btn.disabled = false; btn.textContent = getTranslation('Cancel'); }
             logger.error('Failed to cancel firmware update:', error);
             ui.showToast(`${getTranslation('Failed to cancel')}: ${error.message}`, 4000, 'error');

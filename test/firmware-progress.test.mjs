@@ -18,6 +18,8 @@ import {
     FIRMWARE_VERIFY_SECONDS,
     FIRMWARE_LAST_TICK_PERCENT,
     formatDuration,
+    polledPhaseAdvance,
+    polledCancelOutcome,
 } from '../src/modules/firmware-progress.js';
 
 function loadConsumeFirmwareStream() {
@@ -418,4 +420,32 @@ test('m:ss formatting pads the seconds', () => {
     assert.equal(formatDuration(65), '1:05');
     assert.equal(formatDuration(600), '10:00');
     assert.equal(formatDuration(-5), '0:00');
+});
+
+test('a polled operation state only ever moves the tracker forward', () => {
+    // The stream is buffered server-side, so a whole flash can arrive in one
+    // flush at the end; the poll is the only phase news until then.
+    assert.equal(polledPhaseAdvance('erasing', null), 'erasing');
+    assert.equal(polledPhaseAdvance('uploading', 'erasing'), 'uploading');
+    assert.equal(polledPhaseAdvance('verifying', 'uploading'), 'verifying');
+    // Backwards, sideways, and after the stream has landed `done`: leave it alone.
+    assert.equal(polledPhaseAdvance('erasing', 'uploading'), null);
+    assert.equal(polledPhaseAdvance('uploading', 'uploading'), null);
+    assert.equal(polledPhaseAdvance('uploading', 'done'), null);
+    // Neither of these is a phase the tracker draws.
+    assert.equal(polledPhaseAdvance('idle', 'erasing'), null);
+    assert.equal(polledPhaseAdvance('cancelling', 'uploading'), null);
+    assert.equal(polledPhaseAdvance(undefined, 'erasing'), null);
+});
+
+test('a requested cancel is settled by the polled state, not by the stream', () => {
+    // The stream's `error` event is the authoritative end, but it is buffered
+    // server-side and can arrive only when the response closes — the page used
+    // to sit disabled on "Cancelling…" until then.
+    assert.equal(polledCancelOutcome('cancelling'), 'cancelling');
+    assert.equal(polledCancelOutcome('idle'), 'cancelled');
+    // Still running: the DELETE has not taken effect yet, so say nothing.
+    assert.equal(polledCancelOutcome('uploading'), null);
+    assert.equal(polledCancelOutcome('erasing'), null);
+    assert.equal(polledCancelOutcome(undefined), null);
 });
