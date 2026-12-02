@@ -820,6 +820,7 @@ function setupValueAdjuster(minusBtnId, plusBtnId, valueElId, step, min, formatt
         const valueEl = document.getElementById(valueElId);
         if (!valueEl) return;
         let currentValue = parseFloat(valueEl.textContent);
+        if (!Number.isFinite(currentValue)) return;
         currentValue = stepValue(currentValue, getStep(), 1);
         const hi = getMax();
         if (hi != null && currentValue > hi) currentValue = hi;

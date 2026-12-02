@@ -1155,7 +1155,7 @@ async function handleProfileClick(index) {
             // standing would claim the machine is set to it.
             if (workflowResponse.context?.grinderSetting == null) {
                 const grindEl = document.getElementById('grind-value');
-                if (grindEl) grindEl.textContent = '0';
+                if (grindEl) grindEl.textContent = '—';
             }
 
             if (!held) await applySavedSteamSettings(meta);
