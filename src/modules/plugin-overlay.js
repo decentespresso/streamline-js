@@ -15,10 +15,18 @@
 // What differs per caller arrives as hooks rather than being wired in here --
 // the dashboard re-reads its surfaces and the workflow when the overlay closes
 // and offers the skin's numpad to the page; the settings page does neither.
+//
+// openPageOverlay shows a page that speaks none of this protocol (a device
+// plugin's settings or diagnostics page, Settings > Connections > Grinder): no
+// ready handshake, so the dialog stays up, and an "Open anyway" line under the
+// frame opens the page in place of the skin. The page must send its own CSP
+// `frame-ancestors`, or the default `X-Frame-Options: SAMEORIGIN` of Decaid's
+// dart:io server refuses the frame, which the skin cannot detect.
 
 import { API_BASE_URL } from './api.js';
 import { logger } from './logger.js';
-import { parseNumpadInput, fitOverlaySize } from './plugin-surfaces.js';
+import { getTranslation } from './i18n.js';
+import { parseNumpadInput, fitOverlaySize, embeddedPageUrl } from './plugin-surfaces.js';
 import { pluginUiUrl } from '../settings/plugin-view.js';
 
 // A page's context rides on its URL as plain query parameters (shotId, slot,
@@ -33,25 +41,44 @@ export function withContext(url, context) {
     return out.toString();
 }
 
-const OVERLAY_READY_MS = 3000;
+const OVERLAY_READY_MS = 3000; // only a page that speaks the protocol is timed
 const OVERLAY_FIT_GRACE_MS = 300; // a `fit` page that is ready but sends no size gets the default window after this
 const NUMPAD_COOLDOWN_MS = 3000; // after a cancel, long enough to tap the overlay's close button
-let overlayOpen = false;
+let closeCurrent = null;
 
-export function openPluginOverlay(plugin, action, pageUrl, {
-    context = null,
+export function isPluginOverlayOpen() {
+    return closeCurrent !== null;
+}
+
+export function closePluginOverlay() {
+    closeCurrent?.();
+}
+
+const overlayTheme = () => document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+
+export function openPluginOverlay(plugin, action, pageUrl, { context = null, ...hooks } = {}) {
+    if (closeCurrent) return;
+    const src = withContext(pluginUiUrl(plugin, API_BASE_URL, null, { view: action.view, embedTheme: overlayTheme() }), context);
+    if (!src) return;
+    showOverlay(src, pageUrl, { ...hooks, plugin, action, title: plugin.name || plugin.id, requireReady: true });
+}
+
+export function openPageOverlay(href, title) {
+    if (closeCurrent) return;
+    showOverlay(embeddedPageUrl(href, overlayTheme()), href, { title, requireReady: false });
+}
+
+function showOverlay(src, pageUrl, {
+    plugin = null,
+    action = {},
+    title,
+    requireReady,
     onClose = null,
     afterClose = null,
     openNumpad = null,
-} = {}) {
-    if (overlayOpen) return;
-    const theme = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
-    const src = withContext(pluginUiUrl(plugin, API_BASE_URL, null, { view: action.view, embedTheme: theme }), context);
-    if (!src) return;
-    overlayOpen = true;
-
+}) {
     const dialog = document.createElement('dialog');
-    dialog.dataset.agentId = `plugin-overlay:${plugin.id}`;
+    dialog.dataset.agentId = plugin ? `plugin-overlay:${plugin.id}` : 'plugin-overlay:page';
     // The dialog sits in the top layer, sized in vh, so it shrinks with the soft
     // keyboard on its own. Without this, focus landing in the frame would make
     // scaling.js lift the canvas behind it by the frame's whole height.
@@ -62,9 +89,10 @@ export function openPluginOverlay(plugin, action, pageUrl, {
     // Scripts and forms run in the plugin's own origin; the frame cannot navigate the skin.
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
     frame.src = src;
-    frame.title = plugin.name || plugin.id;
-    frame.style.cssText = 'display:block;width:100%;height:100%;border:0;';
+    frame.title = title;
+    frame.style.cssText = `display:block;width:100%;height:${requireReady ? '100%' : `calc(100% - ${HINT_HEIGHT})`};border:0;`;
     dialog.appendChild(frame);
+    if (!requireReady) dialog.appendChild(openAnywayLine(pageUrl));
     const closeButton = document.createElement('button');
     closeButton.type = 'button';
     closeButton.textContent = '×';
@@ -104,7 +132,7 @@ export function openPluginOverlay(plugin, action, pageUrl, {
         dialog.removeEventListener('close', finish);
         if (dialog.open) dialog.close();
         dialog.remove();
-        overlayOpen = false;
+        closeCurrent = null;
         if (onClose && !fallback) onClose();
         // The page may have changed the workflow; on the dashboard the tiles
         // read it again. A caller with nothing to repaint passes no hook.
@@ -165,6 +193,7 @@ export function openPluginOverlay(plugin, action, pageUrl, {
             });
         }
     };
+    closeCurrent = () => finish();
     window.addEventListener('message', onMessage);
     dialog.addEventListener('close', finish);
     closeButton.addEventListener('click', finish);
@@ -178,10 +207,27 @@ export function openPluginOverlay(plugin, action, pageUrl, {
         finish();
         return;
     }
+    if (!requireReady) {
+        closeButton.focus();
+        return;
+    }
     timer = setTimeout(() => {
         logger.warn('Plugin overlay did not report ready, opening as a page:', plugin.id);
         finish(null, true);
         window.location.assign(pageUrl);
     }, OVERLAY_READY_MS);
+}
+
+const HINT_HEIGHT = '56px';
+
+function openAnywayLine(pageUrl) {
+    const line = document.createElement('p');
+    line.style.cssText = `box-sizing:border-box;height:${HINT_HEIGHT};margin:0;display:flex;align-items:center;justify-content:center;gap:4px;font-size:16px;border-top:1px solid var(--border-primary,#e8e8e8);color:var(--text-primary,#000);`;
+    const open = document.createElement('a');
+    open.href = pageUrl;
+    open.textContent = getTranslation('Open anyway');
+    open.style.cssText = 'display:inline-flex;align-items:center;min-height:44px;padding:0 12px;color:var(--mimoja-blue-v2);text-decoration:underline;';
+    line.append(getTranslation('Page not showing?'), open);
+    return line;
 }
 

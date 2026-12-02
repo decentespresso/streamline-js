@@ -12,7 +12,7 @@ import { logger } from '../../modules/logger.js';
 import { canSendGrind } from '../../modules/grinder-sync.js';
 import { deviceSurfaceUrl } from '../../modules/plugin-surfaces.js';
 import { getGrinderSync, setGrinderSync } from '../../modules/grinder-runtime.js';
-import { openSurfaceDialog, closeSurfaceDialog, isSurfaceDialogOpen } from '../../modules/surface-dialog.js';
+import { openPageOverlay, closePluginOverlay, isPluginOverlayOpen } from '../../modules/plugin-overlay.js';
 import * as ui from '../../modules/ui.js';
 
 // Decaid's own list of device plugins; a link to a file that is not on GitHub yet would 404.
@@ -144,10 +144,10 @@ async function mountGrinder(container) {
     };
 
     const render = async () => {
-        if (isSurfaceDialogOpen()) return;
+        if (isPluginOverlayOpen()) return;
         const data = await load();
         if (!active) return;
-        if (pressed || isSurfaceDialogOpen()) return; // never replace what the finger or the open dialog is on
+        if (pressed || isPluginOverlayOpen()) return; // never replace what the finger or the open dialog is on
         container.innerHTML = view(data);
         translatePage();
     };
@@ -173,7 +173,7 @@ async function mountGrinder(container) {
         const { dataset } = button;
         if (dataset.surface !== undefined) {
             const href = deviceSurfaceUrl(dataset.surface, apiOrigin());
-            if (href) openSurfaceDialog(href, dataset.label, () => container.querySelector(`[data-surface="${CSS.escape(href)}"]`));
+            if (href) openPageOverlay(href, dataset.label);
         } else if (dataset.search !== undefined || dataset.rescan !== undefined) {
             // REST, not the device socket: this page never opens it. Bounded by scanForDevices.
             toast('Searching for grinders...', 3000, 'info');
@@ -203,7 +203,7 @@ async function mountGrinder(container) {
     return () => {
         active = false;
         clearInterval(timer);
-        closeSurfaceDialog();
+        closePluginOverlay();
         container.removeEventListener('click', onClick);
         container.removeEventListener('change', onChange);
         container.removeEventListener('pointerdown', press);

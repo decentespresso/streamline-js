@@ -202,6 +202,14 @@ export function deviceSurfaceUrl(href, apiOrigin) {
     }
 }
 
+/** A device page as the overlay frames it: `embed=1` and the skin's theme, like a plugin's `ui` page. */
+export function embeddedPageUrl(href, theme) {
+    const url = new URL(href);
+    url.searchParams.set('embed', '1');
+    url.searchParams.set('theme', theme === 'light' ? 'light' : 'dark');
+    return url.href;
+}
+
 // The size an overlay asked for with `streamline:size`, held to what the overlay may
 // use: never bigger than the default dialog or the screen, never a sliver. null for junk.
 export const OVERLAY_LIMITS = { maxWidth: 1100, maxHeight: 760, minWidth: 280, minHeight: 160 };

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STRIP_BAR_MAX, stripLayout, STRIP_COLUMNS, stripReading, stripDotLevel, stripBarFraction, STRIP_MAX_CELLS, scaleDoseWeight, scaleDoseFor, fitOverlaySize, parseNumpadInput, fitNumpadValue, yieldForRatio, doseForRatio, parseSkinAnswer, skinPlugins, callableEndpoint, liveEndpoint, pushWants, createPushCoalescer, RESERVED_ENDPOINTS, MAX_SURFACES,
-    nextStepSize, resolveStepSize, formatStepSize, deviceSurfaceUrl } from '../src/modules/plugin-surfaces.js';
+    nextStepSize, resolveStepSize, formatStepSize, deviceSurfaceUrl, embeddedPageUrl } from '../src/modules/plugin-surfaces.js';
 
 const ok = surfaces => parseSkinAnswer({ version: 1, surfaces }).surfaces;
 
@@ -898,4 +898,13 @@ test('deviceSurfaceUrl: only a plugin page on the Decaid API origin', () => {
         'http://user:pw@tablet:8080/api/v1/plugins/grinder/settings',
         '', null, 42,
     ]) assert.equal(deviceSurfaceUrl(bad, api), null, String(bad));
+});
+
+test('embeddedPageUrl: a device page is framed with embed=1 and the skin theme, its own query kept', () => {
+    assert.equal(embeddedPageUrl('http://tablet:8080/api/v1/plugins/grinder/diagnostics?ui=1&deviceId=g%2F1', 'light'),
+        'http://tablet:8080/api/v1/plugins/grinder/diagnostics?ui=1&deviceId=g%2F1&embed=1&theme=light');
+    assert.equal(embeddedPageUrl('http://tablet:8080/api/v1/plugins/grinder/settings?theme=light&embed=0', 'dark'),
+        'http://tablet:8080/api/v1/plugins/grinder/settings?theme=dark&embed=1');
+    assert.equal(embeddedPageUrl('http://tablet:8080/api/v1/plugins/grinder/settings', 'sepia'),
+        'http://tablet:8080/api/v1/plugins/grinder/settings?embed=1&theme=dark');
 });

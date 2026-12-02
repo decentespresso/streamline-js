@@ -659,7 +659,7 @@ plugin — with none installed the page says so and offers **Search**. Two switc
 See [docs/grinders.md](docs/grinders.md) for the plugin side.
 
 The buttons a grinder plugin offers on its card (its settings or diagnostics page) open the page
-in a dialog with a **Close** button. If the page cannot be shown there, **Open anyway** opens it in
+in a dialog with a close (×) button. If the page cannot be shown there, **Open anyway** opens it in
 place of the skin: the kiosk leaves Streamline until you navigate back.
 
 ### 3. Calibration
