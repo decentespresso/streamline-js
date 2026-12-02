@@ -1,5 +1,5 @@
 import { isEcoSteamEnabled, setEcoSteamEnabled } from '../modules/eco-steam.js';
-import {  getReaSettings, getDe1Settings, getDe1AdvancedSettings, setReaSettings, setDe1Settings, setDe1AdvancedSettings, resetDe1Settings, setMachineState, connectScaleDevice, connectDeviceWebSocket, sendDeviceCommand, awaitDeviceConnectResult, dimDisplay, restoreDisplay, isBlackScreenSaver, setBlackScreenSaver as apiSetBlackScreenSaver, rememberBrightness, getLastDisplayState, currentMachineState, signalHeartbeat, MachineState, getDeviceWebSocket, initDeviceWebSocketWithCallback, saveScaleDeviceId, getScaleDeviceId, connectDisplayWebSocket, sendDisplayCommand, connectUpdateWebSocket, sendUpdateCommand, enableWakeLock, disableWakeLock, isWakeLockEnabled, isWakeProfileEnabled, getWakeProfileId, getPresenceSettings, setPresenceSettings, getPresenceSchedules, createPresenceSchedule, updatePresenceSchedule, deletePresenceSchedule, getAppInfo, getMachineInfo, getWorkflow, updateWorkflow, getAllSkins, getDefaultSkin, setDefaultSkin, updateSkins, stopWebuiServer, startWebuiServer, getWebuiServerStatus, uploadFirmware, applyFirmware, cancelFirmwareUpdate, getFirmwareCatalog, setWaterLevels, API_BASE_URL, listWifiScales, addWifiScale, removeWifiScale, forgetDevice, getLedStrip, setLedStrip, commitLedStrip, previewLedStrip, clearLedStripPreview, getCupWarmer, setCupWarmer, setCupWarmerPrewarm, calibrateScale, tareScale, getSensorCalibration, setSensorCalibration, getMachineCalibration, setMachineCalibration, getLastMachineSnapshot, ensureMachineSnapshotSocket, connectScaleWebSocket, setFirmwareFlashInFlight, persistSharedValue, readSharedValue, MILK_STOP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, getPlugins, getDecentAccountStatus, getPluginSettings, setPluginSettings, callPluginEndpoint, enablePlugin, getScaleInfo, getDevices } from '../modules/api.js';
+import {  getReaSettings, getDe1Settings, getDe1AdvancedSettings, setReaSettings, setDe1Settings, setDe1AdvancedSettings, resetDe1Settings, setMachineState, connectScaleDevice, connectDeviceWebSocket, sendDeviceCommand, awaitDeviceConnectResult, dimDisplay, restoreDisplay, isBlackScreenSaver, setBlackScreenSaver as apiSetBlackScreenSaver, rememberBrightness, getLastDisplayState, currentMachineState, signalHeartbeat, MachineState, getDeviceWebSocket, initDeviceWebSocketWithCallback, saveScaleDeviceId, getScaleDeviceId, connectDisplayWebSocket, sendDisplayCommand, connectUpdateWebSocket, sendUpdateCommand, enableWakeLock, disableWakeLock, isWakeLockEnabled, isWakeProfileEnabled, getWakeProfileId, getPresenceSettings, setPresenceSettings, getPresenceSchedules, createPresenceSchedule, updatePresenceSchedule, deletePresenceSchedule, getAppInfo, getMachineInfo, getWorkflow, updateWorkflow, getAllSkins, getDefaultSkin, updateSkins, uploadFirmware, applyFirmware, cancelFirmwareUpdate, getFirmwareCatalog, setWaterLevels, API_BASE_URL, listWifiScales, addWifiScale, removeWifiScale, forgetDevice, getLedStrip, setLedStrip, commitLedStrip, previewLedStrip, clearLedStripPreview, getCupWarmer, setCupWarmer, setCupWarmerPrewarm, calibrateScale, tareScale, getSensorCalibration, setSensorCalibration, getMachineCalibration, setMachineCalibration, getLastMachineSnapshot, ensureMachineSnapshotSocket, connectScaleWebSocket, setFirmwareFlashInFlight, persistSharedValue, readSharedValue, MILK_STOP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, getPlugins, getDecentAccountStatus, getPluginSettings, setPluginSettings, callPluginEndpoint, enablePlugin, getScaleInfo, getDevices } from '../modules/api.js';
 import { isCustomSaverBrightness, setCustomSaverBrightnessEnabled, getSaverBrightness, setSaverBrightness, SAVER_BRIGHTNESS_DEFAULT } from '../modules/api.js';
 import { disablePlugin, getMachineState, probePluginManagement } from '../modules/api.js';
 import * as ui from '../modules/ui.js';
@@ -9285,99 +9285,29 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
         });
     };
 
-    // Wait for the restarted WebUI server and report the port it came back on.
-    // It probed window.location.origin before, which is exactly the port that just
-    // died -- so this always timed out and the switch appeared to do nothing.
-    async function waitForSkinServer(timeoutMs = 20000) {
-        const deadline = Date.now() + timeoutMs;
-        while (Date.now() < deadline) {
-            await new Promise(r => setTimeout(r, 500));
-            try {
-                const status = await getWebuiServerStatus();
-                if (status?.serving && status.port) return status.port;
-            } catch (e) { /* server still down */ }
-        }
-        return null;
-    }
-
     window.setActiveSkin = async function(skinId) {
         if (!skinId) return;
-        // Decaid's own switch hook, when the host has one: a nonce-signed
-        // navigation that makes Decaid serve the new skin and persist the default
-        // in-process (SkinSwitchCoordinator). No REST, so no token, and no port
-        // restart to chase afterwards.
+        // Decaid's own switch hook is the only way to switch a skin: a
+        // nonce-signed navigation that makes Decaid serve the new skin and
+        // persist the default in-process (SkinSwitchCoordinator, decaid#1108).
+        // No token, no server restart, no port to chase afterwards.
         //
-        // It must be tried first, because the REST path below cannot work on a
-        // current Decaid at all: PUT /webui/skins/default and the two
-        // /webui/server/* calls are gated on an `extensions:manage` bearer token
-        // (decaid extension_management_auth.dart), the skin holds only an
-        // `account:proxy` one, and the refusal reaches the user as a bare 401.
-        // The hook predates that gate, so any host that refuses the REST calls
-        // has the hook.
+        // switchSkin returns false when it is not usable (no host, no nonce, not
+        // the trusted main-frame SkinView), so the call is the feature probe as
+        // well. The accept/refuse rule is in skin-version.js
+        // (test/skin-version.test.mjs).
         //
-        // switchSkin returns false when it is not usable (no host, no nonce), so
-        // the call is the feature probe as well: a plain browser and a host older
-        // than the hook both fall through to the REST path unchanged. The
-        // accept/refuse rule is in skin-version.js (test/skin-version.test.mjs).
-        if (switchSkinNatively(window.decentApp, skinId)) {
-            ui.showToast('Switching skin...', 0, 'info');
+        // There is deliberately no fallback. The management REST route this used
+        // to take -- PUT /webui/skins/default plus /webui/server/{stop,start} --
+        // is gated on an `extensions:manage` bearer token the skin does not hold
+        // and must never be given (decaid extension_management_auth.dart), and
+        // re-entering through the :3000 redirector afterwards raced Decaid's
+        // webview into opening the skin in the system browser (#186).
+        if (!switchSkinNatively(window.decentApp, skinId)) {
+            ui.showToast(getTranslation('This version of Decaid cannot switch skins. Update Decaid, then try again.'), 6000, 'error');
             return;
         }
-        try {
-            ui.showToast('Switching skin...', 0, 'info');
-            await setDefaultSkin(skinId);
-            // Confirm the bridge really took the new default before restarting it.
-            const active = await getDefaultSkin();
-            if (active?.id && active.id !== skinId) throw new Error(`bridge kept "${active.id}" active`);
-            await stopWebuiServer();
-            await startWebuiServer();
-            ui.showToast('Loading new skin...', 0, 'info');
-            const port = await waitForSkinServer();
-            if (!port) {
-                ui.showToast('Skin set, but the web server did not come back. Restart Decaid.', 0, 'error');
-                return;
-            }
-            // Go straight to the new skin instead of out to the dashboard.
-            //
-            // The dashboard exit cannot work here. Decaid's webview compares an
-            // exit URL against skinExitDashboardUrlForPort(<port it is serving
-            // right now>) and additionally requires the page's own top-level URL
-            // to be on that port (classifySkinNavigation + SkinExitCoordinator in
-            // skin_view.dart). The restart just moved that port, and this page is
-            // still on the old one, so every exit URL we can produce loses: the
-            // one skin-api.js baked in is the dead port ("Blocking navigation
-            // to: .../__decent/exit-dashboard"), and the port the restart came
-            // back on passes the URL check but fails the top-level check
-            // ("Rejected skin dashboard request").
-            //
-            // Port 3000 is the way out. Decaid keeps it bound as a permanent 307
-            // redirector to whatever port currently serves the skin
-            // (_serveEntryPoint), and the webview allows port 3000 outright plus
-            // the live serving port the redirect lands on. So one navigation puts
-            // the new skin on screen with no dashboard round trip.
-            ui.showToast('Skin set. Loading it now.', 6000, 'success');
-            // The redirect lands on the port Decaid is serving *at that moment*,
-            // and the webview only allows it once its own view has picked the new
-            // port up. Too early and the navigation is treated as an external link
-            // and opens in the system browser instead (#186). Nothing is exposed to
-            // the page to say the SkinView is ready, so this is a guess: 5 s, as
-            // asked for in #186, because 1.2 s lost on a slow tablet. The fix for
-            // this whole branch is the hook above (decaid#1108); the branch only
-            // survives for hosts that predate it.
-            await new Promise(r => setTimeout(r, 5000));
-            const enterSkin = () => window.location.assign(
-                `${window.location.protocol}//${window.location.hostname}:3000/?_=${Date.now()}`);
-            enterSkin();
-            // Still here means the navigation was refused. One retry, then say so
-            // — the machine-side back gesture still reaches the dashboard.
-            setTimeout(enterSkin, 3000);
-            setTimeout(() => ui.showToast(
-                'Skin set, but this screen did not switch. Use system back to reach the dashboard, then open the skin.',
-                0, 'error'), 6000);
-        } catch (error) {
-            logger.error('Error setting active skin:', error);
-            ui.showToast(`Failed to switch skin: ${error.message}`, 5000, 'error');
-        }
+        ui.showToast(getTranslation('Switching skin...'), 0, 'info');
     };
 
     window.updateSkin = async function() {

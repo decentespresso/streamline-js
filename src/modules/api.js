@@ -3405,16 +3405,6 @@ export async function getDefaultSkin() {
     return response.json();
 }
 
-export async function setDefaultSkin(skinId) {
-    const response = await fetch(`${API_BASE_URL}/webui/skins/default`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ skinId })
-    });
-    if (!response.ok) throw new Error(`Failed to set default skin: ${response.status} ${response.statusText}`);
-    return response.json();
-}
-
 export async function enablePlugin(pluginId) {
     const response = await fetch(`${API_BASE_URL}/plugins/${encodeURIComponent(pluginId)}/enable`, { method: 'POST' });
     if (!response.ok) throw new Error(`Failed to enable plugin ${pluginId}: ${response.status} ${response.statusText}`);
@@ -3480,26 +3470,6 @@ export async function approvePluginUpdate(pluginId) {
         throw error;
     }
     return body;
-}
-
-export async function stopWebuiServer() {
-    const response = await fetch(`${API_BASE_URL}/webui/server/stop`, { method: 'POST' });
-    if (!response.ok) throw new Error(`Failed to stop WebUI server: ${response.status} ${response.statusText}`);
-    return response.json();
-}
-
-export async function startWebuiServer() {
-    const response = await fetch(`${API_BASE_URL}/webui/server/start`, { method: 'POST' });
-    if (!response.ok) throw new Error(`Failed to start WebUI server: ${response.status} ${response.statusText}`);
-    return response.json();
-}
-
-// { serving, path, port, ip }. The port changes on every restart: Decaid binds a
-// fresh one each time it serves a skin folder (webui_service.dart _serveFresh).
-export async function getWebuiServerStatus() {
-    const response = await fetch(`${API_BASE_URL}/webui/server/status`);
-    if (!response.ok) throw new Error(`Failed to read WebUI server status: ${response.status} ${response.statusText}`);
-    return response.json();
 }
 
 // Decaid attempts every skin and answers any failure -- including a partial one,
