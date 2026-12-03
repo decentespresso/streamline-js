@@ -96,7 +96,7 @@ function showOverlay(src, pageUrl, {
     const closeButton = document.createElement('button');
     closeButton.type = 'button';
     closeButton.textContent = '×';
-    closeButton.setAttribute('aria-label', 'Close');
+    closeButton.setAttribute('aria-label', getTranslation('Close'));
     closeButton.style.cssText = 'position:absolute;top:8px;right:8px;width:44px;height:44px;border-radius:22px;border:0;font-size:28px;line-height:1;cursor:pointer;background:rgba(0,0,0,.55);color:#fff;z-index:1;';
     dialog.appendChild(closeButton);
 
@@ -194,7 +194,7 @@ function showOverlay(src, pageUrl, {
         }
     };
     closeCurrent = () => finish();
-    window.addEventListener('message', onMessage);
+    if (requireReady) window.addEventListener('message', onMessage);
     dialog.addEventListener('close', finish);
     closeButton.addEventListener('click', finish);
     // A tap on the backdrop lands on the dialog itself, never on the frame.
