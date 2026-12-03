@@ -1970,3 +1970,9 @@ Used when Stop at Weight is on and a scale is connected. Higher values stop the 
 Use this profile’s own shot control,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
 Could not apply recipe,Impossible d'appliquer la recette,No se pudo aplicar la receta,Rezept konnte nicht angewendet werden,Rezäpt hät mer nöd chöne aawände,无法应用配方,無法套用配方,레시피를 적용할 수 없습니다,Não foi possível aplicar a receita,تعذر تطبيق الوصفة,,החלת המתכון נכשלה,הלשכנ ןוכתמה תלחה,Opskriften kunne ikke anvendes,Det gick inte att tillämpa receptet,Kunne ikke bruke oppskriften,Impossibile applicare la ricetta,Recept toepassen mislukt,,,,,,,,,,,,,,
 Finished,Terminé,Finalizado,Fertig,Fertig,已完成,已完成,완료,Concluído,اكتمل,ﻞﻤﺘﻛﺍ,הסתיים,םייתסה,Færdig,Klar,Ferdig,Completato,Voltooid,完了,เสร็จสิ้น,Kész,Zakończono,Dokončené,Ολοκληρώθηκε,Dokončeno,Finalizat,पूर्ण,Tamamlandı,Завершено,Fertig,Finalitzat,Valmis
+Brewing,Extraction,Extracción,Brühen,Brüehä,萃取,萃取,추출,Extração,,,,,Brygning,Bryggning,Brygging,Estrazione,Zetten,,,,,,,,,,,,,,
+Appearance,Apparence,Apariencia,Darstellung,Darschtellig,外观,外觀,화면,Aparência,,,,,Udseende,Utseende,Utseende,Aspetto,Weergave,,,,,,,,,,,,,,
+System,Système,Sistema,System,Syschtem,系统,系統,시스템,Sistema,,,,,System,System,System,Sistema,Systeem,,,,,,,,,,,,,,
+Last connected,Dernière connexion,Última conexión,Zuletzt verbunden,Letschtmal verbundä,上次连接,上次連線,마지막 연결,Última conexão,,,,,Sidst forbundet,Senast ansluten,Sist tilkoblet,Ultima connessione,Laatst verbonden,,,,,,,,,,,,,,
+today,aujourd’hui,hoy,heute,hüt,今天,今天,오늘,hoje,,,,,i dag,i dag,i dag,oggi,vandaag,,,,,,,,,,,,,,
+yesterday,hier,ayer,gestern,geschter,昨天,昨天,어제,ontem,,,,,i går,i går,i går,ieri,gisteren,,,,,,,,,,,,,,

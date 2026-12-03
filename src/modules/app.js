@@ -1,4 +1,5 @@
 import { connectWebSocket, getWorkflow, connectScaleWebSocket, ensureGatewayModeTracking, reconnectingWebSocket, getDevices, reconnectDevice, scanForDevices,connectShotSettingsWebSocket, getDe1AdvancedSettings, updateShotSettingsCache, getDe1Settings, MachineState, getShots, connectScaleDevice, tareScale, connectTimeToReadyWebSocket, connectShotStateWebSocket, sendDeviceCommand, saveScaleDeviceId, getScaleDeviceId, getDeviceWebSocket, initDeviceWebSocketWithCallback, connectDeviceWebSocket, connectDisplayWebSocket, restoreBrightnessFromStorage, getMachineInfo, getMachineState, setMachineState, getReaSettings, getAppInfo, getCachedRefillKitSetting, getSensors, connectSensorSnapshotWebSocket, closeSensorSnapshotWebSocket, getGrinder } from './api.js';
+import { recordConnectedDevices } from '../settings/device-last-connected.js';
 import { initScaling } from './scaling.js';
 import * as chart from './chart.js';
 import * as ui from './ui.js';
@@ -513,6 +514,7 @@ const machineLink = createMachineLinkWatcher({
 });
 
 function handleDeviceWsData(data) {
+    recordConnectedDevices(data.devices);
     // reaprime #591 also broadcasts a DeviceConnectResult (deviceId/operation/
     // outcome/state) on this same channel after a connect command; it carries
     // no 'scanning' key, so don't let its absence read as "scanning stopped".

@@ -130,3 +130,57 @@ export function textFromHtml(html) {
         .trim()
         .toLowerCase();
 }
+
+const HTML_TAG = /<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
+const VOID_TAGS = new Set(['input', 'br', 'hr', 'img', 'meta', 'link', 'source', 'wbr', 'col', 'area', 'embed', 'track', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon']);
+const LABEL_CLASS = /\bclass="(?=[^"]*\bfont-semibold\b)(?=[^"]*\btext-\[30px\])[^"]*"/;
+const I18N_KEY = /\bdata-i18n-key="([^"]+)"/;
+const PROSE_CLASS = /\bclass="[^"]*\bfont-normal\b/;
+
+export function settingLabelsFromHtml(html) {
+    const labels = [];
+    const open = [];
+    for (const [, closing, name, attrs, selfClosing] of String(html || '').matchAll(HTML_TAG)) {
+        const tag = name.toLowerCase();
+        if (closing) {
+            const index = open.map(entry => entry.tag).lastIndexOf(tag);
+            if (index !== -1) open.length = index;
+            continue;
+        }
+        const entry = { tag, isLabel: LABEL_CLASS.test(attrs), collected: false };
+        const label = entry.isLabel ? entry : [...open].reverse().find(candidate => candidate.isLabel);
+        const key = attrs.match(I18N_KEY)?.[1];
+        if (key && label && !label.collected && !PROSE_CLASS.test(attrs)) {
+            label.collected = true;
+            if (!labels.includes(key)) labels.push(key);
+        }
+        if (!selfClosing && !VOID_TAGS.has(tag)) open.push(entry);
+    }
+    return labels;
+}
+
+export function matchingSettingLabels(labels, searchTerm, translate = (text) => text) {
+    const tokens = searchTokens(searchTerm);
+    if (tokens.length === 0) return [];
+    return (labels || []).filter(key => {
+        const text = foldText(`${key} ${translate(key)}`);
+        return tokens.every(token => text.includes(token));
+    });
+}
+
+export function settingsSearchResults(pages, searchTerm, translate = (text) => text) {
+    const settingResults = [];
+    const pageResults = [];
+    for (const { mainCategory, mainLabel, pageLabel, subcategory } of pages) {
+        const context = `${mainLabel} › ${pageLabel}`;
+        const settings = matchingSettingLabels(subcategory.settingLabels, searchTerm, translate);
+        settings.forEach(key => settingResults.push({
+            mainCategory, category: subcategory.settingsCategory, title: translate(key), context, settingKey: key,
+        }));
+        const named = categoryMatches(mainLabel, searchTerm) || categoryMatches(pageLabel, searchTerm);
+        if (named || (settings.length === 0 && subcategoryMatches(subcategory, searchTerm))) {
+            pageResults.push({ mainCategory, category: subcategory.settingsCategory, title: pageLabel, context: mainLabel });
+        }
+    }
+    return [...settingResults, ...pageResults];
+}

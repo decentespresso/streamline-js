@@ -48,8 +48,31 @@ export function highlightSearchMatches(area, searchTerm) {
     return first;
 }
 
-export function revealSearchMatches(area, searchTerm) {
-    const first = highlightSearchMatches(area, searchTerm);
-    first?.scrollIntoView({ block: 'center', inline: 'nearest' });
-    return first;
+export function markSettingLabel(area, key) {
+    const label = key ? area?.querySelector(`[data-i18n-key="${CSS.escape(key)}"]`) : null;
+    label?.classList.add(...HIGHLIGHT_CLASS.split(' '), 'rounded-[6px]');
+    return label;
+}
+
+export function revealSearchTarget(area, { term = '', key = '' } = {}) {
+    const target = key ? markSettingLabel(area, key) : highlightSearchMatches(area, term);
+    target?.scrollIntoView({ block: 'center', inline: 'nearest' });
+    return target;
+}
+
+export function searchResultButton({ mainCategory, category, title, context, settingKey = '' }) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'settings-search-result w-full text-left px-4 py-3 rounded-lg text-[var(--text-primary)] hover:bg-[#2c4a7a] hover:text-white flex flex-col gap-[2px]';
+    button.dataset.mainCategory = mainCategory;
+    button.dataset.category = category;
+    if (settingKey) button.dataset.settingKey = settingKey;
+    const titleEl = document.createElement('span');
+    titleEl.className = 'text-[24px]';
+    titleEl.textContent = title;
+    const contextEl = document.createElement('span');
+    contextEl.className = 'text-[18px] opacity-60';
+    contextEl.textContent = context;
+    button.append(titleEl, contextEl);
+    return button;
 }

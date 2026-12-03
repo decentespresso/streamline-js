@@ -1,6 +1,7 @@
 import * as ui from '../../modules/ui.js';
-import { translatePage } from '../../modules/i18n.js';
+import { getTranslation, translatePage } from '../../modules/i18n.js';
 import { getSnapshot, subscribe, updateReaSetting } from '../settings-data.js';
+import { paintWasValue, wasValueText } from '../nav-markers.js';
 
 const FIELDS = Object.freeze({
     weightFlowMultiplier: Object.freeze({ step: 0.1, digits: 1 }),
@@ -13,7 +14,9 @@ const PLUS_ICON = '<svg aria-hidden="true" width="36" height="36" viewBox="0 0 5
 function multiplierCard({ key, label, description, unit = '', step }) {
     return `
         <section class="grid grid-cols-[1fr_auto] items-center gap-x-[24px] gap-y-[30px] w-full py-[60px] first:pt-0 last:pb-0">
-            <p id="${key}-label" class="font-semibold leading-[1.2] text-[var(--action-label)] text-[30px]" data-i18n-key="${label}">${label}</p>
+            <div data-setting-label="${key}" class="flex flex-wrap items-baseline gap-x-[14px] min-w-0">
+                <p id="${key}-label" class="font-semibold leading-[1.2] text-[var(--action-label)] text-[30px]" data-i18n-key="${label}">${label}</p>
+            </div>
             <div class="flex gap-[20px] items-center justify-end">
                 <button type="button" data-adjust="${key}" data-delta="-${step}" aria-label="Decrease ${label.toLowerCase()}" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center">${MINUS_ICON}</button>
                 <div class="text-center text-[var(--text-primary)] text-[24px] font-bold flex items-center justify-center w-[130px]">
@@ -58,6 +61,10 @@ function sync(container, snapshot) {
         if (input && document.activeElement !== input) {
             input.value = Number(snapshot.rea[key]).toFixed(config.digits).replace(/0+$/, '').replace(/\.$/, '');
         }
+        paintWasValue(
+            container.querySelector(`[data-setting-label="${key}"]`),
+            wasValueText(snapshot.savedRea[key], snapshot.rea[key], { translate: getTranslation })
+        );
     });
     const error = container.querySelector('[data-settings-error]');
     if (error) {

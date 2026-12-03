@@ -8,6 +8,7 @@ export async function mountSettingsCategory(context) {
         initialCategory: context.category,
         initialReaChanges: getPendingReaChanges(),
         revealTerm: context.revealTerm,
+        revealKey: context.revealKey,
         pendingCategories: context.pendingCategories
     });
     return cleanupSettings;

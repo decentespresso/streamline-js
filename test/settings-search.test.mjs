@@ -206,9 +206,9 @@ test('Bengle-only page text waits for the model and other machines never render 
     const rendered = [];
     let bengle = false;
     const indexSettingsPageText = new Function(
-        'settingsTree', 'isBengleMachine', 'textFromHtml', 'renderSettingsContent', 'logger',
+        'settingsTree', 'isBengleMachine', 'textFromHtml', 'settingLabelsFromHtml', 'renderSettingsContent', 'logger',
         `${source}\nreturn indexSettingsPageText;`,
-    )(settingsTree, () => bengle, textFromHtml, (category) => { rendered.push(category); return `<p>${category} text</p>`; }, { debug() {} });
+    )(settingsTree, () => bengle, textFromHtml, () => [], (category) => { rendered.push(category); return `<p>${category} text</p>`; }, { debug() {} });
 
     indexSettingsPageText();
     indexSettingsPageText();
@@ -218,6 +218,23 @@ test('Bengle-only page text waits for the model and other machines never render 
     indexSettingsPageText();
     assert.deepEqual(rendered, ['general', 'calib_loadcell']);
     assert.equal(settingsTree.calibration.subcategories[1].pageText, 'calib_loadcell text');
+
+    const loading = { calibration: { subcategories: [{ id: 'steam', settingsCategory: 'steam' }] } };
+    let ready = false;
+    const indexLoading = new Function(
+        'settingsTree', 'isBengleMachine', 'textFromHtml', 'settingLabelsFromHtml', 'renderSettingsContent', 'logger',
+        `${source}\nreturn indexSettingsPageText;`,
+    )(loading, () => false, textFromHtml, () => [], () => (ready === true ? '<p>steam flow</p>'
+        : ready === 'failed' ? '<div data-i18n-key="Failed to load settings">Failed to load settings</div>'
+            : '<div role="status" aria-busy="true">Loading</div>'), { debug() {} });
+    indexLoading();
+    assert.equal(loading.calibration.subcategories[0].pageText, undefined);
+    ready = 'failed';
+    indexLoading();
+    assert.equal(loading.calibration.subcategories[0].pageText, undefined);
+    ready = true;
+    indexLoading();
+    assert.equal(loading.calibration.subcategories[0].pageText, 'steam flow');
 
     assert.match(settingsSource, /preloadSettings\(\)\.then\(\(\) => \{\s*if \(document\.getElementById\('settings-search'\)\) indexSettingsPageText\(\);/);
 });
@@ -245,6 +262,8 @@ test('subnav summaries show the value each page holds, or nothing', async () => 
     assert.equal(subcategorySummary('flush', sources, options), '92°c');
     assert.equal(subcategorySummary('watertank', sources, options), '40°c');
     assert.equal(subcategorySummary('tempunit', {}, { ...options, tempUnit: 'F' }), '°F');
+    assert.equal(subcategorySummary('flowmultiplier', { rea: { weightFlowMultiplier: 0.3, volumeFlowMultiplier: 0.1 } }, options), '0.3, 0.1');
+    assert.equal(subcategorySummary('flowmultiplier', { rea: { weightFlowMultiplier: 0.3 } }, options), null);
     assert.equal(subcategorySummary('steam', {}, options), null);
     assert.equal(subcategorySummary('flush', { de1: {} }, options), null);
     assert.equal(subcategorySummary('theme', sources, options), null);
@@ -257,4 +276,63 @@ test('on/off pages summarise as On or Off in the current language', async () => 
     assert.equal(subcategorySummary('sounds', { toggles }, { translate }), 'An');
     assert.equal(subcategorySummary('wakelock', { toggles }, { translate }), 'Aus');
     assert.equal(subcategorySummary('screensaver', { toggles }, { translate }), null);
+});
+
+test('a settings page yields the labels of its settings, not its captions', async () => {
+    const { settingLabelsFromHtml, matchingSettingLabels } = await import('../src/modules/settings-search.js');
+    const html = `
+        <div class="text-[36px]"><p data-i18n-key="Steam Settings">Steam Settings</p></div>
+        <div class="flex items-baseline gap-[14px] font-semibold text-[var(--action-label)] text-[30px]">
+            <p class="leading-[1.2]" data-i18n-key="Steam temperature">Steam temperature</p>
+            <span class="text-[20px]">135 – 170</span>
+        </div>
+        <svg><path d="M1 1"/></svg>
+        <input type="checkbox" class="sr-only peer">
+        <p class="font-semibold text-[var(--action-label)] text-[30px] leading-[1.2]" data-i18n-key="Steam heater">Steam heater</p>
+        <p class="font-normal leading-[1.4] text-[24px]" data-i18n-key="After ten idle minutes">After ten idle minutes</p>
+        <label for="x" class="text-[30px] font-semibold" data-i18n-key="Enable Wake Lock">Enable Wake Lock</label>
+        <div class="font-semibold text-[30px]"><p class="text-[24px] font-normal" data-i18n-key="A caption">A caption</p></div>
+        <div class="font-semibold text-[30px]"><p data-i18n-key="Fan">Fan</p><span data-i18n-key="Range note">Range note</span></div>`;
+    const labels = settingLabelsFromHtml(html);
+    assert.deepEqual(labels, ['Steam temperature', 'Steam heater', 'Enable Wake Lock', 'Fan']);
+    const german = (key) => ({ 'Steam heater': 'Dampfheizung' })[key] ?? key;
+    assert.deepEqual(matchingSettingLabels(labels, 'heizung', german), ['Steam heater']);
+    assert.deepEqual(matchingSettingLabels(labels, 'steam temp', german), ['Steam temperature']);
+    assert.deepEqual(matchingSettingLabels(labels, '', german), []);
+});
+
+test('search lists matching settings first, then pages, without repeating a page its settings already cover', async () => {
+    const { settingsSearchResults } = await import('../src/modules/settings-search.js');
+    const pages = [
+        { mainCategory: 'quick', mainLabel: 'Quick Adjustments', pageLabel: 'Steam',
+            subcategory: { settingsCategory: 'steam', name: 'Steam', pageText: 'steam temperature flow purge', settingLabels: ['Steam temperature', 'Flow'] } },
+        { mainCategory: 'quick', mainLabel: 'Quick Adjustments', pageLabel: 'Flush',
+            subcategory: { settingsCategory: 'flush', name: 'Flush', pageText: 'flush flow rate', settingLabels: ['Flush flow rate'] } },
+        { mainCategory: 'misc', mainLabel: 'Miscellaneous', pageLabel: 'Temperature',
+            subcategory: { settingsCategory: 'tempunit', name: 'Temperature', pageText: 'celsius', settingLabels: [] } },
+    ];
+    const flow = settingsSearchResults(pages, 'flow');
+    assert.deepEqual(flow.map(r => [r.title, r.context, r.settingKey ?? null]), [
+        ['Flow', 'Quick Adjustments › Steam', 'Flow'],
+        ['Flush flow rate', 'Quick Adjustments › Flush', 'Flush flow rate'],
+    ]);
+    const temperature = settingsSearchResults(pages, 'temperature');
+    assert.deepEqual(temperature.map(r => r.title), ['Steam temperature', 'Temperature']);
+    assert.deepEqual(settingsSearchResults(pages, 'fahrenheit').map(r => [r.title, r.context]), [['Temperature', 'Miscellaneous']]);
+    assert.deepEqual(settingsSearchResults(pages, 'steam').map(r => r.title), ['Steam temperature', 'Steam']);
+});
+
+test('an edited setting shows what it was, and nothing once it is back or untouched', async () => {
+    const { wasValueText } = await import('../src/settings/nav-markers.js');
+    const fahrenheit = (c) => Math.round(c * 9 / 5 + 32);
+    const options = { formatTemp: (c) => `${c}°c`, translate: (t) => ({ was: 'era', Off: 'Desligado' })[t] ?? t };
+    assert.equal(wasValueText(160, 165, { ...options, temperature: true }), 'era 160°c');
+    assert.equal(wasValueText(1.2, 1.5, { ...options, unit: 'ml/s' }), 'era 1.2 ml/s');
+    assert.equal(wasValueText(160, 160, { ...options, temperature: true }), null);
+    assert.equal(wasValueText(160, 320, { ...options, temperature: true, toDisplay: fahrenheit }), null);
+    assert.equal(wasValueText(0, 60, { ...options, temperature: true, zeroIsOff: true }), 'era Desligado');
+    assert.equal(wasValueText(165, 0, { ...options, temperature: true, zeroIsOff: true }), 'era 165°c');
+    assert.equal(wasValueText(0, 0, { ...options, temperature: true, zeroIsOff: true, toDisplay: fahrenheit }), null);
+    assert.equal(wasValueText(undefined, 5, options), null);
+    assert.equal(wasValueText(5, NaN, options), null);
 });

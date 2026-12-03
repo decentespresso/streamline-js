@@ -1,5 +1,5 @@
 import * as ui from '../modules/ui.js';
-import { getTranslation, translatePage } from '../modules/i18n.js';
+import { fitTextToWidth, getTranslation, translatePage } from '../modules/i18n.js';
 import { loadPage } from '../modules/router.js';
 import { isBengleMachine } from '../modules/machine.js';
 import { readSettingsLocation, writeSettingsLocation } from './settings-location.js';
@@ -12,14 +12,14 @@ import {
 } from './settings-data.js';
 import { getSetting, openDB } from '../modules/idb.js';
 import { formatTemp, getTempUnit } from '../modules/units.js';
-import { SUBNAV_MARKERS_HTML, applyNavMarkers, localToggles, subcategorySummary } from './nav-markers.js';
+import { SUBNAV_MARKERS_HTML, applyNavMarkers, localToggles, paintHeaderButtons, subcategorySummary } from './nav-markers.js';
 import { isWakeLockEnabled } from '../modules/api.js';
 import { SETTINGS_TREE as CANONICAL_SETTINGS_TREE } from './settings-tree.js';
 import { timeNav } from '../modules/perf-probe.js';
 import { observeSelects } from '../modules/custom-select.js';
 import { observeCelsiusLabels } from './celsius-label.js';
-import { categoryMatches, subcategoryMatches } from '../modules/settings-search.js';
-import { revealSearchMatches } from './search-highlight.js';
+import { settingsSearchResults } from '../modules/settings-search.js';
+import { revealSearchTarget, searchResultButton } from './search-highlight.js';
 
 // [name, category, bengleOnly?] tuples for the pre-legacy-load nav and search,
 // derived from the canonical tree (settings-tree.js) so the two can't drift —
@@ -60,7 +60,7 @@ let legacyMounted = false;
 let searchTimer = null;
 let searchScrollTop = 0;
 let searchActive = false;
-let searchRevealTerm = '';
+let searchReveal = { term: '', key: '' };
 let activeCategory = null;
 let backupSources = {};
 let unsubscribeSettingsData = null;
@@ -85,7 +85,7 @@ function setActive(buttons, activeButton) {
         const active = button === activeButton;
         button.classList.toggle('text-white', active);
         button.classList.toggle('bg-[#2c4a7a]', active);
-        button.classList.toggle('text-[#959595]', !active);
+        button.classList.toggle('text-[var(--text-primary)]', !active);
     });
 }
 
@@ -95,9 +95,11 @@ function availableSubcategories(mainCategory) {
 
 function refreshNavMarkers() {
     if (legacyMounted) return;
+    paintHeaderButtons(getSnapshot().dirty, { translate: getTranslation, fit: fitTextToWidth });
     applyNavMarkers(document.getElementById('sub-categories-panel'), {
         summaryFor: category => subcategorySummary(category, {
             ...backupSources,
+            rea: getSnapshot().loaded ? getSnapshot().rea : null,
             toggles: localToggles(isWakeLockEnabled())
         }, {
             formatTemp,
@@ -136,7 +138,7 @@ function renderSubcategories(mainCategory) {
     panel.innerHTML = `<ul class="space-y-1">${items.map(([name, category], index) => {
         const label = name.replace(/^\d+\.\s*/, '');
         const prefix = `${index + 1}. `;
-        return `<li><button class="settings-subnav-btn grid grid-cols-[1fr_auto_auto] items-center w-full text-left px-4 py-3 rounded-lg text-[24px] text-[#959595] hover:text-white hover:bg-[#2c4a7a]" data-category="${category}"><span>${prefix}<span data-i18n-key="${label}">${label}</span></span>${SUBNAV_MARKERS_HTML}</button></li>`;
+        return `<li><button class="settings-subnav-btn grid grid-cols-[1fr_auto_auto] items-center w-full text-left px-4 py-3 rounded-lg text-[24px] text-[var(--text-primary)] hover:text-white hover:bg-[#2c4a7a]" data-category="${category}"><span>${prefix}<span data-i18n-key="${label}">${label}</span></span>${SUBNAV_MARKERS_HTML}</button></li>`;
     }).join('')}</ul>`;
     translatePage();
     refreshNavMarkers();
@@ -156,7 +158,7 @@ function renderSkeleton() {
     return content;
 }
 
-async function renderCategory(mainCategory, category, revealTerm = '') {
+async function renderCategory(mainCategory, category, reveal = { term: '', key: '' }) {
     const nav = timeNav(`settings/${category}`);
     activeMainCategory = mainCategory;
     activeCategory = category;
@@ -173,13 +175,14 @@ async function renderCategory(mainCategory, category, revealTerm = '') {
             container: content,
             mainCategory,
             category,
-            revealTerm,
+            revealTerm: reveal.term,
+            revealKey: reveal.key,
             pendingCategories: [...stagedCategories],
             activateLegacy: () => {
                 legacyMounted = true;
             }
         });
-        if (!legacyMounted) revealSearchMatches(content, revealTerm);
+        if (!legacyMounted) revealSearchTarget(content, reveal);
         nav.done();
     } catch (error) {
         if (sequence !== renderSequence) return;
@@ -237,30 +240,19 @@ function renderSearchResults(searchTerm) {
         searchActive = true;
     }
 
-    const term = searchTerm;
-    const fragment = document.createDocumentFragment();
-    Object.keys(SETTINGS_TREE).forEach(mainCategory => {
+    const pages = Object.keys(SETTINGS_TREE).flatMap(mainCategory => {
         const mainButton = document.getElementById(`${mainCategory}-btn`);
         const mainLabel = mainButton?.querySelector('span')?.textContent?.trim() || mainCategory;
-        const mainSourceLabel = mainButton?.querySelector('span')?.dataset.i18nKey || mainCategory;
-        const mainMatches = categoryMatches(mainLabel, term) || categoryMatches(mainSourceLabel, term);
-        availableSubcategories(mainCategory).forEach(([name, category]) => {
-            const sourceLabel = name.replace(/^\d+\.\s*/, '');
-            const label = getTranslation(sourceLabel);
-            const subcategory = CANONICAL_SETTINGS_TREE[mainCategory].subcategories
-                .find(sub => sub.settingsCategory === category);
-            if (!mainMatches
-                && !categoryMatches(label, term)
-                && !subcategoryMatches(subcategory, term)) return;
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'settings-search-result w-full text-left px-4 py-3 rounded-lg text-[24px] text-[var(--text-primary)] hover:bg-[#2c4a7a] hover:text-white flex items-center gap-[10px]';
-            button.dataset.mainCategory = mainCategory;
-            button.dataset.category = category;
-            button.textContent = `${mainLabel} \u203a ${label}`;
-            fragment.appendChild(button);
-        });
+        return availableSubcategories(mainCategory).map(([name, category]) => ({
+            mainCategory,
+            mainLabel,
+            pageLabel: getTranslation(name.replace(/^\d+\.\s*/, '')),
+            subcategory: CANONICAL_SETTINGS_TREE[mainCategory].subcategories.find(sub => sub.settingsCategory === category)
+        }));
     });
+    const fragment = document.createDocumentFragment();
+    settingsSearchResults(pages, searchTerm, getTranslation)
+        .forEach(result => fragment.appendChild(searchResultButton(result)));
     if (!fragment.childNodes.length) {
         const empty = document.createElement('p');
         empty.className = 'p-4 text-center text-[24px] text-[var(--text-primary)] opacity-60';
@@ -278,7 +270,7 @@ function bindShell(root) {
         const searchResult = event.target.closest('.settings-search-result');
         if (searchResult) {
             const searchInput = document.getElementById('settings-search');
-            searchRevealTerm = searchInput?.value.trim() || '';
+            searchReveal = { term: searchInput?.value.trim() || '', key: searchResult.dataset.settingKey || '' };
             if (searchInput) searchInput.value = '';
             clearSearchResults();
             const mainButton = document.getElementById(`${searchResult.dataset.mainCategory}-btn`);
@@ -287,7 +279,7 @@ function bindShell(root) {
         }
         const mainButton = event.target.closest('.settings-nav-btn');
         if (mainButton) {
-            searchRevealTerm = '';
+            searchReveal = { term: '', key: '' };
             selectMainCategory(mainButton);
             return;
         }
@@ -295,9 +287,9 @@ function bindShell(root) {
         if (subButton) {
             setActive(Array.from(document.querySelectorAll('.settings-subnav-btn')), subButton);
             writeSettingsLocation(activeMainCategory, subButton.dataset.category);
-            const revealTerm = searchRevealTerm;
-            searchRevealTerm = '';
-            renderCategory(activeMainCategory, subButton.dataset.category, revealTerm);
+            const reveal = searchReveal;
+            searchReveal = { term: '', key: '' };
+            renderCategory(activeMainCategory, subButton.dataset.category, reveal);
         }
     });
 
@@ -330,6 +322,10 @@ function bindShell(root) {
 
     document.getElementById('save-settings-btn')?.addEventListener('click', async () => {
         if (legacyMounted) return;
+        if (!getSnapshot().dirty) {
+            loadPage('index.html');
+            return;
+        }
         try {
             await saveSettingsData();
             if (getSnapshot().dirty) return;
@@ -424,7 +420,7 @@ export async function initializeSettingsShell() {
     searchTimer = null;
     searchScrollTop = 0;
     searchActive = false;
-    searchRevealTerm = '';
+    searchReveal = { term: '', key: '' };
     activeCategory = null;
     backupSources = {};
     stagedCategories.clear();

@@ -1145,21 +1145,55 @@ textarea,
     line-height: 28px;
 }
 
-#settings-content-area > div > div.text-\[36px\]:first-child:has(+ div > hr) {
+#settings-content-area > div > div.text-\[36px\]:first-child {
   position: sticky;
-  top: 0;
+  top: -24px;
   z-index: 10;
   margin-top: -24px;
   padding-top: 24px;
   padding-bottom: 24px;
   border-bottom: 1px solid var(--border-primary);
   background-color: var(--box-color);
+  box-shadow: 4px 0 var(--box-color), -4px 0 var(--box-color);
 }
 
-#settings-content-area > div > div.text-\[36px\]:first-child + div:has(> hr) {
+#settings-content-area > div > div.text-\[36px\]:first-child + div.h-0 {
   display: none;
 }
 
 #settings-content-area p.font-normal.leading-\[1\.4\] {
   max-width: 34em;
+}
+
+@keyframes settings-switch-pending {
+  50% { opacity: 0.35; }
+}
+
+#settings-content-area input.peer[aria-busy="true"] ~ div {
+  animation: settings-switch-pending 1s ease-in-out infinite;
+}
+
+#settings-body .settings-nav-btn,
+#settings-body .settings-subnav-btn {
+  min-height: 64px;
+}
+
+#settings-body .settings-nav-btn.text-white,
+#settings-body .settings-subnav-btn.text-white {
+  font-weight: 600;
+}
+
+#settings-body .settings-nav-group {
+  padding: 8px 16px 0;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  opacity: 0.7;
+}
+
+#settings-body .settings-nav-group:first-child {
+  padding-top: 0;
 }

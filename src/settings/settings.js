@@ -5,7 +5,7 @@ import { disablePlugin, getMachineState, probePluginManagement } from '../module
 import * as ui from '../modules/ui.js';
 import { availableProfiles, translateProfileTitle, loadAvailableProfiles } from '../modules/profileManager.js';
 import { initScaling } from '../modules/scaling.js';
-import { getSupportedLanguages, getCurrentLanguage, setLanguage, translatePage, getTranslation } from '../modules/i18n.js';
+import { getSupportedLanguages, getCurrentLanguage, setLanguage, translatePage, getTranslation, fitTextToWidth } from '../modules/i18n.js';
 import { getTempUnit, setTempUnit, formatTemp, fromDisplayTemp, boundToDisplay } from '../modules/units.js';
 import { loadPage } from '../modules/router.js'; // Singular and correctly formatted import
 import { logger } from '../modules/logger.js';
@@ -26,9 +26,10 @@ import { openNotesModal } from '../modules/notes-modal.js';
 import { openDB, getSetting, setSetting, addEmails, getAllEmails, getLatestEmailTimestamp } from '../modules/idb.js';
 import { openModal, shouldUseNumpad, initializeNumpadModal } from '../modules/numpad-modal.js';
 import { ensureDye2PluginReady, getDye2VersionInfo, installDye2Plugin, offerDye2Update } from '../modules/dyeStrip.js';
-import { pluginKeywords, pluginListKeywords, subcategoryMatches, textFromHtml } from '../modules/settings-search.js';
-import { highlightSearchMatches, revealSearchMatches } from './search-highlight.js';
-import { SUBNAV_MARKERS_HTML, applyNavMarkers, localToggles, subcategorySummary } from './nav-markers.js';
+import { pluginKeywords, pluginListKeywords, settingLabelsFromHtml, settingsSearchResults, textFromHtml } from '../modules/settings-search.js';
+import { highlightSearchMatches, markSettingLabel, revealSearchTarget, searchResultButton } from './search-highlight.js';
+import { lastConnectedText } from './device-last-connected.js';
+import { STAGED_INPUTS, SUBNAV_MARKERS_HTML, applyNavMarkers, localToggles, paintHeaderButtons, paintWasValue, subcategorySummary, wasValueText } from './nav-markers.js';
 import { haYamlBlocks } from '../modules/home-assistant.js';
 import { loadIro } from '../modules/vendor-loader.js';
 import { readSettingsLocation, writeSettingsLocation } from './settings-location.js';
@@ -113,6 +114,7 @@ const SETTINGS_NUMPAD_CONFIGS = {
 // the API boundary. These three helpers are the boundary: render a stored
 // Celsius value into the box, read the box back out to Celsius, and label it.
 function tempInputValue(celsius) {
+    if (!Number.isFinite(celsius)) return '';
     return boundToDisplay(celsius);
 }
 function tempInputToCelsius(raw) {
@@ -269,18 +271,56 @@ function displayState() { return displayStateCache ?? getLastDisplayState(); }
 let activeSettingsCategory = null; // New global variable to track the currently active category
 let settingsLanguageListenerInstalled = false;
 
-let pendingChanges = { rea: {}, de1: {}, de1Advanced: {}, workflow: {} };
+let pendingChanges = { rea: {}, de1: {}, de1Advanced: {}, workflow: {}, waterLevels: null };
 const pendingPages = new Set();
 function resetPendingChanges() {
-    pendingChanges = { rea: {}, de1: {}, de1Advanced: {}, workflow: {} };
+    pendingChanges = { rea: {}, de1: {}, de1Advanced: {}, workflow: {}, waterLevels: null };
     pendingPages.clear();
+    stagedOriginals.clear();
     refreshNavMarkers();
 }
 function markActivePagePending() {
     if (activeSettingsCategory) pendingPages.add(activeSettingsCategory);
     refreshNavMarkers();
 }
+const stagedOriginals = new Map();
+
+function rememberStagedOriginal(scope, key, previous) {
+    const id = `${scope}.${key}`;
+    if (!stagedOriginals.has(id)) stagedOriginals.set(id, previous);
+}
+
+function refreshStagedOriginals(scope, fetched, staged) {
+    Object.keys(staged || {}).forEach(key => {
+        if (fetched?.[key] !== undefined) stagedOriginals.set(`${scope}.${key}`, fetched[key]);
+    });
+}
+
+function paintWasValues() {
+    const area = document.getElementById('settings-content-area');
+    if (!area) return;
+    for (const [inputId, field] of Object.entries(STAGED_INPUTS)) {
+        const input = area.querySelector(`#${inputId}`);
+        const label = input?.closest('.justify-between, .grid')?.firstElementChild;
+        if (!label) continue;
+        const shownNow = input.type === 'hidden' ? 0 : parseFloat(input.value);
+        paintWasValue(label, wasValueText(stagedOriginals.get(`${field.scope}.${field.key}`), shownNow, {
+            ...field,
+            formatTemp,
+            toDisplay: tempInputValue,
+            translate: getTranslation
+        }));
+    }
+}
+
+function rejectsUnreadableNumber(value) {
+    if (!Number.isNaN(value)) return false;
+    if (activeSettingsCategory) updateSettingsContentArea(activeSettingsCategory);
+    return true;
+}
+
 function refreshNavMarkers() {
+    paintHeaderButtons(hasPendingChanges(), { translate: getTranslation, fit: fitTextToWidth });
     applyNavMarkers(document.getElementById('sub-categories-panel'), {
         summaryFor: category => subcategorySummary(category, {
             ...settingsCache,
@@ -293,11 +333,16 @@ function refreshNavMarkers() {
         isStaged: category => pendingPages.has(category)
     });
 }
+function hasUnsavedLighting() {
+    return ledState !== null && ledCommitted !== JSON.stringify(ledState);
+}
 function hasPendingChanges() {
     return Object.keys(pendingChanges.rea).length > 0 ||
         Object.keys(pendingChanges.de1).length > 0 ||
         Object.keys(pendingChanges.de1Advanced).length > 0 ||
-        Object.keys(pendingChanges.workflow).length > 0;
+        Object.keys(pendingChanges.workflow).length > 0 ||
+        pendingChanges.waterLevels !== null ||
+        hasUnsavedLighting();
 }
 const isNum = (v) => typeof v === 'number' && isFinite(v);
 
@@ -363,6 +408,10 @@ async function flushPendingChanges() {
         tasks.push(updateWorkflow({ hotWaterData: water }, 'settings.hotWater'));
         if (isNum(water.volume)) persistSharedValue(HOT_WATER_VOLUME_LAST_VALUE_KEY, water.volume);
         if (isNum(water.targetTemperature)) persistSharedValue(HOT_WATER_TEMP_LAST_VALUE_KEY, water.targetTemperature);
+    }
+    if (pendingChanges.waterLevels !== null) {
+        const refillLevel = pendingChanges.waterLevels;
+        tasks.push(setWaterLevels(refillLevel).then(() => localStorage.setItem('waterRefillLevel', String(refillLevel))));
     }
     const written = { de1: { ...pendingChanges.de1 }, de1Advanced: { ...pendingChanges.de1Advanced } };
     if (tasks.length) await Promise.all(tasks);
@@ -482,26 +531,25 @@ function syncBrightnessSliderFill(slider, value) {
         `linear-gradient(to right, var(--button-primary-bg) 0%, var(--button-primary-bg) ${stop}%, #e8e8e8 ${stop}%, #e8e8e8 100%)`;
 }
 
-let searchRevealTerm = '';
-let searchRevealDone = false;
+let searchReveal = { term: '', key: '', done: false };
 
-function setSearchRevealTerm(term) {
-    searchRevealTerm = term;
-    searchRevealDone = false;
+function setSearchReveal(term = '', key = '') {
+    searchReveal = { term, key, done: false };
 }
 
 function highlightSearchInContent() {
     const area = document.getElementById('settings-content-area');
     const typed = document.getElementById('settings-search')?.value || '';
-    if (typed || !searchRevealTerm) {
+    if (typed || (!searchReveal.term && !searchReveal.key)) {
         highlightSearchMatches(area, typed);
         return;
     }
-    if (searchRevealDone) {
-        highlightSearchMatches(area, searchRevealTerm);
+    if (searchReveal.done) {
+        if (searchReveal.key) markSettingLabel(area, searchReveal.key);
+        else highlightSearchMatches(area, searchReveal.term);
         return;
     }
-    if (revealSearchMatches(area, searchRevealTerm)) searchRevealDone = true;
+    if (revealSearchTarget(area, searchReveal)) searchReveal.done = true;
 }
 
 // Maintenance is an extracted category (categories/maintenance.js). The shell
@@ -658,6 +706,7 @@ function updateSettingsContentArea(category, nav = null) {
         // After translatePage(), so the marks land on the text actually shown.
         highlightSearchInContent();
         refreshNavMarkers();
+        paintWasValues();
     }
 }
 
@@ -694,7 +743,9 @@ function areSettingsLoaded() {
 
 // Update settings
 export function updateReaSetting(key, value, rerender = true) {
+    if (rejectsUnreadableNumber(value)) return;
     if (!settingsCache.rea) settingsCache.rea = {};
+    rememberStagedOriginal('rea', key, settingsCache.rea[key]);
     settingsCache.rea[key] = value;
     pendingChanges.rea[key] = value;
     if (rerender) markActivePagePending();
@@ -703,7 +754,9 @@ export function updateReaSetting(key, value, rerender = true) {
 
 // Update DE1 settings
 export function updateDe1Setting(key, value) {
+    if (rejectsUnreadableNumber(value)) return;
     if (!settingsCache.de1) settingsCache.de1 = {};
+    rememberStagedOriginal('de1', key, settingsCache.de1[key]);
     settingsCache.de1[key] = value;
     pendingChanges.de1[key] = value;
     markActivePagePending();
@@ -719,8 +772,13 @@ export function updateDe1AdvancedSetting(key, value) {
 // time at the end -- a preset that writes four fields should not rebuild the
 // content area four times.
 export function updateDe1AdvancedSettings(values) {
+    if (Object.values(values).some(Number.isNaN)) {
+        rejectsUnreadableNumber(NaN);
+        return;
+    }
     if (!settingsCache.de1Advanced) settingsCache.de1Advanced = {};
     for (const [key, value] of Object.entries(values)) {
+        rememberStagedOriginal('de1Advanced', key, settingsCache.de1Advanced[key]);
         settingsCache.de1Advanced[key] = value;
         pendingChanges.de1Advanced[key] = value;
     }
@@ -730,20 +788,26 @@ export function updateDe1AdvancedSettings(values) {
 
 // Update steam settings via workflow API
 export function updateSteamSetting(key, value) {
+    if (rejectsUnreadableNumber(value)) return;
     if (!settingsCache.workflow) settingsCache.workflow = {};
     if (!settingsCache.workflow.steamSettings) settingsCache.workflow.steamSettings = {};
+    rememberStagedOriginal('steamSettings', key, settingsCache.workflow.steamSettings[key]);
     settingsCache.workflow.steamSettings[key] = value;
     stageWorkflowField(pendingChanges.workflow, 'steamSettings', key, value);
     markActivePagePending();
+    paintWasValues();
 }
 
 // Update hot water settings via workflow API
 export function updateHotWaterSetting(key, value) {
+    if (rejectsUnreadableNumber(value)) return;
     if (!settingsCache.workflow) settingsCache.workflow = {};
     if (!settingsCache.workflow.hotWaterData) settingsCache.workflow.hotWaterData = {};
+    rememberStagedOriginal('hotWaterData', key, settingsCache.workflow.hotWaterData[key]);
     settingsCache.workflow.hotWaterData[key] = value;
     stageWorkflowField(pendingChanges.workflow, 'hotWaterData', key, value);
     markActivePagePending();
+    paintWasValues();
 }
 
 
@@ -1112,7 +1176,7 @@ export function renderFlowMultiplierSettings(settings) {
 
             <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
                 <div class="grid grid-cols-[1fr_auto] items-center gap-x-[24px] gap-y-[30px] relative w-full py-[60px] first:pt-0 last:pb-0">
-                    <div class="content-stretch flex items-center relative min-w-0">
+                    <div class="content-stretch flex flex-wrap items-baseline gap-x-[14px] relative min-w-0">
                         <p id="weight-flow-multiplier-label" class="font-semibold leading-[1.2] not-italic relative text-[var(--action-label)] text-[30px]" data-i18n-key="Weight Look-ahead">
                             Weight Look-ahead
                         </p>
@@ -1127,7 +1191,7 @@ export function renderFlowMultiplierSettings(settings) {
                         <div class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none flex items-center justify-center"
                              style="width: 130px;">
                             <input type="text" inputmode="decimal" id="weightFlowMultiplierInput" aria-labelledby="weight-flow-multiplier-label" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
-                                   value="${settings.weightFlowMultiplier !== undefined ? settings.weightFlowMultiplier : 1.0}"
+                                   value="${settings.weightFlowMultiplier ?? ''}"
                                    step="0.1" min="0"
                                    onchange="window.updateReaSetting('weightFlowMultiplier', parseFloat(this.value))">
                         </div>
@@ -1144,7 +1208,7 @@ export function renderFlowMultiplierSettings(settings) {
                 </div>
 
                 <div class="grid grid-cols-[1fr_auto] items-center gap-x-[24px] gap-y-[30px] relative w-full py-[60px] first:pt-0 last:pb-0">
-                    <div class="content-stretch flex items-center relative min-w-0">
+                    <div class="content-stretch flex flex-wrap items-baseline gap-x-[14px] relative min-w-0">
                         <p id="volume-flow-multiplier-label" class="font-semibold leading-[1.2] not-italic relative text-[var(--action-label)] text-[30px]" data-i18n-key="Volume Look-ahead">
                             Volume Look-ahead
                         </p>
@@ -1159,7 +1223,7 @@ export function renderFlowMultiplierSettings(settings) {
                         <div class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none flex items-center justify-center"
                              style="width: 130px;">
                             <input type="text" inputmode="decimal" id="volumeFlowMultiplierInput" aria-labelledby="volume-flow-multiplier-label" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
-                                   value="${settings.volumeFlowMultiplier !== undefined ? settings.volumeFlowMultiplier : 0.3}"
+                                   value="${settings.volumeFlowMultiplier ?? ''}"
                                    step="0.05" min="0"
                                    onchange="window.updateReaSetting('volumeFlowMultiplier', parseFloat(this.value))">
                         </div>
@@ -2526,7 +2590,7 @@ export function renderWakeLockSettings() {
                         <label class="relative flex items-center cursor-pointer flex-shrink-0 w-[100px] h-[50px]">
                             <input type="checkbox" id="wake-lock-toggle" class="sr-only peer"
                                    ${wakeLockEnabled ? 'checked' : ''}
-                                   onchange="handleWakeLockToggle(this.checked)">
+                                   onchange="handleWakeLockToggle(this.checked, this)">
                             <div class="absolute inset-0 rounded-full border-2 transition-colors duration-200 bg-[var(--toggle-off-bg)] border-[var(--toggle-off-border)] peer-checked:bg-[var(--button-primary-bg)] peer-checked:border-[var(--button-primary-bg)]"></div>
                             <div class="absolute top-1/2 left-[5px] -translate-y-1/2 peer-checked:translate-x-[46px] size-[40px] rounded-full transition-[transform,background-color] duration-200 bg-[var(--toggle-off-knob)] peer-checked:bg-white"></div>
                         </label>
@@ -3114,8 +3178,8 @@ export function renderSteamSettings() {
         ? steamSettings.targetTemperature
         : (lastEnabledSteamCalibTemp ?? 150);
     seedRememberedSteamValues();
-    const duration = steamSettings.duration ?? 60;
-    const flow = steamSettings.flow ?? 0.9;
+    const duration = steamSettings.duration;
+    const flow = steamSettings.flow;
     const stopTemp = steamSettings.stopAtTemperature ?? 0;
     const bengle = isBengleMachine();
     const probe = getMilkProbe(); // { present, temperature } — live snapshot state
@@ -3251,7 +3315,7 @@ export function renderSteamSettings() {
                             </button>
                             <div class="flex items-center justify-center" style="width: 130px;">
                                 <input type="text" inputmode="decimal" id="steamFlowInput" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
-                                       value="${flow.toFixed(1)}" step="0.1" min="0.4" max="2.5"
+                                       value="${flow?.toFixed(1) ?? ''}" step="0.1" min="0.4" max="2.5"
                                        onchange="window.updateSteamSetting('flow', parseFloat(this.value))">
                                 <span class="ml-1 text-nowrap text-[var(--text-primary)] text-[24px] font-bold" aria-hidden="true" data-i18n-key="ml/s">ml/s</span>
                             </div>
@@ -3351,7 +3415,7 @@ export function renderSteamSettings() {
                                 <p class="text-center text-[var(--text-primary)] text-[24px] font-bold w-full" data-i18n-key="Off">${getTranslation('Off')}</p>
                                 ` : `
                                 <input type="text" inputmode="numeric" pattern="[0-9]*" id="steamDurationInput" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
-                                       value="${duration}" step="5"
+                                       value="${duration ?? ''}" step="5"
                                        onchange="window.setSteamDurationFromInput(this.value)">
                                 <span class="ml-1 text-[var(--text-primary)] text-[24px] font-bold" aria-hidden="true">s</span>
                                 `}
@@ -4201,6 +4265,7 @@ function ledCommitEdit() {
     // fire AFTER an exit seam (one finger navigates while another still holds
     // the wheel) -- a late preview would survive that seam's clear.
     if (activeSettingsCategory !== 'ledstrip') return;
+    refreshNavMarkers();
     ledPushPreview();
 }
 
@@ -4344,7 +4409,7 @@ window.ledSetPower = function(on) {
 // silence. No-op when nothing changed, and never blocks the exit. Cancel and
 // a category switch still discard -- leaving a control is not a save.
 async function ledSaveOnExit() {
-    if (ledState && ledCommitted !== JSON.stringify(ledState)) {
+    if (hasUnsavedLighting()) {
         try {
             await ledPutPalette();
             await commitLedStrip();
@@ -4364,6 +4429,7 @@ window.ledSave = async function() {
         await commitLedStrip();
         ledRestoreStrip();
         ledCommitted = JSON.stringify(ledState);
+        refreshNavMarkers();
         ui.showToast(getTranslation('Lighting saved'), 2000, 'success');
     } catch (e) { ui.showToast(getTranslation('Failed to save lighting'), 3000, 'error'); }
 };
@@ -4403,14 +4469,14 @@ export function renderHotWaterSettings() {
     // Target temperature and volume are not here: the main-page Hot Water tile
     // is the editor for both (its two-value pair), and a second set of steppers
     // on this page was the same number twice.
-    const duration = hotWaterData.duration ?? 30;
-    const flow = hotWaterData.flow ?? 2.5;
+    const duration = hotWaterData.duration;
+    const flow = hotWaterData.flow;
     // Stop-at-weight toggle + its lookahead multiplier — Rea (not workflow) settings.
     // The toggle only works with a scale: on (default) when one is connected,
     // forced off and locked when not (see applyStopHotWaterToggleState for live sync).
     const scaleConnected = window.getIsScaleConnected?.() ?? false;
     const stopHwAtWeight = scaleConnected && (settingsCache.rea?.stopHotWaterAtWeight ?? true);
-    const hwFlowMult = settingsCache.rea?.hotWaterFlowMultiplier ?? 0.3;
+    const hwFlowMult = settingsCache.rea?.hotWaterFlowMultiplier ?? '';
 
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
@@ -4437,7 +4503,7 @@ export function renderHotWaterSettings() {
                             </button>
                             <div class="flex items-center justify-center" style="width: 130px;">
                                 <input type="text" inputmode="numeric" pattern="[0-9]*" id="hotWaterDurationInput" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
-                                       value="${duration}" step="5" min="5" max="120"
+                                       value="${duration ?? ''}" step="5" min="5" max="120"
                                        onchange="window.updateHotWaterSetting('duration', parseInt(this.value))">
                                 <span class="ml-1 text-[var(--text-primary)] text-[24px] font-bold" aria-hidden="true">s</span>
                             </div>
@@ -4469,7 +4535,7 @@ export function renderHotWaterSettings() {
                             </button>
                             <div class="flex items-center justify-center" style="width: 130px;">
                                 <input type="text" inputmode="decimal" id="hotWaterFlowInput" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
-                                       value="${flow.toFixed(1)}" step="0.1" min="0.1" max="8"
+                                       value="${flow?.toFixed(1) ?? ''}" step="0.1" min="0.1" max="8"
                                        onchange="window.updateHotWaterSetting('flow', parseFloat(this.value))">
                                 <span class="ml-1 text-nowrap text-[var(--text-primary)] text-[24px] font-bold" aria-hidden="true" data-i18n-key="ml/s">ml/s</span>
                             </div>
@@ -4564,7 +4630,7 @@ export function renderWaterTankSettings() {
 
             <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
                 <div class="grid grid-cols-[1fr_auto] items-center gap-x-[24px] gap-y-[30px] relative w-full py-[60px] first:pt-0 last:pb-0">
-                    <div class="content-stretch flex items-center relative min-w-0">
+                    <div class="content-stretch flex flex-wrap items-baseline gap-x-[14px] relative min-w-0">
                         <p class="font-semibold leading-[1.2] not-italic relative text-[var(--action-label)] text-[30px]" data-i18n-key="Tank Temperature (°c)">
                             Tank Temperature (°c)
                         </p>
@@ -4579,7 +4645,7 @@ export function renderWaterTankSettings() {
                         <div class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none flex items-center justify-center"
                              style="width: 130px;">
                             <input type="text" inputmode="numeric" pattern="[0-9]*" id="tankTempInput" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
-                                   value="${tempInputValue(settingsCache.de1.tankTemp !== undefined ? settingsCache.de1.tankTemp : 25)}"
+                                   value="${tempInputValue(settingsCache.de1.tankTemp)}"
                                    step="1" min="${tempInputValue(10)}" max="${tempInputValue(40)}"
                                    onchange="window.updateDe1Setting('tankTemp', Math.round(window.tempInputToCelsius(this.value)))">
                             <span class="ml-2 text-nowrap">${tempUnitLabel()}</span>
@@ -4597,7 +4663,7 @@ export function renderWaterTankSettings() {
                 </div>
 
                 <div class="grid grid-cols-[1fr_auto] items-center gap-x-[24px] gap-y-[30px] relative w-full py-[60px] first:pt-0 last:pb-0">
-                    <div class="content-stretch flex items-center relative min-w-0">
+                    <div class="content-stretch flex flex-wrap items-baseline gap-x-[14px] relative min-w-0">
                         <p class="font-semibold leading-[1.2] not-italic relative text-[var(--action-label)] text-[30px]" data-i18n-key="Water level">
                             Water level
                         </p>
@@ -4612,7 +4678,7 @@ export function renderWaterTankSettings() {
                         <div class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none flex items-center justify-center"
                              style="width: 130px;">
                             <input type="text" inputmode="numeric" pattern="[0-9]*" id="waterAlertInput" aria-label="Water alert level" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
-                                   value="${getWaterAlertLevel()}"
+                                   value="${pendingChanges.waterLevels ?? getWaterAlertLevel() ?? ''}"
                                    step="5" min="0" max="30"
                                    onchange="window.commitWaterAlert(parseInt(this.value))">
                             <span class="ml-2 text-nowrap" data-i18n-key="mm">mm</span>
@@ -4630,7 +4696,7 @@ export function renderWaterTankSettings() {
                 </div>
 
                 <div class="grid grid-cols-[1fr_auto] items-center gap-x-[24px] gap-y-[30px] relative w-full py-[60px] first:pt-0 last:pb-0">
-                    <div class="content-stretch flex items-center relative min-w-0">
+                    <div class="content-stretch flex flex-wrap items-baseline gap-x-[14px] relative min-w-0">
                         <p class="font-semibold leading-[1.2] not-italic relative text-[var(--action-label)] text-[30px]" data-i18n-key="Measurement Units">
                             Measurement Units
                         </p>
@@ -4672,7 +4738,7 @@ function snapWaterAlertLevel(value) {
 // Read persisted water alert refill level (mm). Default 15mm.
 function getWaterAlertLevel() {
     const stored = parseInt(localStorage.getItem('waterRefillLevel'), 10);
-    return WATER_ALERT_LEVELS.includes(stored) ? stored : 15;
+    return Number.isFinite(stored) ? stored : null;
 }
 
 // Read persisted water tank display unit ('mm' default, or 'ml').
@@ -4966,7 +5032,7 @@ export function renderLoadCellCalibration() {
 
 // Render calibration settings with additional subcategories
 export function renderCalibFanSettings(settings) {
-    const fanValue = settings?.fan !== undefined ? settings.fan : 40;
+    const fanValue = settings?.fan ?? '';
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
             <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
@@ -4977,7 +5043,7 @@ export function renderCalibFanSettings(settings) {
 
             <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
                 <div class="grid grid-cols-[1fr_auto] items-center gap-x-[24px] gap-y-[30px] relative w-full py-[60px] first:pt-0 last:pb-0">
-                    <div class="content-stretch flex items-center relative min-w-0">
+                    <div class="content-stretch flex flex-wrap items-baseline gap-x-[14px] relative min-w-0">
                         <p class="font-semibold leading-[1.2] not-italic relative text-[var(--action-label)] text-[30px]" data-i18n-key="Fan Threshold">
                             Fan Threshold
                         </p>
@@ -5948,7 +6014,7 @@ async function ensurePluginNav() {
     const active = panel.querySelector(`.settings-subnav-btn[data-category="${CSS.escape(activeSettingsCategory || '')}"]`);
     if (active) {
         active.classList.add('text-white', 'bg-[#2c4a7a]');
-        active.classList.remove('text-[#959595]');
+        active.classList.remove('text-[var(--text-primary)]');
     }
 }
 
@@ -6237,7 +6303,9 @@ export function bindPluginSettingControls(rootEl, {
             };
 
             this.disabled = true;
+            if (type === 'boolean') this.setAttribute('aria-busy', 'true');
             if (await machineBlocksPluginChange()) {
+                this.removeAttribute('aria-busy');
                 restorePrevious();
                 ui.showToast(getTranslation('Wait until this shot is saved'), 4000, 'info');
                 this.disabled = false;
@@ -6262,6 +6330,7 @@ export function bindPluginSettingControls(rootEl, {
                 ui.showToast(`${getTranslation('Failed')}: ${e.message || e}`, 4000, 'error');
                 restorePrevious();
             }
+            this.removeAttribute('aria-busy');
             this.disabled = false;
         });
     });
@@ -6514,7 +6583,8 @@ function setupDye2Extra(cardEl, refreshVersion) {
         // version -- ensureDye2PluginReady prompts with a download link and
         // returns false if not, in which case we revert the toggle.
         if (on) {
-            const ready = await ensureDye2PluginReady();
+            this.setAttribute('aria-busy', 'true');
+            const ready = await ensureDye2PluginReady().finally(() => this.removeAttribute('aria-busy'));
             if (!ready) { this.checked = false; return; }
         }
         try { localStorage.setItem(KEY, on ? 'true' : 'false'); } catch (e) { /* private mode */ }
@@ -6807,6 +6877,7 @@ function bindPluginEnableToggle(cardEl, pluginId, refreshVersion) {
     toggle.addEventListener('change', async function () {
         const on = this.checked;
         this.disabled = true;
+        this.setAttribute('aria-busy', 'true');
         try {
             if (await machineBlocksPluginChange()) {
                 this.checked = !on;
@@ -6819,6 +6890,7 @@ function bindPluginEnableToggle(cardEl, pluginId, refreshVersion) {
             ui.showToast(`${getTranslation('Failed')}: ${e.message || e}`, 4000, 'error');
             this.checked = !on;
         }
+        this.removeAttribute('aria-busy');
         this.disabled = false;
         Promise.resolve(refreshVersion()).catch(e => logger.warn(`Could not refresh ${pluginId} status`, e));
     });
@@ -7568,7 +7640,7 @@ export function renderSubcategories(mainCategoryKey) {
         // escaped here like every other manifest string that reaches innerHTML.
         subcategoryItems += `
             <li>
-                <button class="settings-subnav-btn grid grid-cols-[1fr_auto_auto] items-center w-full text-left px-4 py-3 rounded-lg text-[24px] text-[#959595] hover:text-white hover:bg-[#2c4a7a]"
+                <button class="settings-subnav-btn grid grid-cols-[1fr_auto_auto] items-center w-full text-left px-4 py-3 rounded-lg text-[24px] text-[var(--text-primary)] hover:text-white hover:bg-[#2c4a7a]"
                         data-category="${escapeHtml(subcat.settingsCategory)}">
                     <span>${prefix}<span data-i18n-key="${escapeHtml(subcat.i18nKey || label)}">${escapeHtml(label)}</span></span>${SUBNAV_MARKERS_HTML}
                 </button>
@@ -7729,10 +7801,12 @@ async function _preloadSettingsInternal() {
             // fetched block so untouched fields keep the machine's value.
             if (workflow && typeof workflow === 'object') {
                 if (pendingChanges.workflow.steamSettings) {
+                    refreshStagedOriginals('steamSettings', workflow.steamSettings, pendingChanges.workflow.steamSettings);
                     workflow.steamSettings = mergeStagedOverFetched(
                         workflow.steamSettings || {}, pendingChanges.workflow.steamSettings);
                 }
                 if (pendingChanges.workflow.hotWaterData) {
+                    refreshStagedOriginals('hotWaterData', workflow.hotWaterData, pendingChanges.workflow.hotWaterData);
                     workflow.hotWaterData = mergeStagedOverFetched(
                         workflow.hotWaterData || {}, pendingChanges.workflow.hotWaterData);
                 }
@@ -7743,8 +7817,11 @@ async function _preloadSettingsInternal() {
         }
 
         // Update cache with results
+        refreshStagedOriginals('rea', reaSettings, pendingChanges.rea);
         settingsCache.rea = mergeStagedOverFetched(reaSettings, pendingChanges.rea);
+        refreshStagedOriginals('de1', de1Settings, pendingChanges.de1);
         settingsCache.de1 = mergeStagedOverFetched(de1Settings, pendingChanges.de1);
+        refreshStagedOriginals('de1Advanced', de1AdvancedSettings, pendingChanges.de1Advanced);
         settingsCache.de1Advanced = mergeStagedOverFetched(de1AdvancedSettings, pendingChanges.de1Advanced);
         settingsCache.appInfo = appInfo;
         settingsCache.machineInfo = machineInfo;
@@ -7809,8 +7886,8 @@ function handleSettingsLanguageChange() {
 }
 
 // Initialize the settings page
-export async function initializeSettings({ initialMainCategory = null, initialCategory = null, initialReaChanges = {}, revealTerm = '', pendingCategories = [] } = {}) {
-    setSearchRevealTerm(revealTerm);
+export async function initializeSettings({ initialMainCategory = null, initialCategory = null, initialReaChanges = {}, revealTerm = '', revealKey = '', pendingCategories = [] } = {}) {
+    setSearchReveal(revealTerm, revealKey);
     const savedLocation = readSettingsLocation();
     const restoredMainCategory = initialMainCategory || savedLocation?.mainCategory || 'quickadjustments';
     const restoredCategory = initialCategory
@@ -7858,14 +7935,15 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
     const saveBtn = document.getElementById('save-settings-btn');
     if (saveBtn) {
         saveBtn.addEventListener('click', async () => {
+            const hadChanges = hasPendingChanges();
             try {
-                await flushPendingChanges();
+                if (hadChanges) await flushPendingChanges();
             } catch (error) {
                 console.error('Error saving settings:', error);
                 ui.showToast(`Failed to save settings: ${error.message}`, 5000, 'error');
                 return;
             }
-            ui.showToast('Settings updated', 3000, 'success');
+            if (hadChanges) ui.showToast('Settings updated', 3000, 'success');
             // Exiting settings straight from the Lighting page: persist an
             // unsaved palette (this IS the save button) and drop the preview,
             // so the strip shows what was stored.
@@ -7897,7 +7975,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
             const active = item === button;
             item.classList.toggle('text-white', active);
             item.classList.toggle('bg-[#2c4a7a]', active);
-            item.classList.toggle('text-[#959595]', !active);
+            item.classList.toggle('text-[var(--text-primary)]', !active);
         });
         activeSettingsCategory = button.dataset.category;
         writeSettingsLocation(activeMainCategoryKey, activeSettingsCategory);
@@ -7910,7 +7988,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
             const active = item === button;
             item.classList.toggle('text-white', active);
             item.classList.toggle('bg-[#2c4a7a]', active);
-            item.classList.toggle('text-[#959595]', !active);
+            item.classList.toggle('text-[var(--text-primary)]', !active);
         });
         activeMainCategoryKey = button.id.replace(/-btn$/, '').replace(/-/g, '');
         if (subCategoriesPanel) subCategoriesPanel.innerHTML = renderSubcategories(activeMainCategoryKey);
@@ -7923,13 +8001,13 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
     mainCategoriesPanel?.addEventListener('click', event => {
         const button = event.target.closest('.settings-nav-btn');
         if (!button) return;
-        setSearchRevealTerm('');
+        setSearchReveal();
         activateMainCategory(button);
     });
     subCategoriesPanel?.addEventListener('click', event => {
         const button = event.target.closest('.settings-subnav-btn');
         if (!button) return;
-        setSearchRevealTerm('');
+        setSearchReveal();
         activateSubcategory(button);
     });
 
@@ -9461,30 +9539,21 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
         }
     };
 
-    let _waterAlertDebounce = null;
     window.commitWaterAlert = function(value) {
+        if (rejectsUnreadableNumber(value)) return;
         const snapped = snapWaterAlertLevel(value);
+        rememberStagedOriginal('water', 'refillLevel', getWaterAlertLevel());
+        pendingChanges.waterLevels = snapped;
         const input = document.getElementById('waterAlertInput');
-        if (input && parseInt(input.value, 10) !== snapped) {
-            input.value = snapped;
-        }
-        localStorage.setItem('waterRefillLevel', String(snapped));
-        clearTimeout(_waterAlertDebounce);
-        _waterAlertDebounce = setTimeout(async () => {
-            try {
-                await setWaterLevels(snapped);
-                logger.info(`Water refill level set to ${snapped}mm`);
-            } catch (err) {
-                logger.error('Failed to set water refill level:', err);
-                ui.showToast('Failed to update water alert level', 4000, 'error');
-            }
-        }, 400);
+        if (input) input.value = snapped;
+        markActivePagePending();
+        paintWasValues();
     };
-
     window.adjustWaterAlert = function(change) {
         const input = document.getElementById('waterAlertInput');
         if (input) {
-            const current = parseInt(input.value, 10) || 0;
+            const current = parseInt(input.value, 10);
+            if (!Number.isFinite(current)) return;
             const idx = WATER_ALERT_LEVELS.indexOf(snapWaterAlertLevel(current));
             const dir = change > 0 ? 1 : -1;
             const nextIdx = Math.max(0, Math.min(WATER_ALERT_LEVELS.length - 1, idx + dir));
@@ -9555,6 +9624,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
     }
 
     window.adjustSteamTemp = function(change) {
+        if (settingsCache.workflow?.steamSettings?.targetTemperature === undefined) return;
         if (steamTempC() < STEAM_ENABLED_MIN_TEMP) {
             if (change > 0) window.setSteamHeaterOn(true);  // off -> remembered temperature
             return;                                         // already off; stepping down is a no-op
@@ -9591,6 +9661,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
     // Off re-arms at the remembered duration rather than at one step -- the
     // user asked for steam back, not for one second of it.
     window.adjustSteamDuration = function(change) {
+        if (settingsCache.workflow?.steamSettings?.duration === undefined) return;
         const cfg = SETTINGS_NUMPAD_CONFIGS.steamDurationInput;
         const previous = settingsCache.workflow?.steamSettings?.duration ?? 0;
         if (previous === 0) {
@@ -9717,7 +9788,10 @@ function indexSettingsPageText() {
         for (const subcat of category.subcategories || []) {
             if (!subcat.settingsCategory || subcat.pageText !== undefined || (subcat.bengleOnly && !isBengleMachine())) continue;
             try {
-                subcat.pageText = textFromHtml(renderSettingsContent(subcat.settingsCategory));
+                const html = renderSettingsContent(subcat.settingsCategory);
+                if (/aria-busy="true"|data-i18n-key="Failed to load/.test(html)) continue;
+                subcat.pageText = textFromHtml(html);
+                subcat.settingLabels = settingLabelsFromHtml(html);
             } catch (e) {
                 logger.debug(`No page text indexed for ${subcat.id}:`, e?.message);
             }
@@ -9761,7 +9835,7 @@ function setupSettingsSearch(activateResult) {
             results.addEventListener('click', event => {
                 const button = event.target.closest('.settings-search-result');
                 if (!button) return;
-                setSearchRevealTerm(searchInput.value.trim());
+                setSearchReveal(searchInput.value.trim(), button.dataset.settingKey || '');
                 searchInput.value = '';
                 restore();
                 activateResult(button.dataset.mainCategory, button.dataset.category);
@@ -9775,28 +9849,18 @@ function setupSettingsSearch(activateResult) {
             searchActive = true;
         }
 
-        const fragment = document.createDocumentFragment();
-        Object.entries(settingsTree).forEach(([mainCategory, category]) => {
+        const pages = Object.entries(settingsTree).flatMap(([mainCategory, category]) => {
             const mainLabel = getTranslation(category.i18nKey || category.name);
-            const mainMatches = mainLabel.toLowerCase().includes(searchTerm);
-            subcategoriesFor(mainCategory)
-                .filter(subcategory => {
-                    const label = getTranslation(subcategory.i18nKey || subcategory.name.replace(/^\d+\.\s*/, ''));
-                    return mainMatches
-                        || label.toLowerCase().includes(searchTerm)
-                        || subcategoryMatches(subcategory, searchTerm);
-                })
-                .forEach(subcategory => {
-                    const label = getTranslation(subcategory.i18nKey || subcategory.name.replace(/^\d+\.\s*/, ''));
-                    const button = document.createElement('button');
-                    button.type = 'button';
-                    button.className = 'settings-search-result w-full text-left px-4 py-3 rounded-lg text-[24px] text-[var(--text-primary)] hover:bg-[#2c4a7a] hover:text-white';
-                    button.dataset.mainCategory = mainCategory;
-                    button.dataset.category = subcategory.settingsCategory;
-                    button.textContent = `${mainLabel} \u203a ${label}`;
-                    fragment.appendChild(button);
-                });
+            return subcategoriesFor(mainCategory).map(subcategory => ({
+                mainCategory,
+                mainLabel,
+                pageLabel: getTranslation(subcategory.i18nKey || subcategory.name.replace(/^\d+\.\s*/, '')),
+                subcategory
+            }));
         });
+        const fragment = document.createDocumentFragment();
+        settingsSearchResults(pages, searchTerm, getTranslation)
+            .forEach(result => fragment.appendChild(searchResultButton(result)));
         if (!fragment.childNodes.length) {
             const empty = document.createElement('p');
             empty.className = 'p-4 text-center text-[24px] text-[var(--text-primary)] opacity-60';
@@ -10109,7 +10173,8 @@ window.handleTouchSoundToggle = function(enabled) {
     if (enabled) playTouchSound();
 };
 
-window.handleWakeLockToggle = async function(enabled) {
+window.handleWakeLockToggle = async function(enabled, toggle = null) {
+    toggle?.setAttribute('aria-busy', 'true');
     try {
         if (enabled) {
             await enableWakeLock();
@@ -10124,6 +10189,9 @@ window.handleWakeLockToggle = async function(enabled) {
     } catch (error) {
         console.error('Error toggling wake lock:', error);
         ui.showToast('Failed to toggle wake lock', 5000, 'error');
+        if (toggle) toggle.checked = !enabled;
+    } finally {
+        toggle?.removeAttribute('aria-busy');
     }
 };
 
@@ -10475,6 +10543,11 @@ function renderBatteryBadge(level) {
     </div>`;
 }
 
+function lastConnectedLine(deviceId) {
+    const text = lastConnectedText(deviceId, { translate: getTranslation, locale: getCurrentLanguage() });
+    return text ? `<span class="text-[20px] text-[var(--text-primary)] opacity-60 truncate">${escapeHtml(text)}</span>` : '';
+}
+
 function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type = '') {
     // Null/empty check - return empty string if no devices
     if (!devices || !Array.isArray(devices) || devices.length === 0) {
@@ -10563,6 +10636,7 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
                     <div class="flex flex-col gap-[4px] min-w-0">
                         <span class="text-[30px] font-semibold text-[var(--text-primary)] truncate leading-tight">${device.name}</span>
                         <span class="text-[20px] text-[var(--text-primary)] opacity-40 font-mono truncate">${device.id || 'N/A'}</span>
+                        ${isConnected ? '' : lastConnectedLine(device.id)}
                         ${firmware}
                     </div>
                 </div>
