@@ -297,18 +297,10 @@ export function estimateTotalRemainingSeconds(startedAt, totalSeconds, now = Dat
 }
 
 // Decaid's own operation state, as GET /machine/firmware reports it
-// (FirmwareOperationState in rest_v1.yml, FirmwareUpdateState on the Dart side).
-// It is a second, independent view of the phase a flash is in — polled as the
-// fallback when the NDJSON stream says nothing for minutes.
-//
-// It is needed because the stream is buffered server-side: decaid returns it
-// through shelf without `shelf.io.buffer_output: false`, so dart:io holds the
-// writes in its 8 KB buffer, and a whole flash (one `erasing`, ~99 `uploading`,
-// one `done` — about 4.5 KB) can reach the browser in a single flush when the
-// response closes. Watched live that looks like 50 minutes stuck on step 1 and
-// then every step completing at once, which is exactly what it was.
-//
-// 'cancelling' and 'idle' map to null: neither is a phase this tracker draws.
+// (FirmwareOperationState in rest_v1.yml). A second view of the phase a flash is
+// in, polled alongside the stream — verification is never named on the wire, and
+// this is what names it. 'cancelling' and 'idle' map to null: neither is a phase
+// this tracker draws.
 const OPERATION_STATE_PHASES = { erasing: 'erasing', uploading: 'uploading', verifying: 'verifying' };
 
 // Verification is a phase here even though the wire never names it — it is the
@@ -337,14 +329,10 @@ export function polledPhaseAdvance(operationState, current) {
 /**
  * What a polled operation state says about a cancel that has been requested.
  *
- * The DELETE only asks; the stream's `error` event is what actually ends the
- * in-flight upload promise — and that event sits in the same server-side buffer
- * as everything else, so it can be minutes late or arrive only when the response
- * finally closes. Waiting for it leaves the page disabled on "Cancelling…" with
- * a countdown still running, which is indistinguishable from a hang.
- *
- * decaid's own state settles long before that: 'cancelling' while it unwinds,
- * then 'idle' once the operation is over.
+ * The DELETE only asks; the stream's `error` event is what ends the in-flight
+ * upload promise. This is the backstop for a stream that never delivers it:
+ * decaid reports 'cancelling' while it unwinds, then 'idle' once the operation
+ * is over.
  *
  * Only ask this once a cancel has been requested. 'idle' means "nothing is
  * running" — true before an update starts as well.

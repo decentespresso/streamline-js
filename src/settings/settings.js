@@ -225,11 +225,6 @@ let firmwareProgressAt = 0;
 // that has half a minute at most. Latched by firmwareNoteVerifyStart from the
 // measured rate, NOT from a 100% event — there isn't one; see isUploadComplete.
 let firmwareVerifyStartedAt = 0;
-// Polls GET /machine/firmware for decaid's own operation state while a flash
-// runs. The NDJSON stream is buffered server-side (see polledPhaseAdvance), so
-// on a current Decaid it can deliver an entire 50-minute flash in one flush at
-// the very end — the poll is what moves the tracker through the phases in the
-// meantime.
 let firmwarePollTimer = null;
 // Has a real stream event reported a percentage yet? Until one does, the phase
 // is known (from the poll) but the progress inside it is not, and a percentage
