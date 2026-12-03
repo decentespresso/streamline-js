@@ -185,3 +185,21 @@ test('primary connected scale ignores auxiliary, disconnected and unavailable sc
     assert.equal(primaryConnectedScale([{ ...primary, type: 'machine' }]), null);
     assert.equal(primaryConnectedScale(undefined), null);
 });
+
+test('a device that is not connected says when it last was, by calendar day', async () => {
+    const { lastConnectedText, recordConnectedDevices } = await import('../src/settings/device-last-connected.js');
+    const data = new Map();
+    const storage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
+    const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+    const text = now => lastConnectedText('scale', { storage, now, locale: 'en-GB' });
+    assert.equal(text(at(3, 8)), '');
+    recordConnectedDevices([{ id: 'scale', state: 'connected' }, { id: 'old', state: 'connected', available: false }], { storage, now: at(2, 23) });
+    assert.equal(text(at(2, 23, 30)), 'Last connected today 23:00');
+    assert.equal(text(at(3, 8)), 'Last connected yesterday 23:00');
+    assert.equal(text(at(5, 8)), 'Last connected 02/12/2026');
+    assert.equal(lastConnectedText('old', { storage, now: at(3, 8) }), '');
+    recordConnectedDevices([{ id: 'scale', state: 'disconnected' }], { storage, now: at(4, 8) });
+    assert.equal(text(at(5, 8)), 'Last connected 02/12/2026');
+    data.set('deviceLastConnected', 'not json');
+    assert.equal(text(at(5, 8)), '');
+});

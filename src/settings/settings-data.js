@@ -74,6 +74,8 @@ async function refreshInternal() {
 export function getSnapshot() {
     return {
         rea: { ...state.rea },
+        savedRea: { ...committedRea },
+        loaded: committedRea !== DEFAULT_REA,
         loading: state.loading,
         error: state.error,
         dirty: Object.keys(pendingRea).length > 0
