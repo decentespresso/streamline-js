@@ -10603,12 +10603,6 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
             : isUnavailable ? 'bg-amber-500/40'
             : 'bg-[var(--profile-button-outline-color)]';
 
-        const badge = isConnected
-            ? '<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-green-500/15 text-green-600" data-i18n-key="Connected">Connected</span>'
-            : isUnavailable
-            ? ''
-            : '<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-[var(--muted-pill-bg)] text-[var(--text-primary)] opacity-50" data-i18n-key="Available">Available</span>';
-
         let actions;
         if (isUnavailable) {
             // Reconnect = rescan (the device reconnects when it reappears in
@@ -10664,7 +10658,6 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
                             class="border-2 border-[#385a92] text-[#385a92] hover:bg-[#385a92] hover:text-white h-[62px] px-[24px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200"
                             onclick="window.openScaleDeviceSettings(this.dataset.deviceId)" data-i18n-key="Settings">${escapeHtml(getTranslation('Settings'))}</button>
                     ` : ''}
-                    ${badge}
                     ${actions}
                 </div>
             </div>
