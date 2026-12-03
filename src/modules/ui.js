@@ -3631,7 +3631,7 @@ export function updateTemperatures({ mix, group, steam }) {
     setIfChanged(steamTempEl, formatTemp(steam, 0));
 }
 
-// Live milk-probe temperature in the top telemetry row (right after Weight).
+// Live milk-probe temperature in the top telemetry row.
 // Fed per snapshot frame by app.js alongside the presence tracker. The field
 // only exists while the probe is present — milkTelemetryValue returns null
 // (hide entirely, no dashes) for absent probes and unusable readings.
@@ -3641,10 +3641,6 @@ export function updateMilkTelemetry(present, tempC) {
     if (!container) return;
     const value = milkTelemetryValue(present, tempC);
     container.style.display = value === null ? 'none' : '';
-    // On Bengle the live Milk reading replaces Mix in the telemetry row; when the
-    // probe reading drops out -- or on a DE1, which never shows Milk -- Mix returns.
-    const mixEl = document.getElementById('mix-info-container');
-    if (mixEl) mixEl.style.display = value === null ? '' : 'none';
     if (value !== null) {
         const el = document.getElementById('data-milk-temp');
         if (el) el.textContent = formatTemp(value, 1);
