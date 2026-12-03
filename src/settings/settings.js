@@ -10005,11 +10005,6 @@ function renderDeviceListFromCache() {
     const connectedScale = scales.find(device => device.state === 'connected' && device.available !== false);
     refreshScaleInfo(connectedScale?.id || null);
     syncScanButtons();
-    const row = document.getElementById('last-connected-scale-row');
-    if (row) {
-        row.innerHTML = renderLastConnectedScaleRow();
-        translatePage();
-    }
 }
 
 // Bluetooth Functions
@@ -10396,7 +10391,6 @@ export function renderBluetoothScaleSettings(settings) {
                 <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--mimoja-blue-v2)] text-[30px]">
                     <p class="leading-[1.2]" data-i18n-key="Connected Device">Connected Device</p>
                 </div>
-                ${renderLastConnectedScaleRow()}
                 <div id="bluetooth-scale-devices-container" class="w-full">
                     <!-- Scale devices will be populated dynamically via WebSocket -->
                 </div>
@@ -10499,48 +10493,6 @@ export function renderBluetoothScaleSettings(settings) {
 // Helper function to render a list of devices of a specific type
 const renderedDeviceLists = new Map();
 
-// The last connected scale id is saved by saveScaleDeviceId (api.js) whenever a
-// scale connects; match it against the live device list to name it.
-function lastConnectedScaleDevice() {
-    const lastId = getScaleDeviceId();
-    if (!lastId || !Array.isArray(deviceStateCache.devices)) return null;
-    return deviceStateCache.devices.find(device => device?.type === 'scale' && device.id === lastId);
-}
-
-// A USB-connected scale's device id starts with usb-/serial-, the same signal
-// transportFromDeviceId uses for wired firmware transport. Flag wired scales
-// from the id, not a separate transport field.
-function isUsbScaleDeviceId(deviceId) {
-    return transportFromDeviceId(deviceId) === 'wired';
-}
-
-// Read-only row naming the last connected scale, including USB-connected ones.
-function renderLastConnectedScaleRow() {
-    const device = lastConnectedScaleDevice();
-    const lastId = getScaleDeviceId();
-    if (!device && !lastId) return '';
-    const name = device ? escapeHtml(device.name || device.id) : escapeHtml(lastId);
-    const lastState = device
-        ? device.state === 'connected' && device.available !== false
-            ? getTranslation('Connected')
-            : getTranslation('Not connected')
-        : getTranslation('Not connected');
-    const usbBadge = device && isUsbScaleDeviceId(device.id)
-        ? `<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-[var(--button-primary-bg)] text-white" data-i18n-key="USB">USB</span>`
-        : '';
-    return `
-        <div id="last-connected-scale-row" class="flex items-center justify-between gap-[24px] w-full py-[24px] first:pt-0 last:pb-0">
-            <div class="flex flex-col gap-[4px]">
-                <p class="leading-[1.2] font-semibold not-italic text-[var(--action-label)] text-[30px]" data-i18n-key="Last connected scale">Last connected scale</p>
-                <span class="text-[20px] font-normal text-[var(--text-primary)]">${lastState}</span>
-            </div>
-            <div class="flex items-center gap-[20px] flex-shrink-0 ml-[24px]">
-                ${usbBadge}
-                <span class="text-[24px] font-semibold text-[var(--text-primary)] truncate">${name}</span>
-            </div>
-        </div>`;
-}
-
 function renderDeviceList(containerId, devices, type, preferredId = '', settingKey = '') {
     const container = document.getElementById(containerId);
     if (!container) return;
@@ -10611,6 +10563,7 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
         const isUnavailable = device.available === false;
         const isConnected = !isUnavailable && device.state === 'connected';
         const isPreferred = preferredId && device.id === preferredId;
+        const isLastConnected = type === 'Scale' && device.id === getScaleDeviceId();
         const deviceInfo = type === 'Scale' && isConnected
             ? (scaleInfoByDeviceId.get(device.id) || {})
             : {};
@@ -10642,6 +10595,9 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
         const usbBadge = usbPowered
             ? `<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-[var(--button-primary-bg)] text-white" data-i18n-key="${usbPowerPending ? 'USB (pending)' : 'USB'}">${usbPowerPending ? 'USB (pending)' : 'USB'}</span>`
             : '';
+        const lastConnectedBadge = isLastConnected
+            ? `<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-[var(--button-primary-bg)] text-white" data-i18n-key="Last connected">${getTranslation('Last connected')}</span>`
+            : '';
 
         const dotClass = isConnected ? 'bg-green-500'
             : isUnavailable ? 'bg-amber-500/40'
@@ -10650,7 +10606,7 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
         const badge = isConnected
             ? '<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-green-500/15 text-green-600" data-i18n-key="Connected">Connected</span>'
             : isUnavailable
-            ? '<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-amber-500/15 text-amber-600">Unavailable</span>'
+            ? ''
             : '<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-[var(--muted-pill-bg)] text-[var(--text-primary)] opacity-50" data-i18n-key="Available">Available</span>';
 
         let actions;
@@ -10688,6 +10644,7 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
                 <div class="flex items-center gap-[20px] flex-shrink-0 ml-[24px]">
                     ${batteryBadge}
                     ${usbBadge}
+                    ${lastConnectedBadge}
                     ${settingKey ? `
                     <div class="flex flex-col items-center gap-[4px]">
                         <span class="text-[20px] text-[var(--text-primary)] opacity-50" data-i18n-key="Preferred">Preferred</span>
