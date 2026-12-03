@@ -608,6 +608,10 @@ function updateSettingsContentArea(category, nav = null) {
         nav?.mark('render');
         translatePage();
         nav?.mark('translate');
+        // Before the scroll restore: these two pages paint their device rows
+        // from the socket cache, and a page still missing them is short enough
+        // that the browser clamps the restored offset back to the top.
+        if (contentArea.querySelector('#bluetooth-scale-devices-container, #bluetooth-machine-devices-container')) renderDeviceListFromCache();
         if (scroller && keepScroll) scroller.scrollTop = keepScroll;
         // The CSS default is a fixed 75% stop, so without this the bar sits at 75%
         // on first paint no matter what the value is.
@@ -10508,7 +10512,7 @@ function renderDeviceList(containerId, devices, type, preferredId = '', settingK
                 <p class="text-[24px] text-[var(--text-primary)]">No ${type.toLowerCase()} found — tap Search to find nearby devices.</p>
             </div>`;
     if (renderedDeviceLists.get(containerId) === html && container.childElementCount) return;
-    if (devicePointerDown) return;
+    if (devicePointerDown && container.childElementCount) return;
     renderedDeviceLists.set(containerId, html);
     container.innerHTML = html;
     // The device list is injected via WebSocket updates, after the page's initial
