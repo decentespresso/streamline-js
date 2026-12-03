@@ -2,7 +2,7 @@
 
 What this skin drives against Decaid's calibration routes
 (`lib/src/services/webserver/de1handler.dart`, repo-local `rest_v1.yml`),
-and the one knob still left on the shelf.
+and what each one is wired to.
 
 ## 1. Load-cell wizard — `GET|PUT /api/v1/machine/scaleCalibration`
 
@@ -92,7 +92,7 @@ What has to stay true of any change here:
   would write the number regardless. Widen the band if a real sensor is ever
   found outside it; do not remove it.
 
-## 3. The machine's flow multiplier is still not wired up
+## 3. The machine's flow multiplier — `GET|POST /api/v1/machine/calibration`
 
 ```
 GET  /api/v1/machine/calibration          -> {"flowMultiplier": 1.0}
@@ -100,15 +100,32 @@ POST /api/v1/machine/calibration          {"flowMultiplier": 1.05}
 ```
 
 This is de1app's `calibration_flow_multiplier`, stored on the machine (the
-`calFlowEst` MMR; `de1app/de1plus/bluetooth.tcl:2096-2102`). Nothing here
-calls it — de1app manages the value itself, so a second UI for it mostly
-invites the two to fight.
+`calFlowEst` MMR; `de1app/de1plus/bluetooth.tcl:2096-2102`). The skin owns it:
+`sensorCalFlowCard()` in `src/settings/settings.js` renders a **Flow
+calibration** stepper at the top of Calibration → Sensor Calibration, reading
+through `getMachineCalibration()` and writing through `setMachineCalibration()`
+(`src/modules/api.js:545,554`). Bounds and rounding are
+`clampFlowMultiplier()` (`src/modules/sensor-cal.js:159-184`): 0.13–2.0 at
+0.01 steps, the MMR's 130..2000 at 0.001 scale.
+
+Unlike the A012 corrections in §2 this is an **absolute set** — POSTing 1.0
+twice lands on 1.0 twice, so the stepper sends the value it shows and does not
+preview a correction.
+
+That POST answers 202 for **any** JSON object and ignores keys it does not
+recognise (`de1handler.dart:481-489`). A misspelled key is a silent no-op with
+a success code — read the value back to confirm a write landed.
+
+When the Auto Flow Calibration plugin manages the value, the row is read-only
+(label, hint and stepper dimmed) and offers a jump to the plugin's own
+settings.
 
 The Quick Adjustments page that used to be called "Flow Multiplier" is now
-**Flow Estimation**, because it edits `weightFlowMultiplier` /
-`volumeFlowMultiplier` through `POST /api/v1/settings` — app-side settings in
-Decaid's `settings_service.dart`, a different knob that was wearing the same
-name.
+**Shot control** (`src/settings/settings-tree.js:8`), with **Weight
+Look-ahead** and **Volume Look-ahead** as its two rows. It edits
+`weightFlowMultiplier` / `volumeFlowMultiplier` through
+`POST /api/v1/settings` — app-side settings in Decaid's
+`settings_service.dart`, a different knob that was wearing the same name.
 
 Those two app-side multipliers can now be set **per profile**
 (`src/modules/flow-calibration.js`). Decaid has no per-profile field for them —
@@ -117,14 +134,9 @@ Those two app-side multipliers can now be set **per profile**
 numbers into the global setting when that profile becomes active and restores a
 stored *baseline* when a profile without them is picked. The baseline is
 re-captured whenever the live value stops matching what this module last wrote,
-which is how an edit on the Flow Estimation page itself is honoured. Numbers and
+which is how an edit on the Shot control page itself is honoured. Numbers and
 baseline both live in KV (`streamlineProfileOverrides`, `streamlineFlowCalibration`);
 nothing goes in the profile JSON, which is content-addressed.
-
-Caveat for whoever does wire the machine-side one: that POST answers 202 for
-**any** JSON object and ignores keys it does not recognise
-(`de1handler.dart:481-489`). A misspelled key is a silent no-op with a
-success code — read the value back to confirm a write landed.
 
 ## 4. Everything else checks out
 
