@@ -10404,18 +10404,21 @@ export function renderBluetoothScaleSettings(settings) {
                     <button class="h-[120px] w-full font-semibold text-[30px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
                         ${scalePowerMode === 'disabled' ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
                         aria-pressed="${scalePowerMode === 'disabled'}"
+                        type="button"
                         onclick="window.updateReaSetting('scalePowerMode', 'disabled')" data-i18n-key="Nothing">
                         Nothing
                     </button>
                     <button class="h-[120px] w-full font-semibold text-[30px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
                         ${scalePowerMode === 'displayOff' ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
                         aria-pressed="${scalePowerMode === 'displayOff'}"
+                        type="button"
                         onclick="window.updateReaSetting('scalePowerMode', 'displayOff')" data-i18n-key="Display Off">
                         Display Off
                     </button>
                     <button class="h-[120px] w-full font-semibold text-[30px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
                         ${scalePowerMode === 'disconnect' ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
                         aria-pressed="${scalePowerMode === 'disconnect'}"
+                        type="button"
                         onclick="window.updateReaSetting('scalePowerMode', 'disconnect')" data-i18n-key="Disconnect">
                         Disconnect
                     </button>
