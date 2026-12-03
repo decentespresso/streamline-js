@@ -73,3 +73,41 @@ test('a machine command Decaid refuses rejects without claiming a disconnect', a
     await assert.rejects(setMachineState('espresso'), /Failed to set machine state to espresso/);
     assert.deepEqual(toasts, []);
 });
+
+const connectResultMatch = source.match(/export function awaitDeviceConnectResult\(deviceId, timeoutMs = 20000\) \{[\s\S]*?\r?\n\}/);
+assert.ok(connectResultMatch);
+
+const loadAwaitDeviceConnectResult = () => {
+    const listeners = new Set();
+    const awaitDeviceConnectResult = new Function(
+        'deviceDataListeners',
+        'connectDeviceWebSocket',
+        `${connectResultMatch[0].replace('export ', '')}\nreturn awaitDeviceConnectResult;`,
+    )(listeners, (listener) => listeners.add(listener));
+    return { awaitDeviceConnectResult, emit: (frame) => [...listeners].forEach((fn) => fn(frame)) };
+};
+
+test('a connect waits for its own result frame', async () => {
+    const { awaitDeviceConnectResult, emit } = loadAwaitDeviceConnectResult();
+    const pending = awaitDeviceConnectResult('AA:BB', 1000);
+    emit({ devices: [] });
+    emit({ operation: 'connect', deviceId: 'OTHER', outcome: 'connected' });
+    emit({ operation: 'connect', deviceId: 'AA:BB', outcome: 'connected' });
+    assert.equal((await pending).outcome, 'connected');
+});
+
+test('a rejected connect command answers at once instead of waiting out the timeout', async () => {
+    const { awaitDeviceConnectResult, emit } = loadAwaitDeviceConnectResult();
+    const pending = awaitDeviceConnectResult('AA:BB', 60000);
+    emit({ error: 'Device not found: AA:BB' });
+    const result = await pending;
+    assert.equal(result.outcome, 'failed');
+    assert.equal(result.error, 'Device not found: AA:BB');
+});
+
+test('a device-list frame carrying a connection error is not a connect result', async () => {
+    const { awaitDeviceConnectResult, emit } = loadAwaitDeviceConnectResult();
+    const pending = awaitDeviceConnectResult('AA:BB', 60);
+    emit({ devices: [], error: 'Scan failed: no adapter' });
+    assert.equal(await pending, null);
+});

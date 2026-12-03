@@ -9908,7 +9908,11 @@ export function initDeviceWebSocket() {
         // onData callback - update cache and re-render device lists in real-time
         (data) => {
             logger.debug('Device WebSocket data received:', data);
-            deviceStateCache.devices = data.devices || [];
+            if (!Array.isArray(data.devices)) {
+                if (data.error && !deviceConnectsInFlight) ui.showToast(String(data.error), 5000, 'error');
+                return;
+            }
+            deviceStateCache.devices = data.devices;
             deviceStateCache.scanning = data.scanning || false;
             deviceStateCache.initialized = true;
 
@@ -9928,6 +9932,15 @@ export function initDeviceWebSocket() {
             if (activeSettingsCategory === 'ledstrip') updateSettingsContentArea('ledstrip');
         }
     );
+
+    document.addEventListener('pointerdown', () => { devicePointerDown = true; });
+    const release = () => {
+        if (!devicePointerDown) return;
+        devicePointerDown = false;
+        renderDeviceListFromCache();
+    };
+    document.addEventListener('pointerup', release);
+    document.addEventListener('pointercancel', release);
 
     deviceStateCache.initialized = true;
     logger.info('Device WebSocket initialized');
@@ -9982,17 +9995,8 @@ export function initDisplayWebSocket() {
 window.renderDeviceListFromCache = function() { renderDeviceListFromCache(); };
 
 function renderDeviceListFromCache() {
-    const machines = deviceStateCache.devices.filter(device =>
-        device.type === 'machine' ||
-        (device.name && (device.name.toLowerCase().includes('de1') ||
-                        device.name.toLowerCase().includes('espresso')))
-    );
-
-    const scales = deviceStateCache.devices.filter(device =>
-        device.type === 'scale' ||
-        (device.name && (device.name.toLowerCase().includes('scale') ||
-                        device.name.toLowerCase().includes('weight')))
-    );
+    const machines = deviceStateCache.devices.filter(device => device.type === 'machine');
+    const scales = deviceStateCache.devices.filter(device => device.type === 'scale');
 
     renderDeviceList('bluetooth-machine-devices-container', machines, 'Machine',
         settingsCache.rea?.preferredMachineId || '', 'preferredMachineId');
@@ -10000,6 +10004,7 @@ function renderDeviceListFromCache() {
         settingsCache.rea?.preferredScaleId || '', 'preferredScaleId');
     const connectedScale = scales.find(device => device.state === 'connected' && device.available !== false);
     refreshScaleInfo(connectedScale?.id || null);
+    syncScanButtons();
 }
 
 // Bluetooth Functions
@@ -10486,22 +10491,44 @@ export function renderBluetoothScaleSettings(settings) {
 }
 
 // Helper function to render a list of devices of a specific type
+const renderedDeviceLists = new Map();
+
 function renderDeviceList(containerId, devices, type, preferredId = '', settingKey = '') {
     const container = document.getElementById(containerId);
     if (!container) return;
 
-    if (devices.length > 0) {
-        container.innerHTML = renderSingleDeviceList(devices, preferredId, settingKey, type);
-    } else {
-        container.innerHTML = `
+    const html = devices.length > 0
+        ? renderSingleDeviceList(devices, preferredId, settingKey, type)
+        : `
             <div class="flex items-center gap-[16px] w-full bg-[var(--box-color)] border border-[var(--profile-button-outline-color)] rounded-[18px] px-[28px] py-[24px] opacity-60">
                 <div class="w-[14px] h-[14px] rounded-full bg-[var(--profile-button-outline-color)] flex-shrink-0"></div>
                 <p class="text-[24px] text-[var(--text-primary)]">No ${type.toLowerCase()} found — tap Search to find nearby devices.</p>
             </div>`;
-    }
+    if (renderedDeviceLists.get(containerId) === html && container.childElementCount) return;
+    if (devicePointerDown) return;
+    renderedDeviceLists.set(containerId, html);
+    container.innerHTML = html;
     // The device list is injected via WebSocket updates, after the page's initial
     // translatePage() pass — so re-translate or its data-i18n-key text stays English.
     translatePage();
+}
+
+let devicePointerDown = false;
+let deviceConnectsInFlight = 0;
+
+const jsStringAttr = value => escapeHtml(String(value ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+
+function syncScanButtons() {
+    const scanning = deviceStateCache.scanning === true;
+    for (const id of ['scan-machine-btn', 'scan-scale-btn']) {
+        const button = document.getElementById(id);
+        if (!button) continue;
+        button.disabled = scanning;
+        button.classList.toggle('opacity-50', scanning);
+        const label = scanning ? 'Searching' : 'Search';
+        button.dataset.i18nKey = label;
+        button.textContent = getTranslation(label);
+    }
 }
 
 // Helper function to render a single list of devices with connection controls
@@ -10548,9 +10575,9 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
         const usbPowerPending = type === 'Scale' && isConnected &&
             Object.prototype.hasOwnProperty.call(pendingChanges.rea, 'skalePoweredByUsbByDevice') &&
             pendingChanges.rea.skalePoweredByUsbByDevice?.[device.id] === true;
-        const safeId = (device.id || '').replace(/'/g, "\\'");
-        const safeName = (device.name || '').replace(/'/g, "\\'");
-        const safeSettingKey = settingKey.replace(/'/g, "\\'");
+        const safeId = jsStringAttr(device.id);
+        const safeName = jsStringAttr(device.name);
+        const safeSettingKey = jsStringAttr(settingKey);
         const firmware = deviceInfo.firmwareVersion
             ? `<span class="text-[20px] text-[var(--text-primary)] opacity-60"><span data-i18n-key="Firmware">${getTranslation('Firmware')}</span> ${escapeHtml(deviceInfo.firmwareVersion)}</span>`
             : '';
@@ -10605,8 +10632,8 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
                         ${isConnected ? '<div class="absolute inset-0 rounded-full bg-green-500 animate-ping opacity-40"></div>' : ''}
                     </div>
                     <div class="flex flex-col gap-[4px] min-w-0">
-                        <span class="text-[30px] font-semibold text-[var(--text-primary)] truncate leading-tight">${device.name}</span>
-                        <span class="text-[20px] text-[var(--text-primary)] opacity-40 font-mono truncate">${device.id || 'N/A'}</span>
+                        <span class="text-[30px] font-semibold text-[var(--text-primary)] truncate leading-tight">${escapeHtml(device.name)}</span>
+                        <span class="text-[20px] text-[var(--text-primary)] opacity-40 font-mono truncate">${escapeHtml(device.id || 'N/A')}</span>
                         ${firmware}
                     </div>
                 </div>
@@ -10678,6 +10705,7 @@ window.updateScaleDeviceSetting = function(deviceId, enabled) {
 // Function to handle connecting or disconnecting a device
 window.handleDeviceConnection = async function(deviceId, action) {
     if (action === 'connect') {
+        deviceConnectsInFlight += 1;
         try {
             sendDeviceCommand({ command: 'connect', deviceId });
             // reaprime #591: connect no longer just completes -- it reports a
@@ -10707,11 +10735,12 @@ window.handleDeviceConnection = async function(deviceId, action) {
         } catch (error) {
             console.error('Error connecting to device:', error);
             ui.showToast(`Failed to connect: ${error.message}`, 5000, 'error');
+        } finally {
+            deviceConnectsInFlight -= 1;
         }
     } else if (action === 'disconnect') {
         try {
             sendDeviceCommand({ command: 'disconnect', deviceId });
-            ui.showToast(`${getTranslation('Disconnected')} from device ${deviceId}`, 3000, 'info');
             // Device list will update automatically via WebSocket onData callback
         } catch (error) {
             console.error('Error disconnecting from device:', error);
@@ -10774,10 +10803,7 @@ window.setPreferredDevice = async function(settingKey, deviceId, isOn) {
 window.scanForMachines = async function() {
     try {
         ui.showToast('Scanning for machines...', 2500, 'info');
-
-        // Use WebSocket to trigger scan - results will appear via deviceStateCache
-        sendDeviceCommand({ command: 'scan' });
-        ui.showToast('Scanning started, results will appear shortly', 3000, 'info');
+        sendDeviceCommand({ command: 'scan', connect: false });
     } catch (error) {
         console.error('Error scanning for machines:', error);
         ui.showToast(`Error scanning for machines: ${error.message}`, 5000, 'error');
@@ -10788,10 +10814,7 @@ window.scanForMachines = async function() {
 window.scanForScales = async function() {
     try {
         ui.showToast('Scanning for scales...', 2000, 'info');
-
-        // Use WebSocket to trigger scan - results will appear via deviceStateCache
-        sendDeviceCommand({ command: 'scan' });
-        ui.showToast('Scanning started, results will appear shortly', 3000, 'info');
+        sendDeviceCommand({ command: 'scan', connect: false });
     } catch (error) {
         console.error('Error scanning for scales:', error);
         ui.showToast(`Error scanning for scales: ${error.message}`, 5000, 'error');

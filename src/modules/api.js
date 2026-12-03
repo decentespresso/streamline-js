@@ -991,6 +991,7 @@ function subscribeConnectionChanges(type, listener) {
     const identity = data => JSON.stringify((data?.devices || []).filter(device => device.type === type && device.state === 'connected').map(device => device.id).sort());
     let previous = identity(lastDeviceData);
     const onData = data => {
+        if (!Array.isArray(data?.devices)) return;
         const next = identity(data);
         if (next !== previous) { previous = next; listener(); }
     };
@@ -1032,7 +1033,7 @@ export function connectDeviceWebSocket(onData, onReconnect, onDisconnect, onErro
     deviceWebSocket.onmessage = (event) => {
         try {
             const data = JSON.parse(event.data);
-            lastDeviceData = data;
+            if (Array.isArray(data.devices)) lastDeviceData = data;
             const err = data.connectionStatus?.error;
             deviceDataListeners.forEach((fn) => {
                 try { fn(data); } catch (e) { logger.error('Device data listener failed:', e); }
@@ -1111,6 +1112,10 @@ export function awaitDeviceConnectResult(deviceId, timeoutMs = 20000) {
         const listener = (data) => {
             if (data?.operation === 'connect' && data?.deviceId === deviceId) {
                 finish(data);
+                return;
+            }
+            if (data?.error && !Array.isArray(data?.devices)) {
+                finish({ deviceId, operation: 'connect', outcome: 'failed', error: String(data.error) });
             }
         };
         const timer = setTimeout(() => finish(null), timeoutMs);
