@@ -12,6 +12,12 @@ on:
 permissions:
   contents: write
 
+# One release run per ref. Two runs for the same tag must not race the
+# already-published check against each other's upload.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -110,16 +116,67 @@ jobs:
           publish_branch: dist
           force_orphan: true
 
+      # A published ZIP is immutable: the shadow mirror serves it from a
+      # version-based URL and Decaid's update check keys on the version, so
+      # replacing the bytes under an existing tag makes two different skins
+      # answer to one version. A rerun of an already-published tag therefore
+      # publishes nothing and falls through to the sync notification only.
+      # Changed bytes need a new version and a new tag.
+      - name: Check whether this tag's asset is already published
+        id: published
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          asset="streamline.js-${GITHUB_REF_NAME}.zip"
+          if gh release view "$GITHUB_REF_NAME" --json assets \
+               --jq '.assets[].name' 2>/dev/null | grep -Fxq "$asset"; then
+            echo "already-published: $asset — skipping build and upload, syncing only"
+            echo "asset=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "not published yet: $asset"
+            echo "asset=false" >> "$GITHUB_OUTPUT"
+          fi
+
       # On tag push: zip ./dist and publish a GitHub Release
       - name: Create release archive
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && steps.published.outputs.asset == 'false'
         run: |
           cd dist
           zip -r ../streamline.js-${{ github.ref_name }}.zip .
 
       - name: Create GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') && steps.published.outputs.asset == 'false'
         uses: softprops/action-gh-release@v1
         with:
           files: streamline.js-${{ github.ref_name }}.zip
           generate_release_notes: true
+
+      # Only once the canonical ZIP is published (or was already) — never for a
+      # main/dist deploy, and never for a release that failed to publish, since
+      # a failed step fails the job before this one runs. An accepted request is
+      # not proof the mirror validated anything; hourly server reconciliation
+      # stays the safety net, so a missing token or a bad response is a warning
+      # and does not turn a good release into a failed one.
+      - name: Trigger shadow mirror synchronization
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          SHADOW_SYNC_TOKEN: ${{ secrets.SHADOW_SYNC_TOKEN }}
+        run: |
+          set -uo pipefail
+          if [ -z "${SHADOW_SYNC_TOKEN:-}" ]; then
+            echo "::warning::SHADOW_SYNC_TOKEN is not configured; skipping mirror sync"
+            exit 0
+          fi
+          code=$(curl -sS -o /tmp/shadow-sync.body -w '%{http_code}' --max-time 30 \
+                   -X POST -H "Authorization: Bearer ${SHADOW_SYNC_TOKEN}" \
+                   "https://decentespresso.com/shadow/sync?repo=${GITHUB_REPOSITORY}" \
+                 || echo 000)
+          echo "shadow sync HTTP ${code}"
+          head -c 2000 /tmp/shadow-sync.body || true
+          case "$code" in
+            2??) echo "sync requested" ;;
+            000) echo "::warning::shadow mirror sync did not complete (timeout or connection failure)" ;;
+            *)   echo "::warning::shadow mirror sync answered HTTP ${code}" ;;
+          esac

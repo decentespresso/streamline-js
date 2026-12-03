@@ -26,8 +26,11 @@ The workflow:
 2. derives the staged manifest version from the tag by removing the leading `v`;
 3. validates the manifest ID and version field;
 4. rejects filenames containing Win32-reserved characters;
-5. creates `streamline.js-<tag>.zip`;
-6. publishes a GitHub Release with generated notes.
+5. checks whether `streamline.js-<tag>.zip` is already published on that tag's release;
+6. creates `streamline.js-<tag>.zip` and publishes a GitHub Release with generated notes, only when it is not;
+7. requests shadow mirror synchronization.
+
+Runs are serialized per ref (`concurrency: release-<ref>`), so two runs for the same tag cannot race the already-published check against each other's upload.
 
 The release whitelist is:
 
@@ -36,6 +39,25 @@ The release whitelist is:
 - `src/`
 
 Everything else is excluded from the skin artifact by construction.
+
+### Published Releases Are Immutable
+
+The shadow mirror serves a release ZIP from a version-based URL and Decaid's update check keys on the version, so replacing the bytes under an existing tag makes two different skins answer to one version. The workflow enforces this: when the tag's release already carries `streamline.js-<tag>.zip`, the archive and release steps are skipped entirely.
+
+Changed bytes require a new version and a new tag. Do not delete or replace an existing asset, retag, or rename the archive to get around the guard.
+
+Retries:
+
+- **Publication never completed** (no release, or a release whose asset is absent): re-run the workflow on the tag. The guard sees no asset and publishes normally.
+- **Asset already published, mirror sync needs another attempt**: re-run the workflow on the tag. It rebuilds and uploads nothing and only re-sends the notification.
+
+### Shadow Mirror Synchronization
+
+After the ZIP is published (or found already published) the workflow POSTs to the mirror's sync endpoint with the `SHADOW_SYNC_TOKEN` Actions secret ([decaid#919](https://github.com/decentespresso/decaid/issues/919)). Tags only: `main`/`dist` deploys never notify.
+
+- The token is exposed to that step alone and is never echoed, written to an artifact, or shipped in client code.
+- A missing secret, a non-2xx answer, or a timeout is an Actions **warning**, not a failure. A published release stays published.
+- An accepted request is not proof the mirror validated the release. Hourly server reconciliation remains the safety net; confirm channel metadata and the ZIP digest on the live mirror after a release.
 
 ### GitHub Pages
 
@@ -149,6 +171,8 @@ Inspect `.github/workflows/release.yml` directly and confirm:
 - reserved-filename validation covers staged files;
 - archive naming is correct;
 - release publication happens only for tags;
+- the already-published guard still gates the archive and release steps;
+- the mirror notification runs only for tags and cannot fail a published release;
 - generated `dist` branch behavior remains intentional.
 
 Inspect `.github/workflows/static.yml` separately for Pages exposure.
