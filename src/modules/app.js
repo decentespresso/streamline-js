@@ -532,6 +532,22 @@ function handleDeviceWsData(data) {
             isScaleKnown = knownNow;
             if (!isScaleConnected) renderScaleDisconnectedText();
         }
+        // Persist the last-connected scale id for every transport, including USB.
+        // USB scales never reach state === 'connected' in /devices (they sit at
+        // 'discovered'), so the save in handleWeightClick's poll (app.js:1290) never
+        // fires for them. Whenever the device feed lists a scale while we are
+        // connected, record its id so the settings page can show the "last connected"
+        // badge on that row after a disconnect/reconnect cycle.
+        if (isScaleConnected) {
+            const scaleDevice = data.devices.find(device => {
+                if (device?.type === 'scale') return true;
+                const name = String(device?.name ?? '').toLowerCase();
+                return name.includes('scale') || name.includes('weight');
+            });
+            if (scaleDevice?.id && scaleDevice.id !== getScaleDeviceId()) {
+                saveScaleDeviceId(scaleDevice.id);
+            }
+        }
     }
     // Edge-triggered, NOT id-diffed: the USB device id is byte-identical across a
     // power-cycle (it comes from the SAMD21 factory unique id), so watching for an
