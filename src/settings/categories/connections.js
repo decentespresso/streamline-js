@@ -53,11 +53,11 @@ function deviceCard(device, preferred, info) {
         ? '<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-green-500/15 text-green-600" data-i18n-key="Connected">Connected</span>'
         : unavailable
             ? '<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-amber-500/15 text-amber-600" data-i18n-key="Unavailable">Unavailable</span>'
-            : '<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-[var(--muted-pill-bg)] text-[var(--text-primary)] opacity-50" data-i18n-key="Available">Available</span>';
+            : '<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-[var(--muted-pill-bg)] text-[var(--text-primary)] opacity-50" style="text-transform:capitalize" data-i18n-key="available">available</span>';
     const id = esc(device.id);
     const actions = unavailable
         ? `<button type="button" data-rescan class="border-2 border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] hover:bg-[var(--button-primary-bg)] hover:text-white h-[62px] px-[28px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200" data-i18n-key="Reconnect">Reconnect</button>
-           <button type="button" data-forget="${id}" data-name="${esc(device.name)}" class="border-2 border-red-500 text-red-500 hover:bg-red-500 hover:text-white h-[62px] px-[28px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200" data-i18n-key="Forget">Forget</button>`
+           <button type="button" data-forget="${id}" data-name="${esc(device.name)}" class="border-2 border-red-500 text-red-500 hover:bg-red-500 hover:text-white h-[62px] px-[28px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200" data-i18n-key="Remove">Remove</button>`
         : `<button type="button" data-${connected ? 'disconnect' : 'connect'}="${id}" class="${connected ? 'border-2 border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] hover:bg-[var(--button-primary-bg)] hover:text-white' : 'bg-[var(--button-primary-bg)] text-white hover:bg-[#2c4a7a]'} h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200" data-i18n-key="${connected ? 'Disconnect' : 'Connect'}">${connected ? 'Disconnect' : 'Connect'}</button>`;
     return `<div class="flex items-center justify-between w-full bg-[var(--box-color)] border border-[var(--profile-button-outline-color)] rounded-[18px] px-[28px] py-[24px] mb-[16px] ${unavailable ? 'opacity-60' : ''}">
         <div class="flex items-center gap-[16px] flex-1 min-w-0">
@@ -95,7 +95,7 @@ function surfaceLinks(info) {
     }).join('');
 }
 
-function view({ devices, info, preferred }) {
+function view({ devices, info, preferred, scanning }) {
     const connected = devices.some(d => d.state === 'connected' && d.available !== false);
     const canSend = connected && canSendGrind(info);
     const list = devices.length
@@ -108,7 +108,7 @@ function view({ devices, info, preferred }) {
         <div class="flex items-center w-full">
             <div class="w-[139px] shrink-0"></div>
             <p class="flex-1 text-center font-semibold not-italic text-[var(--text-primary)] text-[36px] leading-[1.2]" data-i18n-key="Grinder">Grinder</p>
-            <button type="button" data-search class="w-[139px] shrink-0 ${OUTLINE_BTN}" data-i18n-key="Search">Search</button>
+            <button type="button" data-search class="w-[139px] shrink-0 ${OUTLINE_BTN} ${scanning ? 'opacity-50' : ''}" ${scanning ? 'disabled' : ''} data-i18n-key="${scanning ? 'Searching' : 'Search'}">${scanning ? 'Searching' : 'Search'}</button>
         </div>
         ${HR}
         <div class="flex flex-col gap-[16px] items-start relative w-full">
@@ -131,6 +131,8 @@ async function mountGrinder(container) {
     let active = true;
     let timer = 0;
     let pressed = false;
+    let scanning = false;
+    let painted = '';
     const press = () => { pressed = true; };
     const release = () => { pressed = false; };
 
@@ -140,7 +142,7 @@ async function mountGrinder(container) {
             getReaSettings().catch(() => null),
         ]);
         const info = devices.some(d => d.state === 'connected') ? await getGrinderInfo() : null;
-        return { devices, info, preferred: settings?.preferredGrinderDeviceId ?? null };
+        return { devices, info, preferred: settings?.preferredGrinderDeviceId ?? null, scanning };
     };
 
     const render = async () => {
@@ -148,7 +150,10 @@ async function mountGrinder(container) {
         const data = await load();
         if (!active) return;
         if (pressed || isPluginOverlayOpen()) return; // never replace what the finger or the open dialog is on
-        container.innerHTML = view(data);
+        const html = view(data);
+        if (html === painted && container.childElementCount) return;
+        painted = html;
+        container.innerHTML = html;
         translatePage();
     };
 
@@ -176,8 +181,14 @@ async function mountGrinder(container) {
             if (href) openPageOverlay(href, dataset.label);
         } else if (dataset.search !== undefined || dataset.rescan !== undefined) {
             // REST, not the device socket: this page never opens it. Bounded by scanForDevices.
+            // Only Reconnect asks Decaid to connect what it finds; Search just looks.
+            const connect = dataset.rescan !== undefined;
             toast('Searching for grinders...', 3000, 'info');
-            scanForDevices().catch(error => logger.warn('Grinder search failed:', error)).finally(() => { if (active) render(); });
+            scanning = true;
+            render();
+            scanForDevices({ connect })
+                .catch(error => logger.warn('Grinder search failed:', error))
+                .finally(() => { scanning = false; if (active) render(); });
         } else if (dataset.connect) {
             await reconnectDevice(dataset.connect); // PUT /devices/connect; logs its own failure
             const ok = (await getGrinderDevices().catch(() => [])).some(d => d.id === dataset.connect && d.state === 'connected');

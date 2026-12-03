@@ -10437,7 +10437,7 @@ export function renderBluetoothScaleSettings(settings) {
             <!-- Block Shot on No Scale -->
             <div class="flex flex-col gap-[30px] items-start relative w-full">
                 <div class="flex items-center justify-between gap-[24px] w-full">
-                    <p class="font-semibold not-italic text-[var(--mimoja-blue-v2)] text-[30px] leading-[1.2]">Scale Required</p>
+                    <p class="font-semibold not-italic text-[var(--mimoja-blue-v2)] text-[30px] leading-[1.2]" data-i18n-key="Scale Required">Scale Required</p>
                     <label class="relative flex items-center cursor-pointer flex-shrink-0 w-[100px] h-[50px]">
                         <input type="checkbox" id="block-on-no-scale-toggle" class="sr-only peer" ${blockOnNoScale ? 'checked' : ''} onchange="window.updateReaSetting('blockOnNoScale', this.checked, false)">
                         <div class="absolute inset-0 rounded-full border-2 transition-colors duration-200 bg-[var(--toggle-off-bg)] border-[var(--toggle-off-border)] peer-checked:bg-[var(--button-primary-bg)] peer-checked:border-[var(--button-primary-bg)]"></div>
@@ -10453,15 +10453,16 @@ export function renderBluetoothScaleSettings(settings) {
                  opens a dialog. Most WiFi scales are auto-discovered. -->
             <div class="w-full flex justify-center pt-[8px]">
                 <button onclick="window.openWifiScaleModal()"
-                        class="text-[#959595] hover:text-[var(--mimoja-blue-v2)] text-[20px] underline underline-offset-4 transition-colors duration-200">
+                        class="text-[#959595] hover:text-[var(--mimoja-blue-v2)] text-[20px] underline underline-offset-4 transition-colors duration-200"
+                        data-i18n-key="Add WiFi scale manually">
                     Add WiFi scale manually
                 </button>
             </div>
 
             <dialog id="wifi-scale-modal" class="modal">
                 <div class="modal-box bg-[var(--box-color)] max-w-2xl">
-                    <h3 class="font-semibold text-[30px] text-[var(--text-primary)] mb-2">Add WiFi Scale</h3>
-                    <p class="text-[20px] text-[var(--text-primary)] opacity-80 mb-4 break-words">
+                    <h3 class="font-semibold text-[30px] text-[var(--text-primary)] mb-2" data-i18n-key="Add WiFi Scale">Add WiFi Scale</h3>
+                    <p class="text-[20px] text-[var(--text-primary)] opacity-80 mb-4 break-words" data-i18n-key="Most WiFi scales are found automatically. Enter an IP address or hostname only if yours isn't discovered (e.g. on networks that block mDNS).">
                         Most WiFi scales are found automatically. Enter an IP address or hostname only if yours isn't discovered (e.g. on networks that block mDNS).
                     </p>
                     <div class="flex items-center gap-[8px] w-full">
@@ -10470,15 +10471,15 @@ export function renderBluetoothScaleSettings(settings) {
                             class="flex-1 h-[62px] rounded-[10px] px-[16px] text-[24px] bg-[var(--box-color)] border border-[var(--profile-button-outline-color)] text-[var(--text-primary)]"
                             onkeydown="if(event.key==='Enter'){event.preventDefault();window.addWifiScaleFromInput();}" />
                         <button class="border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] h-[62px] rounded-[67.5px] border px-[32px] text-[24px] transition-colors duration-200 hover:bg-[var(--button-primary-bg)] hover:text-white"
-                            onclick="window.addWifiScaleFromInput()" data-i18n-key="Add">
-                            Add
+                            onclick="window.addWifiScaleFromInput()" style="text-transform:capitalize" data-i18n-key="add">
+                            add
                         </button>
                     </div>
                     <div id="wifi-manual-endpoints-container" class="w-full flex flex-col gap-[8px] mt-[16px]">
                         <!-- Manually-added WiFi endpoints populated by renderManualWifiEndpoints() -->
                     </div>
                     <div class="modal-action">
-                        <button class="btn text-[24px] font-semibold" onclick="document.getElementById('wifi-scale-modal').close()">Close</button>
+                        <button class="btn text-[24px] font-semibold" onclick="document.getElementById('wifi-scale-modal').close()" data-i18n-key="Close">Close</button>
                     </div>
                 </div>
             </dialog>
@@ -10500,6 +10501,10 @@ export function renderBluetoothScaleSettings(settings) {
 // Helper function to render a list of devices of a specific type
 const renderedDeviceLists = new Map();
 
+const emptyListKey = type => type === 'Machine'
+    ? 'No machine found — tap Search to find nearby devices.'
+    : 'No scale found — tap Search to find nearby devices.';
+
 function renderDeviceList(containerId, devices, type, preferredId = '', settingKey = '') {
     const container = document.getElementById(containerId);
     if (!container) return;
@@ -10509,7 +10514,7 @@ function renderDeviceList(containerId, devices, type, preferredId = '', settingK
         : `
             <div class="flex items-center gap-[16px] w-full bg-[var(--box-color)] border border-[var(--profile-button-outline-color)] rounded-[18px] px-[28px] py-[24px] opacity-60">
                 <div class="w-[14px] h-[14px] rounded-full bg-[var(--profile-button-outline-color)] flex-shrink-0"></div>
-                <p class="text-[24px] text-[var(--text-primary)]">No ${type.toLowerCase()} found — tap Search to find nearby devices.</p>
+                <p class="text-[24px] text-[var(--text-primary)]" data-i18n-key="${emptyListKey(type)}">${getTranslation(emptyListKey(type))}</p>
             </div>`;
     if (renderedDeviceLists.get(containerId) === html && container.childElementCount) return;
     if (devicePointerDown && container.childElementCount) return;
@@ -10619,7 +10624,7 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
                 <button class="border-2 border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] hover:bg-[var(--button-primary-bg)] hover:text-white h-[62px] px-[28px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200"
                         onclick="window.handleDeviceRescan()" data-i18n-key="Reconnect">Reconnect</button>
                 <button class="border-2 border-red-500 text-red-500 hover:bg-red-500 hover:text-white h-[62px] px-[28px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200"
-                        onclick="window.handleForgetDevice('${safeId}', '${safeName}')">Forget</button>`;
+                        onclick="window.handleForgetDevice('${safeId}', '${safeName}')" data-i18n-key="Remove">Remove</button>`;
         } else {
             const buttonText = isConnected ? 'Disconnect' : 'Connect';
             const buttonAction = isConnected ? 'disconnect' : 'connect';

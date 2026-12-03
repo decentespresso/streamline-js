@@ -299,11 +299,12 @@ const SCAN_RESPONSE_BUDGET_MS = 20000;
  * give up by timing out is the freshness of the returned list, so fall back to the
  * device list as it stands — which the scan has been updating all along.
  */
-export async function scanForDevices({ timeoutMs = SCAN_RESPONSE_BUDGET_MS } = {}) {
+export async function scanForDevices({ timeoutMs = SCAN_RESPONSE_BUDGET_MS, connect = true } = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const response = await fetch(`${API_BASE_URL}/devices/scan`, { signal: controller.signal });
+        const query = connect ? '' : '?connect=false';
+        const response = await fetch(`${API_BASE_URL}/devices/scan${query}`, { signal: controller.signal });
         if (!response.ok) {
             throw new Error('Failed to scan for devices');
         }
