@@ -709,6 +709,14 @@ test('shot-strip: built-in and own cells parse, bad ones drop, nine at most, sho
     assert.equal(strip({}), undefined);
 });
 
+test('shot-strip: steamTemp, tank and clock parse as built-ins with no goal (no dot, no bar)', () => {
+    const s = strip({ show: 'always', cells: [{ cell: 'steamTemp', bar: true, dot: { greenWithin: 0.05, amberWithin: 0.15 } }, { cell: 'tank' }, { cell: 'clock' }] });
+    assert.deepEqual(s.cells.map(c => c.cell), ['steamTemp', 'tank', 'clock']);
+    assert.equal(s.cells[0].bar, undefined);
+    assert.equal(s.cells[0].dot, undefined);
+    assert.deepEqual(stripReading('clock', {}), { value: null, goal: null });
+});
+
 test('shot-strip: dot thresholds must be ordered and colours come from the token list', () => {
     const dot = d => strip({ cells: [{ cell: 'flow', dot: d }] }).cells[0].dot;
     assert.equal(dot({ greenWithin: 0.2, amberWithin: 0.1 }), undefined);
@@ -907,4 +915,14 @@ test('embeddedPageUrl: a device page is framed with embed=1 and the skin theme, 
         'http://tablet:8080/api/v1/plugins/grinder/settings?theme=dark&embed=1');
     assert.equal(embeddedPageUrl('http://tablet:8080/api/v1/plugins/grinder/settings', 'sepia'),
         'http://tablet:8080/api/v1/plugins/grinder/settings?embed=1&theme=dark');
+});
+
+test('shot-strip: layout row keeps order and drops columns; goal:false and end:true parse', () => {
+    const s = strip({ show: 'always', layout: 'row', cells: [
+        { label: 'Coffee', text: 'Kieni', col: 5, span: 3 }, { cell: 'waterTemp', goal: false }, { cell: 'weight', goal: false, end: true }, { cell: 'step', goal: false }] });
+    assert.equal(s.layout, 'row');
+    assert.deepEqual(s.cells, [{ label: 'Coffee', text: 'Kieni' }, { cell: 'waterTemp', noGoal: true },
+        { cell: 'weight', noGoal: true, end: true }, { cell: 'step' }]); // step has no goal to hide
+    assert.equal(strip({ cells: [{ cell: 'flow' }] }).layout, 'grid');
+    assert.equal(strip({ layout: 'columns', cells: [{ cell: 'flow' }] }).layout, 'grid');
 });

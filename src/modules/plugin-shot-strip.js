@@ -17,8 +17,13 @@ const COLORS = {
     text: ['#121212', '#E8E8E8'], muted: ['#777777', '#707485'], red: ['#DA515E', '#DA515E'],
     amber: ['#D98E04', '#E0A030'],
 };
-const LABELS = { weight: 'Weight', pressure: 'Pressure', flow: 'Flow', weightFlow: 'Weight flow', puckTemp: 'Puck', waterTemp: 'Water', step: 'Step' };
-const TRACE_COLOR = { weight: 'weight', pressure: 'pressure', flow: 'flow', weightFlow: 'weight', puckTemp: 'temp', waterTemp: 'temp', step: 'muted' };
+const LABELS = { weight: 'Weight', pressure: 'Pressure', flow: 'Flow', weightFlow: 'Weight flow', puckTemp: 'Puck', waterTemp: 'Water', step: 'Step',
+    steamTemp: 'Steam', tank: 'Tank', clock: 'Clock' };
+const TRACE_COLOR = { weight: 'weight', pressure: 'pressure', flow: 'flow', weightFlow: 'weight', puckTemp: 'temp', waterTemp: 'temp', step: 'muted',
+    steamTemp: 'muted', tank: 'muted', clock: 'muted' };
+// Cells that show what the stock row shows: copied from its (hidden) elements, so units,
+// formatting and timing stay the row's own, and the clock ticks with no snapshot coming in.
+const MIRROR = { steamTemp: 'data-steam-temp', tank: 'data-tank-vol', clock: 'data-clock' };
 // The goal's text size: a plugin's `goalSize`, else the skin's own row size.
 const GOAL_PX = { small: 14, medium: 17, large: 22.5 };
 const LEVEL_KEY = { good: 'good', warn: 'warn', bad: 'bad' };
@@ -26,6 +31,7 @@ const LEVEL_KEY = { good: 'good', warn: 'warn', bad: 'bad' };
 let strip = null;    // the surface in use, or null
 let host = null;     // our row, next to #telemetry-row
 let resizeObs = null;
+let mirrorObs = null; // watches the stock row's elements behind MIRROR cells
 let cellEls = [];    // [{ value, goal, dot, fill }] per cell
 let lastShown = null;
 let builtDark = false; // the theme the colours were drawn for
@@ -40,19 +46,26 @@ function el(tag, css, text) {
     return e;
 }
 
+const isRow = () => strip?.layout === 'row';
+
 function buildCell(cell) {
-    const wrap = el('span', `position:relative;display:block;min-width:0;padding:5px 0 7px;grid-column:${cell.col} / span ${cell.span};`);
+    // `row` cells sit in the stock row's flow; `grid` cells in their columns.
+    const wrap = isRow()
+        ? el('span', `position:relative;display:block;flex:none;${cell.end ? 'margin-left:auto;' : ''}`)
+        : el('span', `position:relative;display:block;min-width:0;padding:5px 0 7px;grid-column:${cell.col} / span ${cell.span};`);
     const inner = el('span', 'display:inline-block;white-space:nowrap;transform-origin:left center;');
     wrap.append(inner);
     const token = cell.color || TRACE_COLOR[cell.cell] || 'muted';
-    const label = el('span', `font-family:Inter;font-size:22.5px;font-weight:600;line-height:24px;color:${color(token)};`,
+    // In a row, labels are the stock row's grey unless the plugin picked a colour.
+    const labelColor = isRow() && !cell.color ? 'var(--data-card-title-text-color)' : color(token);
+    const label = el('span', `font-family:Inter;font-size:22.5px;font-weight:600;line-height:24px;color:${labelColor};`,
         cell.label || (LABELS[cell.cell] ? getTranslation(LABELS[cell.cell]) : ''));
     inner.append(label, document.createTextNode('  '));
     const value = el('span', 'font-family:NotoSansMono;font-size:22.5px;font-weight:600;line-height:24px;color:var(--text-primary);',
         cell.text || '');
     inner.append(value);
     const refs = { cell, token, label, value, wrap, inner };
-    if (cell.cell) {
+    if (cell.cell && !cell.noGoal) {
         refs.goal = el('span', `font-family:NotoSansMono;font-size:${GOAL_PX[cell.goalSize] || 22.5}px;font-weight:600;color:var(--data-card-title-text-color);`);
         inner.append(refs.goal);
     }
@@ -99,6 +112,7 @@ function setText(node, text) {
 // first, then writes, so the layout is measured once.
 function fit() {
     if (!host || !host.clientWidth) return; // hidden: keep the last fit
+    if (isRow()) { fitRow(); return; }
     const sizes = cellEls.map(c => [c.wrap.clientWidth, c.inner.scrollWidth]); // scrollWidth ignores the transform
     cellEls.forEach((c, i) => {
         const [room, need] = sizes[i];
@@ -106,13 +120,48 @@ function fit() {
     });
 }
 
+// A row shrinks as one, exactly as i18n.fitTelemetry shrinks the stock row.
+function fitRow() {
+    const band = host.parentElement && host.parentElement.parentElement;
+    if (!band) return;
+    host.style.transformOrigin = 'left center';
+    host.style.transform = '';
+    // The stock row's limit (band minus its left offset and reserve), and never past its own
+    // box: a row a few px over that box but under the band limit pushed Weight off the edge.
+    const avail = Math.min(band.clientWidth - 40 - 24, host.parentElement.clientWidth);
+    const natural = host.scrollWidth;
+    if (avail > 0 && natural > avail) host.style.transform = `scale(${(avail / natural).toFixed(3)})`;
+}
+
 function show(on) {
     const row = document.getElementById('telemetry-row');
     if (!host || !row || lastShown === on) return;
     lastShown = on;
-    host.style.display = on ? 'grid' : 'none';
+    host.style.display = on ? (isRow() ? '' : 'grid') : 'none'; // '' = the stock row's own inline-flex class
     row.style.display = on ? 'none' : '';
     if (on) fit();
+}
+
+function paintMirrors() {
+    for (const c of cellEls) {
+        const id = MIRROR[c.cell.cell];
+        if (id) setText(c.value, document.getElementById(id)?.textContent || '-');
+    }
+    if (changed) { changed = false; fit(); }
+}
+
+function watchMirrors() {
+    mirrorObs?.disconnect(); mirrorObs = null;
+    const ids = cellEls.map(c => MIRROR[c.cell.cell]).filter(Boolean);
+    if (!ids.length) return;
+    if (typeof MutationObserver !== 'undefined') {
+        mirrorObs = new MutationObserver(paintMirrors);
+        for (const id of ids) {
+            const src = document.getElementById(id);
+            if (src) mirrorObs.observe(src, { childList: true, characterData: true, subtree: true });
+        }
+    }
+    paintMirrors();
 }
 
 // The surface to draw (a parsed `shot-strip`), or null to go back to the plain row.
@@ -121,6 +170,7 @@ export function setShotStrip(surface) {
         if (strip) {
             strip = null; show(false); cellEls = [];
             resizeObs?.disconnect(); resizeObs = null;
+            mirrorObs?.disconnect(); mirrorObs = null;
             host?.remove(); host = null;
         }
         return;
@@ -129,8 +179,11 @@ export function setShotStrip(surface) {
     strip = surface;
     builtDark = isDark();
     cellEls = surface.cells.map(buildCell);
-    host.style.gridTemplateColumns = `repeat(${STRIP_COLUMNS}, minmax(0, 1fr))`;
+    host.style.gridTemplateColumns = isRow() ? '' : `repeat(${STRIP_COLUMNS}, minmax(0, 1fr))`;
+    host.style.gap = isRow() ? '' : '0 12px'; // a row keeps the stock row's gap class
+    host.style.transform = '';
     host.replaceChildren(...cellEls.map(c => c.wrap));
+    watchMirrors();
     changed = true;
     lastShown = null;
     if (lastFrame) paintShotStrip(lastFrame); // decides show() from the state: no flash of the plain row
@@ -152,7 +205,7 @@ export function paintShotStrip(frame) {
     const yieldGoal = parseFloat(document.getElementById('drink-out-value')?.textContent);
     const ctx = { sample: frame.sample, weight: frame.weight, weightFlow: frame.weightFlow, yieldGoal, step };
     for (const c of cellEls) {
-        if (!c.cell.cell) continue;
+        if (!c.cell.cell || MIRROR[c.cell.cell]) continue;
         if (c.cell.cell === 'step') {
             setText(c.value, inShot && Number.isInteger(stepIdx) ? `${stepIdx + 1}${step?.name ? ` ${step.name}` : ''}`.slice(0, 18) : '-');
             continue;
@@ -162,7 +215,7 @@ export function paintShotStrip(frame) {
         const weight = c.cell.cell === 'weight';
         const fmt = n => (temp ? formatTemp(n, 1) : weight ? `${n.toFixed(1)}g` : n.toFixed(1));
         setText(c.value, value === null ? '-' : fmt(value));
-        setText(c.goal, goal === null ? '' : ` / ${temp ? formatTemp(goal, 0).replace(/°.$/, '') : weight ? `${goal.toFixed(0)}g` : goal.toFixed(1)}`);
+        if (c.goal) setText(c.goal, goal === null ? '' : ` / ${temp ? formatTemp(goal, 0).replace(/°.$/, '') : weight ? `${goal.toFixed(0)}g` : goal.toFixed(1)}`);
         if (c.dot) {
             const level = stripDotLevel(c.cell.dot, value, goal);
             c.dot.style.visibility = level ? 'visible' : 'hidden';

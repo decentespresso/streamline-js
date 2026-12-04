@@ -433,7 +433,9 @@ function parseMode(raw, id, action) {
 // A live shot strip: a few readings drawn in the info row during an espresso (or
 // always). The skin reads the numbers; the plugin picks which cells, their colour
 // tokens and how a dot or bar judges a reading against its goal. No plugin code runs.
-export const STRIP_BUILTIN = ['weight', 'pressure', 'flow', 'weightFlow', 'puckTemp', 'waterTemp', 'step'];
+// steamTemp, tank and clock have no reading here: the strip copies the stock row's own text
+// for them (plugin-shot-strip.js MIRROR), so they read exactly as the row they replace.
+export const STRIP_BUILTIN = ['weight', 'pressure', 'flow', 'weightFlow', 'puckTemp', 'waterTemp', 'step', 'steamTemp', 'tank', 'clock'];
 const STRIP_WITH_GOAL = ['weight', 'pressure', 'flow', 'puckTemp', 'waterTemp'];
 export const STRIP_COLORS = ['pressure', 'flow', 'temp', 'weight', 'ongoing', 'accent', 'text', 'muted', 'red', 'amber'];
 export const STRIP_SHOW = ['shot', 'always'];
@@ -498,7 +500,7 @@ function parseStripCell(raw) {
     if (!cell) return null;
     const col = gridInt(raw.col);
     const span = gridInt(raw.span);
-    return { ...cell, ...(col && { col }), ...(span && { span }) };
+    return { ...cell, ...(col && { col }), ...(span && { span }), ...(raw.end === true && { end: true }) };
 }
 
 function parseStripCellBody(raw) {
@@ -514,7 +516,8 @@ function parseStripCellBody(raw) {
     return { cell: raw.cell, ...(label && { label }), ...(color && { color }),
         ...(dot && { dot }), ...(goal && raw.bar === true && { bar: true,
             ...(toNumber(raw.barMax) > 0 && toNumber(raw.barMax) <= BAR_MAX_LIMIT && { barMax: toNumber(raw.barMax) }) }),
-        ...(goal && SURFACE_SIZES.includes(raw.goalSize) && { goalSize: raw.goalSize }) };
+        ...(goal && SURFACE_SIZES.includes(raw.goalSize) && { goalSize: raw.goalSize }),
+        ...(goal && raw.goal === false && { noGoal: true }) };
 }
 
 // -> a number and its goal for one built-in cell, or nulls when the frame has none.
@@ -560,9 +563,11 @@ function parseStrip(raw, id) {
         const cell = cells.length < STRIP_MAX_CELLS ? parseStripCell(item) : null;
         if (cell) cells.push(cell);
     }
-    const laid = stripLayout(cells);
+    // `row`: the stock telemetry row's own flow (in order, natural widths); no grid columns.
+    const layout = raw.layout === 'row' ? 'row' : 'grid';
+    const laid = layout === 'row' ? cells.map(({ col, span, ...c }) => c) : stripLayout(cells);
     if (!laid.length) return null;
-    return { id, kind: 'shot-strip', show: STRIP_SHOW.includes(raw.show) ? raw.show : 'shot', cells: laid };
+    return { id, kind: 'shot-strip', show: STRIP_SHOW.includes(raw.show) ? raw.show : 'shot', layout, cells: laid };
 }
 
 function parseSurface(raw) {
