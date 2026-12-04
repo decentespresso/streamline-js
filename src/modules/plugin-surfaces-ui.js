@@ -138,8 +138,20 @@ function buildButton(plugin, surface, { bind = true } = {}) {
     const label = document.createElement('span');
     label.textContent = surface.label;
     label.style.cssText = 'overflow:hidden;text-overflow:ellipsis;';
-    button.appendChild(label);
-    if (surface.text) button.title = surface.text;
+    if (surface.text) {
+        // Two lines inside the same button height: the label, and `text` smaller under it,
+        // so a second fact widens nothing (DYE2: coffee over grinder).
+        const lines = document.createElement('span');
+        lines.style.cssText = 'display:flex;flex-direction:column;align-items:center;min-width:0;line-height:1.15;';
+        label.style.cssText += 'max-width:100%;font-size:18px;';
+        const text = document.createElement('span');
+        text.textContent = surface.text;
+        text.style.cssText = 'max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:14px;font-weight:500;';
+        lines.append(label, text);
+        button.appendChild(lines);
+    } else {
+        button.appendChild(label);
+    }
     button.setAttribute('aria-label', surface.text ? `${surface.label}: ${surface.text}` : surface.label);
 
     if (bind) bindAction(button, plugin, surface.action, surface);

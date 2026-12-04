@@ -178,7 +178,7 @@ Things a real plugin also has to decide, which the skin cannot do for it:
 
 | `kind` | Where | Fields |
 |---|---|---|
-| `header-button` | header controls | `label` (required, 24), `text` (40), `image` (https) |
+| `header-button` | header controls | `label` (required, 24), `text` (40, a smaller second line under the label), `image` (https) |
 | `menu-item` | the skin's long-press menus | `menu` (`shot-history`, `favourite` or `profile`), `label` (40), `action` (`open` or `call`, required); see Menu items |
 | `screensaver-button` | over the screensaver | `label` (required, 24), `image` (https), `action` (`open` only, required) |
 | `shot-strip` | the info row (Water, Steam, Tank, Clock, Weight) | `cells` (1–9), `show` (`shot` default, or `always`); see Shot strip |
