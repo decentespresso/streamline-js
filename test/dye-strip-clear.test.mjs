@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { profilePatchWithSteps } from '../src/modules/dye-selection.js';
+import { keepDeclaredFields, WORKFLOW_WRITERS } from '../src/modules/workflow-fields.js';
 
 // "Clear button" on an R/F cell takes the item off the strip, mirroring the profile strip's
 // own favourite menu. DYE2 owns the flag and both flags default to shown when absent, so
@@ -472,7 +473,7 @@ const fullProfile = { version: '2', title: 'Advanced spring lever test', steps: 
 function buildApply({ library = [], fail = false } = {}) {
     const state = { warnings: [], fetches: 0 };
     return new Function(
-        'getProfiles', 'logger', 'profilePatchWithSteps', 'state',
+        'getProfiles', 'logger', 'profilePatchWithSteps', 'state', 'keepDeclaredFields', 'WORKFLOW_WRITERS',
         `${resolveBody}
          return { resolveFullProfile, applyStoredWorkflow, applyFavLegacy, applyRecipeLegacy };`
     )(
@@ -480,6 +481,7 @@ function buildApply({ library = [], fail = false } = {}) {
         { warn: (m) => state.warnings.push(m), info() {}, error() {} },
         profilePatchWithSteps, // the real helper, not a stand-in that could drift from it
         state,
+        keepDeclaredFields, WORKFLOW_WRITERS,
     );
 }
 
@@ -487,7 +489,7 @@ test('a recipe that captured the whole profile is sent as-is, id or no id', asyn
     const api = buildApply();
     // Decaid's workflow.profile: full steps, no id anywhere.
     assert.deepEqual(await api.resolveFullProfile(fullProfile), fullProfile);
-    const patch = await api.applyStoredWorkflow({ context: { targetDoseWeight: 19 }, profile: fullProfile });
+    const patch = await api.applyStoredWorkflow({ context: { targetDoseWeight: 19 }, profile: fullProfile }, 'dye.applyRecipe');
     assert.deepEqual(patch.profile, fullProfile, 'the captured profile reaches the patch');
     assert.deepEqual(patch.context, { targetDoseWeight: 19 });
 });
@@ -498,7 +500,7 @@ test('a profile that cannot be resolved leaves the loaded one alone', async () =
     assert.deepEqual(await api.resolveFullProfile({ id: 'profile:abc', title: 'Advanced spring lever test' }), fullProfile);
     // Unresolvable, and a `steps: []` row, and a bare {}: no profile in the patch at all.
     for (const stored of [{ id: 'profile:gone', title: 'Cremina&Gusto' }, { id: 'profile:gone', title: 'X', steps: [] }, {}]) {
-        const patch = await api.applyStoredWorkflow({ context: { targetYield: 95 }, profile: stored });
+        const patch = await api.applyStoredWorkflow({ context: { targetYield: 95 }, profile: stored }, 'dye.applyRecipe');
         assert.ok(!('profile' in patch), `a stepless profile must not be patched: ${JSON.stringify(stored)}`);
         assert.deepEqual(patch.context, { targetYield: 95 }, 'the rest of the apply still lands');
     }

@@ -63,6 +63,27 @@ export function undeclaredFields(patch, declared) {
     return workflowPatchKeys(patch).filter(path => !fieldIsDeclared(path, declared || []));
 }
 
+/**
+ * A copy of `patch` holding only the paths `declared` covers. For a body that came
+ * from storage rather than code (a DYE2 recipe's saved `workflow.context`): a row
+ * that captured another plugin's extras must still apply what the writer owns,
+ * instead of tripping assertDeclaredFields and applying nothing.
+ */
+export function keepDeclaredFields(patch, declared, prefix = '') {
+    if (patch === null || typeof patch !== 'object' || Array.isArray(patch)) return patch;
+    const out = {};
+    for (const [key, value] of Object.entries(patch)) {
+        const path = prefix ? `${prefix}.${key}` : key;
+        if (fieldIsDeclared(path, declared)) out[key] = value;
+        else if (value && typeof value === 'object' && !Array.isArray(value)
+            && declared.some(d => d.startsWith(`${path}.`))) {
+            const inner = keepDeclaredFields(value, declared, path);
+            if (Object.keys(inner).length) out[key] = inner;
+        }
+    }
+    return out;
+}
+
 // Every writer of the live workflow, and the fields it owns.
 //
 // Adding a key here is the visible diff the contract exists to produce: it

@@ -29,7 +29,8 @@ import { openContextMenu } from './context-menu.js';
 import { setupPressAndHold, setSteamTileModeIfSafe, setHotWaterTileMode, showToast } from './ui.js';
 import { settingsReady, SETTINGS_RESTORED_EVENT } from './settingsSync.js';
 import { DYE2_ENABLED_KEY, isDye2Enabled } from './dye2-enabled.js';
-import { clearInheritedFields } from './workflow-fields.js';
+import { clearInheritedFields, keepDeclaredFields, WORKFLOW_WRITERS } from './workflow-fields.js';
+import { refreshPluginSurfaces } from './plugin-surfaces-ui.js';
 import { recipeIdPatch, dropDeletedGrinder, SELECTION_KEY, RETURN_PARAM, stableSkinReturnUrl, profileFingerprint, profileDrifted, profilePatchWithSteps, serializeSelection, resolveReturn, parseDyeReturn, changedFields, pluginRecordsDialIn, pluginHasEndpoint, keepPreviousOnFailure, resolveRecordsDialIn, armedSelectionId, selectionModified, recipeCellState, recipeStripCells, favStripCells } from './dye-selection.js';
 
 const AF_KEY = 'autoFavourites';
@@ -452,7 +453,7 @@ export async function applyFavourite(fav) {
     if (!fav) return;
     const live = (await getWorkflow()) || {};
     const patch = fav.workflow
-        ? await applyStoredWorkflow(fav.workflow)
+        ? await applyStoredWorkflow(fav.workflow, 'dye.applyFavourite')
         : await applyFavLegacy(fav); // snapshot + copyMask
     // A favourite is not a recipe: release whatever recipe was being dialled in,
     // or the next shot records onto it (dye2#36).
@@ -500,7 +501,7 @@ export async function applyRecipe(recipe) {
     if (!recipe) return;
     const live = (await getWorkflow()) || {};
     const patch = recipe.workflow
-        ? await applyStoredWorkflow(recipe.workflow)
+        ? await applyStoredWorkflow(recipe.workflow, 'dye.applyRecipe')
         : await applyRecipeLegacy(recipe); // dashboardVariables + top-level fields
     // Everything a recipe does not name is cleared, not inherited from whatever was
     // applied before it (#189): the grinder, basket, barista and drinker, and the numbers
@@ -600,9 +601,11 @@ function mergeContext(patch, fragment) {
     return patch;
 }
 
-async function applyStoredWorkflow(workflow) {
+async function applyStoredWorkflow(workflow, writer) {
     const patch = {};
-    if (workflow.context) patch.context = { ...workflow.context };
+    // Only what this writer owns: an older DYE2 "Save to recipes" stored the whole live
+    // context, other plugins' extras included, and the guard then refused the whole apply.
+    if (workflow.context) patch.context = keepDeclaredFields({ context: workflow.context }, WORKFLOW_WRITERS[writer]).context || {};
     if (workflow.profile) {
         // Never the stored stub as a fallback -- see profilePatchWithSteps. An
         // unresolvable profile leaves the loaded one alone, name included.
@@ -759,6 +762,10 @@ async function mergeRecipeLiveSettings(dv, live) {
 // which refuses to touch 'auto'/'temperature' (real hardware/firmware calls —
 // see ui.js toggleSteamMode) and only moves between plain 'time'/'flow'.
 async function refreshAfterApply(modeHints) {
+    // Plugin surfaces show what was just applied (DYE2's coffee and grinder names): re-read
+    // them now instead of waiting on the plugin's push, whose socket Decaid may have refused
+    // (its per-client connection limit) and which then leaves only the minute poll.
+    refreshPluginSurfaces().catch(e => logger.warn('dyeStrip: surface refresh after apply failed', e));
     try {
         if (typeof window.loadInitialData === 'function') {
             await window.loadInitialData();

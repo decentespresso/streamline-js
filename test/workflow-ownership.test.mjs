@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import {
     WORKFLOW_WRITERS, workflowPatchKeys, fieldIsDeclared,
-    undeclaredFields, assertDeclaredFields, clearInheritedFields,
+    undeclaredFields, assertDeclaredFields, clearInheritedFields, keepDeclaredFields,
     RECIPE_CLEARED_IDENTITY, RECIPE_CLEARED_IDENTITY_EXTRAS,
     RECIPE_CLEARED_NUMBERS, RECIPE_CLEARED_NUMBER_EXTRAS, RECIPE_CLEARED_TO_ZERO,
 } from '../src/modules/workflow-fields.js';
@@ -370,4 +370,17 @@ test('the recipe clear is wired into applyRecipe and not into applyFavourite', (
     const favourite = body('applyFavourite').slice(0, body('applyFavourite').indexOf('\n}\n'));
     assert.match(recipe, /clearInheritedFields\(patch\.context\)/);
     assert.ok(!/clearInheritedFields/.test(favourite), 'a favourite is an overlay, not a reset');
+});
+
+test('keepDeclaredFields: a stored recipe context that captured other plugins\' extras still applies what dye.applyRecipe owns', () => {
+    // The shape of a DYE2 "Save to recipes" row from before it filtered the live context.
+    const stored = { context: {
+        coffeeName: 'Kieni AA', grinderModel: 'Niche Zero', targetYield: 36, finalBeverageType: 'milk',
+        extras: { rpm: 1000, dye: { v: 1, coffeeName: true }, note: 'x', lockRatio: true,
+            streamlineBean: { id: 1 }, beanJournal: { gear: { grinderId: 'g' } } } } };
+    const kept = keepDeclaredFields(stored, WORKFLOW_WRITERS['dye.applyRecipe']);
+    assert.deepEqual(kept, { context: { coffeeName: 'Kieni AA', grinderModel: 'Niche Zero', targetYield: 36,
+        extras: { rpm: 1000, dye: { v: 1, coffeeName: true } } } });
+    assert.equal(assertDeclaredFields('dye.applyRecipe', kept), true);
+    assert.deepEqual(keepDeclaredFields({ context: { extras: { note: 'x' } } }, ['context.targetYield']), {});
 });
