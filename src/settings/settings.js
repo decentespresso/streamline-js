@@ -6,6 +6,8 @@ import * as ui from '../modules/ui.js';
 import { availableProfiles, translateProfileTitle, loadAvailableProfiles } from '../modules/profileManager.js';
 import { initScaling } from '../modules/scaling.js';
 import { getSupportedLanguages, getCurrentLanguage, setLanguage, translatePage, getTranslation } from '../modules/i18n.js';
+import { languageLabel } from '../modules/i18n-parser.js';
+import { clampSettingValue } from './settings-input.js';
 import { getTempUnit, setTempUnit, formatTemp, fromDisplayTemp, boundToDisplay } from '../modules/units.js';
 import { loadPage } from '../modules/router.js'; // Singular and correctly formatted import
 import { logger } from '../modules/logger.js';
@@ -1149,7 +1151,7 @@ export function renderFlowMultiplierSettings(settings) {
                             </svg>
                         </button>
                     </div>
-                    <p class="font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] w-full col-span-2">
+                    <p class="font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] w-full col-span-2" data-i18n-key="Used when a scale is connected. Sets how far ahead the shot stop is anticipated, to allow for coffee still dripping after the stop. Default is 1.0. Higher values stop earlier, lower values stop later. Ignored on Bengle, which stops at weight on its own.">
                         Used when a scale is connected. Sets how far ahead the shot stop is anticipated, to allow for coffee still dripping after the stop. Default is 1.0. Higher values stop earlier, lower values stop later. Ignored on Bengle, which stops at weight on its own.
                     </p>
                 </div>
@@ -1161,7 +1163,7 @@ export function renderFlowMultiplierSettings(settings) {
                         </p>
                     </div>
                     <div class="content-stretch flex gap-[20px] items-center justify-end relative shrink-0">
-                        <button id="volume-flow-mult-minus" aria-label="Decrease volume flow multiplier" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
+                        <button id="volume-flow-mult-minus" aria-label="Decrease volume look-ahead" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
                                 onclick="window.flashPlusMinusButton(this); window.adjustVolumeFlowMultiplier(-0.05);">
                             <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
                                 <path d="M10.416 25H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1174,7 +1176,7 @@ export function renderFlowMultiplierSettings(settings) {
                                    step="0.05" min="0"
                                    onchange="window.updateReaSetting('volumeFlowMultiplier', parseFloat(this.value))">
                         </div>
-                        <button id="volume-flow-mult-plus" aria-label="Increase volume flow multiplier" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
+                        <button id="volume-flow-mult-plus" aria-label="Increase volume look-ahead" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
                                 onclick="window.flashPlusMinusButton(this); window.adjustVolumeFlowMultiplier(0.05);">
                             <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
                                 <path d="M24.9993 10.4165V39.5832M10.416 24.9998H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -3263,7 +3265,7 @@ export function renderSteamSettings() {
                             <div class="flex items-center justify-center" style="width: 130px;">
                                 <input type="text" inputmode="decimal" id="steamFlowInput" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
                                        value="${flow.toFixed(1)}" step="0.1" min="0.4" max="2.5"
-                                       onchange="window.updateSteamSetting('flow', parseFloat(this.value))">
+                                       onchange="window.commitNumericInput(this, value =&gt; window.updateSteamSetting('flow', value))">
                                 <span class="ml-1 text-nowrap text-[var(--text-primary)] text-[24px] font-bold" aria-hidden="true" data-i18n-key="ml/s">ml/s</span>
                             </div>
                             <button aria-label="Increase steam flow" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
@@ -4449,7 +4451,7 @@ export function renderHotWaterSettings() {
                             <div class="flex items-center justify-center" style="width: 130px;">
                                 <input type="text" inputmode="numeric" pattern="[0-9]*" id="hotWaterDurationInput" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
                                        value="${duration}" step="5" min="5" max="120"
-                                       onchange="window.updateHotWaterSetting('duration', parseInt(this.value))">
+                                       onchange="window.commitNumericInput(this, value =&gt; window.updateHotWaterSetting('duration', value))">
                                 <span class="ml-1 text-[var(--text-primary)] text-[24px] font-bold" aria-hidden="true">s</span>
                             </div>
                             <button aria-label="Increase hot water duration" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
@@ -4481,7 +4483,7 @@ export function renderHotWaterSettings() {
                             <div class="flex items-center justify-center" style="width: 130px;">
                                 <input type="text" inputmode="decimal" id="hotWaterFlowInput" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
                                        value="${flow.toFixed(1)}" step="0.1" min="0.1" max="8"
-                                       onchange="window.updateHotWaterSetting('flow', parseFloat(this.value))">
+                                       onchange="window.commitNumericInput(this, value =&gt; window.updateHotWaterSetting('flow', value))">
                                 <span class="ml-1 text-nowrap text-[var(--text-primary)] text-[24px] font-bold" aria-hidden="true" data-i18n-key="ml/s">ml/s</span>
                             </div>
                             <button aria-label="Increase hot water flow" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
@@ -5862,11 +5864,7 @@ export function renderLanguageSettings() {
         supported.forEach(lang => {
             const option = document.createElement('option');
             option.value = lang;
-            try {
-                option.textContent = new Intl.DisplayNames([lang], { type: 'language' }).of(lang);
-            } catch {
-                option.textContent = lang;
-            }
+            option.textContent = languageLabel(lang);
             if (lang === current) {
                 option.selected = true;
             }
@@ -9352,6 +9350,15 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
             // still on the page.
             if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = getTranslation('Update'); }
         }
+    };
+    window.commitNumericInput = function(input, apply) {
+        const value = clampSettingValue(input.value, {
+            min: input.min,
+            max: input.max,
+            integer: input.inputMode === 'numeric'
+        });
+        if (value !== null) apply(value);
+        if (activeSettingsCategory) updateSettingsContentArea(activeSettingsCategory);
     };
     window.updateSteamSetting = updateSteamSetting;
     window.updateHotWaterSetting = updateHotWaterSetting;

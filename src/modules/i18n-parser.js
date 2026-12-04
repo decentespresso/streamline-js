@@ -71,6 +71,38 @@ export function matchLanguage(tag) {
     return SUPPORTED_LANGUAGES.includes(primary) ? primary : null;
 }
 
+// The sheet's column name -> a tag Intl can name, where the two disagree.
+// The rest only carry the `-unfinished` suffix, and their primary subtag is
+// already a valid language code.
+const COLUMN_TAGS = Object.freeze({
+    kr: 'ko',
+    arb: 'ar',
+    heb: 'he',
+    'jp-unfinished': 'ja',
+    'de-oe unfinished': 'de-AT',
+});
+
+/**
+ * The BCP-47 tag a sheet column stands for, for `Intl` and `<html lang>`.
+ */
+export function languageTag(column) {
+    const normalized = String(column || '').trim().toLowerCase();
+    if (!normalized) return 'en';
+    return COLUMN_TAGS[normalized] || normalized.replace(/[-\s]unfinished$/, '');
+}
+
+/**
+ * A language's own name, for the picker. Falls back to the tag.
+ */
+export function languageLabel(column) {
+    const tag = languageTag(column);
+    try {
+        return new Intl.DisplayNames([tag], { type: 'language' }).of(tag) || tag;
+    } catch {
+        return tag;
+    }
+}
+
 /**
  * The first of the device's preferred languages we can actually show.
  * `navigator.languages` is ordered by preference, so a user whose first choice

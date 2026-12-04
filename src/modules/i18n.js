@@ -1,6 +1,6 @@
 import { logger } from './logger.js';
 import { openDB, getSetting, setSetting } from './idb.js';
-import { SUPPORTED_LANGUAGES, parseTranslationColumn, matchLanguage, resolveLanguage, preferredLanguage } from './i18n-parser.js';
+import { SUPPORTED_LANGUAGES, parseTranslationColumn, matchLanguage, resolveLanguage, preferredLanguage, languageTag } from './i18n-parser.js';
 import { APP_VERSION } from '../version.js';
 import { largestFittingSize, predictFittingSize } from './text-fit.js';
 
@@ -426,6 +426,7 @@ export async function setLanguage(lang, { chosen = true } = {}) {
         setSetting('language', nextLanguage).catch(() => {});
     }
     logger.info(`Language set to: ${currentLanguage}`);
+    document.documentElement?.setAttribute('lang', languageTag(currentLanguage));
     const switcher = document.getElementById('language-switcher');
     if (switcher) switcher.value = currentLanguage;
     translatePage();
