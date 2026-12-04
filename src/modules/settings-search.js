@@ -92,6 +92,15 @@ export function highlightTokens(text, searchTerm) {
     return String(text).replace(pattern, `<mark class="${HIGHLIGHT_CLASS}">$1</mark>`);
 }
 
+// A page that rendered its loading or error placeholder instead of its own
+// content — the Bengle pages fetch their machine state, so an index pass that
+// runs before the first snapshot lands would otherwise cache "loading settings"
+// as that page's entire vocabulary, permanently. Both placeholders are the only
+// renders carrying these landmark roles.
+export function isPlaceholderRender(html) {
+    return /role="(?:status|alert)"/i.test(String(html || ''));
+}
+
 // Strip a rendered settings page down to the words a person would read, so the
 // search can reach the copy on the page and not just its title. Tags, and the
 // script/style bodies that would otherwise contribute code, are dropped.

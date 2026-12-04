@@ -2199,29 +2199,58 @@ export async function getMachineState() {
 }
 
 // ── Bengle: cup warmer ──────────────────────────────────────────────────────
-// GET returns { temperature, currentTemperature?, prewarmEnabled?,
-// prewarmLeadMinutes?, prewarmActive? }. `temperature` is the SETPOINT in °C
-// (0 = off) — the field name reads like a measurement but it is a MatSetPoint
-// read-back. `currentTemperature` is the live mat temperature in °C, null when
-// the firmware has no valid reading, and ABSENT entirely on older reaprime
-// builds. PUT accepts { temperature } (0–80). 404 on a non-Bengle. There is no
-// separate enable field (firmware CupWarmerMode is not exposed), so temperature
-// 0 is the "off" signal.
+// Two endpoints on the machine, one state object in the skin.
 //
-// The three `prewarm*` fields are the FIRMWARE-owned scheduled pre-warm; all
-// three are null on firmware without the registers ("unavailable" — see
-// cup-warmer.js). `prewarmActive` is read-only status and is ignored in a PUT.
+// GET /machine/cupWarmer → { temperature, enabled, currentTemperature }.
+// `temperature` is the SETPOINT in °C (0 = off) — the field name reads like a
+// measurement but it is a MatSetPoint read-back. `enabled` is the firmware's
+// RAM-only CupWarmerMode, so the mat heats only when `enabled && temperature > 0`;
+// it is ABSENT on older reaprime builds, where temperature alone is the signal.
+// `currentTemperature` is the live mat temperature in °C, null with no valid
+// firmware reading, and absent on older builds.
+//
+// GET /machine/cupWarmer/preheat → { enabled, leadMinutes, active }: the
+// FIRMWARE-owned scheduled pre-warm. Merged into the same state object as
+// prewarmEnabled / prewarmLeadMinutes / prewarmActive, left ABSENT when the
+// endpoint is missing or fails, which cup-warmer.js reads as "unavailable".
+//
+// Both 404 on a non-Bengle.
 export async function getCupWarmer() {
     const response = await fetch(`${API_BASE_URL}/machine/cupWarmer`);
     if (!response.ok) throw new Error(`Failed to get cup warmer (status ${response.status})`);
-    return response.json();
+    const state = await response.json();
+    return { ...state, ...(await readCupWarmerPrewarm()) };
 }
 
+async function readCupWarmerPrewarm() {
+    try {
+        const response = await fetch(`${API_BASE_URL}/machine/cupWarmer/preheat`);
+        if (!response.ok) return {};
+        const preheat = await response.json();
+        if (typeof preheat?.enabled !== 'boolean') return {};
+        return {
+            prewarmEnabled: preheat.enabled,
+            prewarmLeadMinutes: preheat.leadMinutes,
+            prewarmActive: preheat.active === true,
+        };
+    } catch (e) {
+        return {};
+    }
+}
+
+/**
+ * Turn the mat on at `temperature` °C, or off with `temperature` 0.
+ *
+ * Off is sent as `{ enabled: false }`, NOT as setpoint 0: the scheduled
+ * pre-warm needs a non-zero setpoint to heat towards while manual mode is off,
+ * and a 0 would destroy it.
+ */
 export async function setCupWarmer(temperature) {
+    const body = temperature > 0 ? { temperature, enabled: true } : { enabled: false };
     const response = await fetch(`${API_BASE_URL}/machine/cupWarmer`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ temperature }),
+        body: JSON.stringify(body),
     });
     if (!response.ok) throw new Error(`Failed to set cup warmer (status ${response.status})`);
     return true;
@@ -2242,13 +2271,18 @@ export async function setCupWarmer(temperature) {
  * the setting took.
  */
 export async function setCupWarmerPrewarm(enabled, leadMinutes) {
-    const response = await fetch(`${API_BASE_URL}/machine/cupWarmer`, {
+    const response = await fetch(`${API_BASE_URL}/machine/cupWarmer/preheat`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ prewarmEnabled: enabled, prewarmLeadMinutes: leadMinutes }),
+        body: JSON.stringify({ enabled, leadMinutes }),
     });
     if (!response.ok) throw new Error(`Failed to set cup warmer pre-warm (status ${response.status})`);
-    return response.json();
+    const echo = await readCupWarmerPrewarm();
+    return {
+        prewarmEnabled: echo.prewarmEnabled ?? null,
+        prewarmLeadMinutes: echo.prewarmLeadMinutes ?? null,
+        prewarmActive: echo.prewarmActive ?? null,
+    };
 }
 
 // ── Bengle: LED strip ───────────────────────────────────────────────────────

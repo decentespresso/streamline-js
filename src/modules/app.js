@@ -26,7 +26,7 @@ import { classifyStopReason, canonicalStopReason, STOP_TARGET_WEIGHT, STOP_TARGE
 import { resolveMilkProbePresence, MILK_PROBE_ABSENT_AFTER_MS, selectMilkProbeSensorId, steamDurationResyncable } from './steam-mode.js';
 import { readTimeToReadyFrame, heatingSecondsLeft } from './heating-countdown.js';
 import { workflowTileValues, tilesToPaint, profileChanged, WORKFLOW_EDIT_GUARD_MS } from './workflow-watch.js';
-import { isCupWarmerOn, readCupWarmerTarget, resolvePrewarm, getCupWarmerState, setCupWarmerState, patchCupWarmerState, invalidateCupWarmerState, onCupWarmerStateChange, CUP_WARMER_TARGET_KEY } from './cup-warmer.js';
+import { cupWarmerIsOn, readCupWarmerTarget, resolvePrewarm, getCupWarmerState, setCupWarmerState, patchCupWarmerState, invalidateCupWarmerState, onCupWarmerStateChange, CUP_WARMER_TARGET_KEY } from './cup-warmer.js';
 import { openDB, getSetting, setSetting } from './idb.js';
 import { openContextMenu } from './context-menu.js';
 import { shouldHandleMachineShortcut } from './machine-shortcut.js';
@@ -2171,7 +2171,7 @@ function updateCupWarmerButton() {
     const el = document.getElementById('cupwarmer-info-container');
     if (!el) return;
     const state = getCupWarmerState();
-    const on = isCupWarmerOn(state?.temperature);
+    const on = cupWarmerIsOn(state);
     // A scheduled pre-warm runs the mat BY ITSELF -- at 06:30, with the machine
     // still asleep and the boilers cold. The reading would just come up with no
     // explanation, which reads as a bug. MatPreheatActive is the firmware saying
@@ -2209,12 +2209,12 @@ function updateCupWarmerButton() {
 document.addEventListener('streamline:unitchange', () => updateCupWarmerButton());
 async function toggleCupWarmerFromHeader() {
     const target = readCupWarmerTarget(localStorage.getItem(CUP_WARMER_TARGET_KEY));
-    const next = !isCupWarmerOn(getCupWarmerState()?.temperature);
+    const next = !cupWarmerIsOn(getCupWarmerState());
     try {
         await api.setCupWarmer(next ? target : 0);
         // Store notify repaints this button and any open Settings page; merging
         // keeps the last currentTemperature reading visible there.
-        patchCupWarmerState({ temperature: next ? target : 0 });
+        patchCupWarmerState(next ? { temperature: target, enabled: true } : { enabled: false });
         ui.showToast(next ? 'Cup warmer on' : 'Cup warmer off', 2000, 'success');
     } catch (e) {
         ui.showToast('Failed to set cup warmer', 3000, 'error');

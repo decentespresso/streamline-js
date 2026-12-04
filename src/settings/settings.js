@@ -19,7 +19,7 @@ import { setScreensaverSuppressed, isMachineAsleep } from '../modules/screensave
 import { wakeProfileChoices } from '../modules/wake-profile.js';
 import { SCREENSAVER_CLOCK_FORMATS, SCREENSAVER_CLOCK_POSITIONS, SCREENSAVER_DATE_FORMATS, resolveScreensaverDateFormat, resolveScreensaverClockFormat, resolveScreensaverClockPosition } from '../modules/screensaver-clock.js';
 import { ledRgbToColor16, ledColor16ToHex8, ledHexToRgb, ledPreviewPayload, ledValueOf, ledWithValue } from '../modules/led-color.js';
-import { isCupWarmerOn, readCupWarmerTarget, clampCupWarmerTarget, clampPrewarmMinutes, resolvePrewarm, prewarmWarnings, prewarmShapeSignature, cupWarmerViewMode, formatCurrentMatTemp, getCupWarmerState, setCupWarmerState, patchCupWarmerState, onCupWarmerStateChange, CUP_WARMER_TARGET_KEY, PREWARM_MIN_MINUTES, PREWARM_MAX_MINUTES } from '../modules/cup-warmer.js';
+import { cupWarmerIsOn, readCupWarmerTarget, clampCupWarmerTarget, clampPrewarmMinutes, resolvePrewarm, prewarmWarnings, prewarmShapeSignature, cupWarmerViewMode, formatCurrentMatTemp, getCupWarmerState, setCupWarmerState, patchCupWarmerState, onCupWarmerStateChange, CUP_WARMER_TARGET_KEY, PREWARM_MIN_MINUTES, PREWARM_MAX_MINUTES } from '../modules/cup-warmer.js';
 import { clampCalWeight, calActionState, CAL_WEIGHT_DEFAULT_G, CAL_WEIGHT_MIN_G, CAL_WEIGHT_MAX_G } from '../modules/loadcell-cal.js';
 import { SENSOR_CAL_TARGETS, sensorCalTarget, parseSensorCalInput, previewCalibration, absoluteSetCorrection, formatCalValue, snapshotReading, averageReadings, correctionBlocked, SENSOR_CAL_SAMPLE_WINDOW_MS, clampFlowMultiplier, FLOW_MULTIPLIER_STEP } from '../modules/sensor-cal.js';
 import { APP_VERSION, SKIN_ID } from '../version.js';
@@ -28,7 +28,7 @@ import { openNotesModal } from '../modules/notes-modal.js';
 import { openDB, getSetting, setSetting, addEmails, getAllEmails, getLatestEmailTimestamp } from '../modules/idb.js';
 import { openModal, shouldUseNumpad, initializeNumpadModal } from '../modules/numpad-modal.js';
 import { ensureDye2PluginReady, getDye2VersionInfo, installDye2Plugin, offerDye2Update } from '../modules/dyeStrip.js';
-import { pluginKeywords, pluginListKeywords, subcategoryMatches, textFromHtml, tokenPattern, HIGHLIGHT_CLASS } from '../modules/settings-search.js';
+import { pluginKeywords, pluginListKeywords, subcategoryMatches, textFromHtml, isPlaceholderRender, tokenPattern, HIGHLIGHT_CLASS } from '../modules/settings-search.js';
 import { haYamlBlocks } from '../modules/home-assistant.js';
 import { loadIro } from '../modules/vendor-loader.js';
 import { readSettingsLocation, writeSettingsLocation } from './settings-location.js';
@@ -3454,7 +3454,7 @@ let cupWarmerLoadFailed = false;
 onCupWarmerStateChange((state) => {
     if (activeSettingsCategory !== 'cupwarmer') return;
     const toggleEl = document.getElementById('cupWarmerEnableToggle');
-    if (!toggleEl || toggleEl.checked !== isCupWarmerOn(state?.temperature)) {
+    if (!toggleEl || toggleEl.checked !== cupWarmerIsOn(state)) {
         updateSettingsContentArea('cupwarmer');
         return;
     }
@@ -3580,10 +3580,12 @@ export function renderCupWarmerSettings() {
     }
 
     const machineTemp = Math.round(cupWarmer.temperature ?? 0);
-    const enabled = machineTemp > 0;
-    // When enabled the machine's setpoint is truth; when off, show the stored
-    // desired target. Either way the display stays within the 30–80 UI range.
-    let target = enabled ? machineTemp : readCupWarmerTarget(localStorage.getItem(CUP_WARMER_TARGET_KEY));
+    const enabled = cupWarmerIsOn(cupWarmer);
+    // The machine's setpoint is truth whenever it holds one — turning the mat
+    // off leaves it standing, so pre-warm keeps a target to heat towards. Only
+    // a machine with no setpoint at all falls back to the stored desired
+    // target. Either way the display stays within the 30–80 UI range.
+    let target = machineTemp > 0 ? machineTemp : readCupWarmerTarget(localStorage.getItem(CUP_WARMER_TARGET_KEY));
     if (!(target >= 30 && target <= 80)) target = 70;
     // Pre-warm is seeded from the MACHINE, never from localStorage: the firmware
     // owns the schedule-driven pre-warm and persists these two settings in flash,
@@ -3651,7 +3653,6 @@ export function renderCupWarmerSettings() {
             <div class="content-stretch flex items-center justify-between gap-[24px] relative w-full">
                 <div class="flex flex-col gap-[4px]">
                     <p class="font-semibold text-[var(--action-label)] text-[30px] leading-[1.2]" data-i18n-key="Current Temperature (°C)">Current Temperature (°C)</p>
-                    <p class="font-normal text-[var(--text-primary)] text-[24px] leading-[1.3]" data-i18n-key="Live temperature of the cup-warming plate">Live temperature of the cup-warming plate</p>
                 </div>
                 ${currentTempText !== null
                     ? `<p id="cupWarmerCurrentTemp" class="text-[var(--text-primary)] text-[24px] font-bold leading-[1.2] whitespace-nowrap">${formatTemp(cupWarmer.currentTemperature, 1)}</p>`
@@ -3670,9 +3671,6 @@ export function renderCupWarmerSettings() {
                 </div>
                 ${!prewarm.supported ? `
                 <p class="font-normal leading-[1.4] not-italic text-amber-600 text-[24px] w-full" data-i18n-key="This machine's firmware doesn't support pre-warm — update the firmware to use it.">This machine's firmware doesn't support pre-warm — update the firmware to use it.</p>
-                ` : ''}
-                ${prewarm.supported && prewarm.active ? `
-                <p class="font-normal leading-[1.4] not-italic text-[var(--mimoja-blue-v2)] text-[24px] w-full" data-i18n-key="Pre-warming now for a scheduled wake.">Pre-warming now for a scheduled wake.</p>
                 ` : ''}
                 ${prewarm.supported && prewarm.enabled ? `
                 <div class="content-stretch flex items-center justify-between relative w-full">
@@ -3710,8 +3708,9 @@ window.toggleCupWarmer = async function(on) {
     try {
         await setCupWarmer(temp);
         // Merge keeps currentTemperature visible across toggles;
-        // the store notify also repaints app.js's header quick-toggle.
-        patchCupWarmerState({ temperature: temp });
+        // the store notify also repaints app.js's header quick-toggle. Turning
+        // off writes CupWarmerMode only, so the setpoint stays as it was.
+        patchCupWarmerState(on ? { temperature: temp, enabled: true } : { enabled: false });
         ui.showToast(on ? getTranslation('Cup warmer on') : getTranslation('Cup warmer off'), 2000, 'success');
     } catch (e) {
         ui.showToast(getTranslation('Failed to set cup warmer'), 3000, 'error');
@@ -3734,8 +3733,8 @@ window.setCupWarmerTarget = async function(value) {
     try { localStorage.setItem(CUP_WARMER_TARGET_KEY, String(v)); } catch (e) { /* non-fatal */ }
     // Apply live only if the warmer is currently on — editing the target while
     // off must not power the mat.
-    if (isCupWarmerOn(getCupWarmerState()?.temperature)) {
-        try { await setCupWarmer(v); patchCupWarmerState({ temperature: v }); }
+    if (cupWarmerIsOn(getCupWarmerState())) {
+        try { await setCupWarmer(v); patchCupWarmerState({ temperature: v, enabled: true }); }
         catch (e) { ui.showToast(getTranslation('Failed to set cup warmer'), 3000, 'error'); }
     }
 };
@@ -9776,7 +9775,9 @@ function indexSettingsPageText() {
         for (const subcat of category.subcategories || []) {
             if (!subcat.settingsCategory || subcat.pageText !== undefined || (subcat.bengleOnly && !isBengleMachine())) continue;
             try {
-                subcat.pageText = textFromHtml(renderSettingsContent(subcat.settingsCategory));
+                const html = renderSettingsContent(subcat.settingsCategory);
+                if (isPlaceholderRender(html)) continue;
+                subcat.pageText = textFromHtml(html);
             } catch (e) {
                 logger.debug(`No page text indexed for ${subcat.id}:`, e?.message);
             }
@@ -9811,6 +9812,9 @@ function setupSettingsSearch(activateResult) {
     };
 
     const renderResults = searchTerm => {
+        // Pages whose state had not arrived at setup indexed as a placeholder and
+        // were left unindexed; retry them now that their fetch has had time to land.
+        indexSettingsPageText();
         let results = subCategoriesPanel.querySelector('[data-settings-search-results]');
         if (!results) {
             results = document.createElement('div');

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
     isCupWarmerOn,
+    cupWarmerIsOn,
     readCupWarmerTarget,
     clampCupWarmerTarget,
     clampPrewarmMinutes,
@@ -34,6 +35,17 @@ test('isCupWarmerOn: temperature > 0 is the only "on" signal', () => {
     assert.equal(isCupWarmerOn(-1), false);
     assert.equal(isCupWarmerOn(null), false);      // GET failed / no data
     assert.equal(isCupWarmerOn(undefined), false); // field absent
+});
+
+test('cupWarmerIsOn: a setpoint without CupWarmerMode is OFF', () => {
+    assert.equal(cupWarmerIsOn({ temperature: 60, enabled: true }), true);
+    assert.equal(cupWarmerIsOn({ temperature: 60, enabled: false }), false); // setpoint kept for pre-warm
+    assert.equal(cupWarmerIsOn({ temperature: 0, enabled: true }), false);   // nothing to heat towards
+    // Older reaprime omits `enabled` — there the setpoint is the only signal.
+    assert.equal(cupWarmerIsOn({ temperature: 60 }), true);
+    assert.equal(cupWarmerIsOn({ temperature: 0 }), false);
+    assert.equal(cupWarmerIsOn(null), false);
+    assert.equal(cupWarmerIsOn(undefined), false);
 });
 
 test('readCupWarmerTarget: in-range stored values pass through', () => {

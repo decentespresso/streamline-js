@@ -1,9 +1,10 @@
 // Cup-warmer pure helpers (Bengle).
 //
-// Machine truth over REST is GET/PUT /machine/cupWarmer with a single
-// `temperature` field — the SETPOINT in °C (0 = off). The field name reads
-// like a measurement but it is a MatSetPoint read-back; there is no separate
-// enable field on the wire, so `temperature > 0` IS the "on" state.
+// Machine truth over REST is GET/PUT /machine/cupWarmer: `temperature` is the
+// SETPOINT in °C (0 = off) — the field name reads like a measurement but it is
+// a MatSetPoint read-back — and `enabled` mirrors the firmware's RAM-only
+// CupWarmerMode. The mat heats only when `enabled && temperature > 0`. On older
+// reaprime builds `enabled` is absent and the setpoint alone is the "on" state.
 //
 // Newer reaprime builds additionally report `currentTemperature` on the GET:
 // the live mat temperature in °C (number), or null when the firmware has no
@@ -13,8 +14,9 @@
 // The UI target floor is 30 °C while the wire accepts 0–80: 0 is reserved for
 // "off", so a stored/typed target always normalizes into 30–80.
 //
-// The GET/PUT also carry the FIRMWARE-owned scheduled pre-warm — see the
-// "Scheduled pre-warm" section below.
+// The scheduled pre-warm is its own endpoint, /machine/cupWarmer/preheat,
+// merged into this state object by api.js — see the "Scheduled pre-warm"
+// section below.
 //
 // This module is deliberately DOM-free so the node:test suite can import it
 // (see test/cup-warmer.test.mjs and test/README.md).
@@ -29,6 +31,19 @@ export const CUP_WARMER_TARGET_KEY = 'streamline.cupWarmerTarget';
 /** True when a cup-warmer setpoint (°C) means "on" — 0 / null / absent = off. */
 export function isCupWarmerOn(temperature) {
     return (temperature ?? 0) > 0;
+}
+
+/**
+ * Is the mat heating right now, from the whole machine snapshot?
+ *
+ * The firmware gate is `CupWarmerMode && MatSetPoint > 0`, so a machine holding
+ * a 60 °C setpoint with manual mode off is OFF — reading the setpoint alone
+ * would paint a lit toggle over a cold plate. `enabled` is absent on older
+ * reaprime builds, where the setpoint IS the only signal.
+ */
+export function cupWarmerIsOn(state) {
+    if (typeof state?.enabled !== 'boolean') return isCupWarmerOn(state?.temperature);
+    return state.enabled && isCupWarmerOn(state?.temperature);
 }
 
 /**
@@ -56,11 +71,12 @@ export function clampCupWarmerTarget(value) {
 // boilers stay cold, only the 24 V mat runs). The skin therefore implements NO
 // pre-warm timing of its own: it writes two settings and reads one status flag.
 //
-// On the wire (GET/PUT /machine/cupWarmer):
+// On the wire (GET/PUT /machine/cupWarmer/preheat, as `enabled`, `leadMinutes`
+// and `active`; api.js renames them into this state object):
 //
-//   prewarmEnabled      bool | null   MatPreheatEnable      (RW, flash-persisted)
-//   prewarmLeadMinutes  int  | null   MatPreheatLeadMin     (RW, flash-persisted, 0–120)
-//   prewarmActive       bool | null   MatPreheatActive      (READ-ONLY)
+//   prewarmEnabled      bool | absent   MatPreheatEnable    (RW, flash-persisted)
+//   prewarmLeadMinutes  int  | absent   MatPreheatLeadMin   (RW, flash-persisted, 0–120)
+//   prewarmActive       bool | absent   MatPreheatActive    (READ-ONLY)
 //
 // `prewarmActive` is the firmware saying "the SCHEDULE is driving the mat right
 // now" — the answer to "why did the cup warmer come on by itself at 06:30?".
