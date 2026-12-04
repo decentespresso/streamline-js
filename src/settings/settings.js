@@ -5635,13 +5635,13 @@ function sensorCalFlowCard() {
     return `
             <div class="content-stretch flex items-center justify-between gap-[24px] relative w-full">
                 <div class="flex flex-col gap-[10px] font-semibold justify-center leading-[0] not-italic relative text-[var(--action-label)] text-[30px]">
-                    <p id="flow-estimation-multiplier-label" ${mutedWhenManaged} class="leading-[1.2]" data-i18n-key="Flow calibration">Flow calibration</p>
+                    <p id="flow-estimation-multiplier-label" ${mutedWhenManaged} class="leading-[1.2]" data-i18n-key="Flow Multiplier">Flow Multiplier</p>
                     ${hint}
                     ${notice}
                     ${sensorCalFlowError ? `<p class="text-[20px] font-normal leading-[1.2] text-red-500">${escapeHtml(sensorCalFlowError)}</p>` : ''}
                 </div>
                 <div class="flex gap-[20px] h-[72px] items-center shrink-0">
-                    <button id="flow-estimation-mult-minus" aria-label="Decrease flow calibration" ${btnState} class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
+                    <button id="flow-estimation-mult-minus" aria-label="Decrease flow multiplier" ${btnState} class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
                             onclick="window.flashPlusMinusButton(this); window.sensorCalFlowAdjust(-1);">
                         <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <path d="M10.416 25H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -5652,7 +5652,7 @@ function sensorCalFlowCard() {
                                value="${sensorCalFlow === null ? '' : sensorCalFlow.toFixed(2)}"
                                onchange="window.sensorCalFlowInput(this.value)">
                     </div>
-                    <button id="flow-estimation-mult-plus" aria-label="Increase flow calibration" ${btnState} class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
+                    <button id="flow-estimation-mult-plus" aria-label="Increase flow multiplier" ${btnState} class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
                             onclick="window.flashPlusMinusButton(this); window.sensorCalFlowAdjust(1);">
                         <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
                             <path d="M24.9993 10.4165V39.5832M10.416 24.9998H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
