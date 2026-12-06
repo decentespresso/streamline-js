@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STRIP_BAR_MAX, stripLayout, STRIP_COLUMNS, stripReading, stripDotLevel, stripBarFraction, STRIP_MAX_CELLS, scaleDoseWeight, scaleDoseFor, fitOverlaySize, parseNumpadInput, fitNumpadValue, yieldForRatio, doseForRatio, parseSkinAnswer, skinPlugins, callableEndpoint, liveEndpoint, pushWants, createPushCoalescer, RESERVED_ENDPOINTS, MAX_SURFACES,
-    nextStepSize, resolveStepSize, formatStepSize, deviceSurfaceUrl, embeddedPageUrl } from '../src/modules/plugin-surfaces.js';
+    nextStepSize, resolveStepSize, formatStepSize, deviceSurfaceUrl, embeddedPageUrl, pickScreensaverPanel } from '../src/modules/plugin-surfaces.js';
 
 const ok = surfaces => parseSkinAnswer({ version: 1, surfaces }).surfaces;
 
@@ -404,6 +404,29 @@ test('screensaver-button: one per answer, independent of the header button', () 
     assert.deepEqual(ok([s('a'), s('b')]).map(x => x.id), ['a']);
     const h = { id: 'h', kind: 'header-button', label: 'H' };
     assert.equal(ok([h, s('a')]).length, 2);
+});
+
+test('screensaver-panel: an open action naming the page, an optional label; anything else is dropped', () => {
+    const panel = extra => ok([{ id: 'p', kind: 'screensaver-panel', ...extra }]);
+    assert.deepEqual(panel({ action: { type: 'open', view: 'saver', presentation: 'overlay', size: 'full' } })[0],
+        { id: 'p', kind: 'screensaver-panel', action: { type: 'open', view: 'saver' } });
+    assert.equal(panel({ label: 'Shot stats', action: { type: 'open' } })[0].label, 'Shot stats');
+    assert.equal(panel({ label: 'x'.repeat(60), action: { type: 'open' } })[0].label.length, 24);
+    assert.equal(panel({}).length, 0);
+    assert.equal(panel({ action: { type: 'call', endpoint: 'x', field: 'y', value: 1 } }).length, 0);
+    assert.equal(panel({ action: { type: 'set', field: 'targetYield', value: 36 } }).length, 0);
+});
+
+test('screensaver-panel: one per answer, independent of the screensaver button; first plugin wins overall', () => {
+    const open = { type: 'open', view: 'saver' };
+    const p = id => ({ id, kind: 'screensaver-panel', action: open });
+    assert.deepEqual(ok([p('a'), p('b')]).map(x => x.id), ['a']);
+    assert.equal(ok([{ id: 's', kind: 'screensaver-button', label: 'S', action: open }, p('a')]).length, 2);
+    const entry = (plugin, surface) => ({ plugin: { id: plugin }, surface });
+    const entries = [entry('x', { kind: 'header-button' }), entry('one', p('a')), entry('two', p('b'))];
+    assert.equal(pickScreensaverPanel(entries).plugin.id, 'one');
+    assert.equal(pickScreensaverPanel([entry('x', { kind: 'header-button' })]), null);
+    assert.equal(pickScreensaverPanel(undefined), null);
 });
 
 test('numpad input: a call asks for the number with the stock numpad; limits are strict', () => {

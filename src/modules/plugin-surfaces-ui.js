@@ -11,14 +11,14 @@ import { isMachineAsleep } from './screensaver-policy.js';
 import { logger } from './logger.js';
 import { getTranslation, fitTelemetry } from './i18n.js';
 import { parseSkinAnswer, skinPlugins, callableEndpoint, liveEndpoint, pushWants, createPushCoalescer,
-    nextStepSize, resolveStepSize, formatStepSize, STEPSIZE_MAX, fitNumpadValue, SURFACE_SIZES, SYNC_TILES, scaleDoseFor } from './plugin-surfaces.js';
+    nextStepSize, resolveStepSize, formatStepSize, STEPSIZE_MAX, fitNumpadValue, SURFACE_SIZES, SYNC_TILES, scaleDoseFor, pickScreensaverPanel } from './plugin-surfaces.js';
 import { openPluginOverlay, withContext } from './plugin-overlay.js';
 import { setShotStrip } from './plugin-shot-strip.js';
 import { setMenuEntries, setMenuRunner } from './plugin-menu-items.js';
 import { planTileModes, createCallQueue, tileHasBuiltinOption } from './plugin-modes.js';
 import { getTempUnit } from './units.js';
 import { pluginUiUrl } from '../settings/plugin-view.js';
-import { applyPluginSetAsync, applyPluginStepAsync, isAutoSteamMode, getScreensaverButtonSlot, isScreensaverActive,
+import { applyPluginSetAsync, applyPluginStepAsync, isAutoSteamMode, getScreensaverButtonSlot, isScreensaverActive, setScreensaverPanel,
     getStoredStepSize, storeStepSize, setDrawnStepSizes, setupPressAndHold, setDrawnKeepRatio, showToast } from './ui.js';
 
 const READ_TIMEOUT_MS = 2000;
@@ -701,6 +701,7 @@ function render(rawEntries) {
             }
             continue;
         }
+        if (surface.kind === 'screensaver-panel') continue; // drawn by the screensaver, see below
         if (mainHidden) continue;
         if (surface.kind === 'tile-mode') continue; // drawn per tile below
         if (surface.kind === 'menu-item') continue; // listed in plugin-menu-items.js, drawn by the menus
@@ -720,6 +721,9 @@ function render(rawEntries) {
             if (surface.keepRatio && !drawnKeepRatio && !modeTiles.has('drink')) { drawnKeepRatio = surface.keepRatio; drawnKeepMoves = surface.keepRatioMoves || 'both'; }
         }
     }
+    const panel = pickScreensaverPanel(entries);
+    const panelUrl = panel && pluginUiUrl(panel.plugin, API_BASE_URL, null, { view: panel.surface.action.view, returnPage: null, embedTheme: 'dark' });
+    setScreensaverPanel(panelUrl ? { url: panelUrl, label: panel.surface.label } : null);
     const stripEntry = mainHidden ? null : entries.find(e => e.surface.kind === 'shot-strip');
     setShotStrip(stripEntry?.surface || null,
         stripEntry ? (el, cell) => bindAction(el, stripEntry.plugin, cell.action, cell) : null);

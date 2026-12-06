@@ -73,10 +73,11 @@ function clockHarness() {
         'SCREENSAVER_CLOCK_FORMATS', 'SCREENSAVER_CLOCK_POSITIONS',
         'formatScreensaverClockTime', 'screensaverClockPositionStyle',
         'SCREENSAVER_DATE_FORMATS', 'formatScreensaverClockDate',
-        `let screensaverActive = false, screensaverClockTimer = null;
+        `let screensaverActive = false, screensaverClockTimer = null, screensaverPanelShown = false;
          ${functions}
          return { setScreensaverClockEnabled, setScreensaverClockFormat, setScreensaverClockPosition,
-             setActive(active) { screensaverActive = active; _syncScreensaverClock(); } };`,
+             setActive(active) { screensaverActive = active; _syncScreensaverClock(); },
+             setPanelShown(shown) { screensaverPanelShown = shown; _syncScreensaverClock(); } };`,
     )(
         { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) },
         callback => { intervals.set(++nextTimer, callback); return nextTimer; },
@@ -257,4 +258,28 @@ test('date format presets are locale-independent and fall back to the long form'
     for (const bad of [undefined, null, 'x', '<b>']) assert.equal(resolveScreensaverDateFormat(bad), 'long');
     assert.equal(formatScreensaverClockDate(date, null, 'en-US'),
         date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }));
+});
+
+test('a plugin panel on the screensaver hides the clock and stops its ticker; the clock returns without it', () => {
+    const { api, intervals, clock } = clockHarness();
+    api.setActive(true);
+    assert.equal(clock.style.display, 'flex');
+    api.setPanelShown(true);
+    assert.equal(clock.style.display, 'none');
+    assert.equal(intervals.size, 0);
+    api.setPanelShown(false);
+    assert.equal(clock.style.display, 'flex');
+    assert.equal(intervals.size, 1);
+});
+
+test('the screensaver panel frame is created only while the saver is up, lets taps through and gives up when it does not load', () => {
+    const { source } = clockHarness();
+    const sync = source.match(/function _syncScreensaverPanel\(\) \{[\s\S]*?\r?\n\}/)?.[0];
+    assert.ok(sync, '_syncScreensaverPanel is wired in ui.js');
+    assert.match(sync, /if \(!screensaverActive \|\| !screensaverPanel\) \{\s+_removeScreensaverPanelFrame\(\);/);
+    assert.match(sync, /pointer-events:none/);
+    assert.match(sync, /sandbox', 'allow-scripts allow-same-origin allow-forms'/);
+    assert.match(sync, /SCREENSAVER_PANEL_LOAD_MS/);
+    assert.match(source, /export function hideScreensaver\(\) \{[\s\S]*?screensaverActive = false;[\s\S]*?_syncScreensaverPanel\(\);/);
+    assert.match(source, /export function activateScreensaver\(\) \{[\s\S]*?_syncScreensaverPanel\(\);[\s\S]*?return;/);
 });
