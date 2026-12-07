@@ -6475,7 +6475,6 @@ const PLUGIN_CARD_OVERRIDES = {
         onInstall: installDye2Plugin,
         renderExtra: renderDye2Extra,
         setupExtra: setupDye2Extra,
-        replacesToggle: true,
     },
 };
 
@@ -6488,9 +6487,8 @@ function pluginCardOverride(pluginId) {
 // flipped on, live-updates the dashboard via the window.applyDye2Enabled
 // bridge dyeStrip.js installs on the main page. Turning it on requires the
 // plugin installed, loaded, and at DYE2's KV-contract floor -- see
-// ensureDye2PluginReady/checkDye2PluginRequirement in dyeStrip.js -- so the
-// generic enable/disable toggle would be the wrong control here; this
-// replaces it (PLUGIN_CARD_OVERRIDES.replacesToggle).
+// ensureDye2PluginReady/checkDye2PluginRequirement in dyeStrip.js. It sits
+// below the card's own Enabled row, which loads and unloads the plugin.
 function renderDye2Extra() {
     return `
         <div class="flex items-center justify-between gap-[24px] w-full">
@@ -6694,7 +6692,7 @@ function renderPluginCard(pluginId, plugins, { asPage = false } = {}) {
             </div>
         </div>`;
 
-    const enableRow = vm.plugin && !override.replacesToggle ? `
+    const enableRow = vm.plugin ? `
         <div data-role="plugin-enable-row" hidden>
             <div class="flex items-center justify-between gap-[24px] w-full">
                 <span class="font-semibold text-[var(--action-label)] text-[30px] leading-[1.2]" data-i18n-key="Enabled">${getTranslation('Enabled')}</span>
