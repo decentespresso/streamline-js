@@ -346,6 +346,7 @@ function parseAction(raw, kind) {
     if (raw.type === 'open') return parseOpen(raw);
     if (raw.type === 'call' && kind === 'menu-item') return parseMenuCall(raw);
     if (raw.type === 'call' && kind === 'ratio-action') return parseCall(raw, { withValue: true });
+    if (raw.type === 'call' && kind === 'shot-strip') return parseCall(raw, { withValue: true });
     if (raw.type === 'set' && (kind === 'tile-hint' || kind === 'tile-line')) return parseSet(raw);
     if (raw.type === 'step' && (kind === 'tile-hint' || kind === 'tile-line')) return parseStep(raw);
     if (raw.type === 'stepsize' && (kind === 'tile-hint' || kind === 'tile-line')) return parseStepSize(raw);
@@ -500,7 +501,11 @@ function parseStripCell(raw) {
     if (!cell) return null;
     const col = gridInt(raw.col);
     const span = gridInt(raw.span);
-    return { ...cell, ...(col && { col }), ...(span && { span }), ...(raw.end === true && { end: true }) };
+    // A cell may be tapped to open a plugin page or call its endpoint. An invalid
+    // action drops the action only: the reading still shows, inert.
+    const action = parseAction(raw.action, 'shot-strip');
+    return { ...cell, ...(col && { col }), ...(span && { span }), ...(raw.end === true && { end: true }),
+        ...(action && { action }) };
 }
 
 function parseStripCellBody(raw) {

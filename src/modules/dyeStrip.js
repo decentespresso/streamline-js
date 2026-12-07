@@ -1027,20 +1027,22 @@ function promptPluginRequired(reason, installed) {
             'border:0;border-radius:24px;padding:0;background:transparent;color:var(--text-primary);';
         const body = {
             missing: `The DYE2 plugin isn't installed (need v${MIN_PLUGIN_VERSION}+). Install it from ${PLUGIN_REPO} and it will be enabled for you.`,
-            'not-loaded': `The DYE2 plugin (v${installed || '?'}) is installed but not loaded. Open Decaid's Plugin settings and enable it, then come back and turn DYE2 on again.`,
+            'not-loaded': `The DYE2 plugin (v${installed || '?'}) is installed but not loaded. Load it now to turn DYE2 on.`,
             outdated: `Installed DYE2 plugin is v${installed}, older than the required v${MIN_PLUGIN_VERSION}. Install the current release to continue.`,
             unreachable: `Couldn't reach the plugin bridge to verify DYE2 is installed. Check the connection and try again.`,
         }[reason] || `DYE2 plugin v${MIN_PLUGIN_VERSION}+ is required to enable this.`;
-        // Only missing/outdated are fixable from here. "not-loaded" needs a human in
-        // Decaid's plugin settings and "unreachable" has no bridge to install through.
-        const canInstall = reason === 'missing' || reason === 'outdated';
+        // Everything but "unreachable" is fixable from here: that one has no bridge
+        // to install or load through.
+        const needsLoadOnly = reason === 'not-loaded';
+        const canInstall = needsLoadOnly || reason === 'missing' || reason === 'outdated';
+        const actionLabel = needsLoadOnly ? 'Load' : 'Install';
         dlg.innerHTML = `
             <div style="background:var(--bgmain-color,#fff);border-radius:24px;padding:36px 40px;max-width:640px;display:flex;flex-direction:column;gap:18px;">
                 <div style="font-size:30px;font-weight:700;color:var(--mimoja-blue-v2);">DYE2 plugin required</div>
                 <div id="dye2-required-body" style="font-size:23px;line-height:1.4;">${body}</div>
                 <div style="display:flex;justify-content:flex-end;gap:14px;padding-top:6px;">
                     <button id="dye2-required-cancel" style="padding:10px 26px;border:2px solid var(--mimoja-blue-v2);background:transparent;color:var(--mimoja-blue-v2);border-radius:20px;font-size:22px;font-weight:600;cursor:pointer;">${canInstall ? 'Cancel' : 'OK'}</button>
-                    ${canInstall ? `<button id="dye2-required-install" style="padding:10px 26px;border:0;background:var(--button-primary-bg);color:#fff;border-radius:20px;font-size:22px;font-weight:600;cursor:pointer;">Install</button>` : ''}
+                    ${canInstall ? `<button id="dye2-required-install" style="padding:10px 26px;border:0;background:var(--button-primary-bg);color:#fff;border-radius:20px;font-size:22px;font-weight:600;cursor:pointer;">${actionLabel}</button>` : ''}
                 </div>
             </div>`;
         document.body.appendChild(dlg);
@@ -1052,18 +1054,26 @@ function promptPluginRequired(reason, installed) {
         installBtn?.addEventListener('click', async () => {
             const text = dlg.querySelector('#dye2-required-body');
             installBtn.disabled = true;
-            installBtn.textContent = 'Installing…';
+            installBtn.textContent = needsLoadOnly ? 'Loading…' : 'Installing…';
             try {
-                await installDye2Plugin();
+                if (needsLoadOnly) await enablePlugin(PLUGIN_ID);
+                else await installDye2Plugin();
                 const recheck = await checkDye2PluginRequirement();
                 if (recheck.ok) { close(true); return; }
-                text.textContent = `Installed v${recheck.installed || '?'}, but it still isn't usable (${recheck.reason}). Open Decaid's Plugin settings to finish enabling it.`;
+                text.textContent = `DYE2 plugin v${recheck.installed || '?'} still isn't usable (${recheck.reason}). Open Decaid's Plugin settings to finish enabling it.`;
                 installBtn.remove();
                 dlg.querySelector('#dye2-required-cancel').textContent = 'OK';
             } catch (e) {
-                logger.error('dyeStrip: DYE2 install failed', e);
+                logger.error(`dyeStrip: DYE2 ${needsLoadOnly ? 'load' : 'install'} failed`, e);
                 // textContent, not innerHTML: the message is a server/network error string.
-                text.textContent = `Install failed: ${e.message || e}. You can install the zip by hand from the releases page instead.`;
+                text.textContent = needsLoadOnly
+                    ? `Load failed: ${e.message || e}. Open Decaid's Plugin settings and enable it there.`
+                    : `Install failed: ${e.message || e}. You can install the zip by hand from the releases page instead.`;
+                if (needsLoadOnly) {
+                    installBtn.remove();
+                    dlg.querySelector('#dye2-required-cancel').textContent = 'OK';
+                    return;
+                }
                 installBtn.disabled = false;
                 installBtn.textContent = 'Releases';
                 installBtn.replaceWith(installBtn.cloneNode(true)); // drop this handler

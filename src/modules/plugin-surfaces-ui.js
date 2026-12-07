@@ -719,7 +719,9 @@ function render(rawEntries) {
             if (surface.keepRatio && !drawnKeepRatio && !modeTiles.has('drink')) { drawnKeepRatio = surface.keepRatio; drawnKeepMoves = surface.keepRatioMoves || 'both'; }
         }
     }
-    setShotStrip(mainHidden ? null : entries.find(e => e.surface.kind === 'shot-strip')?.surface || null);
+    const stripEntry = mainHidden ? null : entries.find(e => e.surface.kind === 'shot-strip');
+    setShotStrip(stripEntry?.surface || null,
+        stripEntry ? (el, cell) => bindAction(el, stripEntry.plugin, cell.action, cell) : null);
     setDrawnStepSizes(drawnSizes, drawnCustom);
     setDrawnKeepRatio(drawnKeepRatio, drawnKeepMoves);
 

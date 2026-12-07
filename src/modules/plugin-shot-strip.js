@@ -29,6 +29,7 @@ const GOAL_PX = { small: 14, medium: 17, large: 22.5 };
 const LEVEL_KEY = { good: 'good', warn: 'warn', bad: 'bad' };
 
 let strip = null;    // the surface in use, or null
+let bindCell = null; // binds a cell's tap action (plugin-surfaces-ui.js bindAction)
 let host = null;     // our row, next to #telemetry-row
 let resizeObs = null;
 let mirrorObs = null; // watches the stock row's elements behind MIRROR cells
@@ -48,7 +49,7 @@ function el(tag, css, text) {
 
 const isRow = () => strip?.layout === 'row';
 
-function buildCell(cell) {
+function buildCell(cell, index) {
     // `row` cells sit in the stock row's flow; `grid` cells in their columns.
     const wrap = isRow()
         ? el('span', `position:relative;display:block;flex:none;${cell.end ? 'margin-left:auto;' : ''}`)
@@ -78,6 +79,12 @@ function buildCell(cell) {
         refs.fill = el('span', `position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:${color(token)};`);
         track.append(refs.fill);
         wrap.append(track);
+    }
+    if (cell.action && bindCell) {
+        wrap.style.cursor = 'pointer';
+        wrap.setAttribute('role', 'button');
+        wrap.setAttribute('tabindex', '0');
+        bindCell(wrap, { id: `${strip.id}#${index}`, action: cell.action });
     }
     refs.wrap = wrap;
     return refs;
@@ -165,10 +172,10 @@ function watchMirrors() {
 }
 
 // The surface to draw (a parsed `shot-strip`), or null to go back to the plain row.
-export function setShotStrip(surface) {
+export function setShotStrip(surface, bind = null) {
     if (!surface) {
         if (strip) {
-            strip = null; show(false); cellEls = [];
+            strip = null; bindCell = null; show(false); cellEls = [];
             resizeObs?.disconnect(); resizeObs = null;
             mirrorObs?.disconnect(); mirrorObs = null;
             host?.remove(); host = null;
@@ -177,6 +184,7 @@ export function setShotStrip(surface) {
     }
     if (!ensureHost()) return;
     strip = surface;
+    bindCell = bind;
     builtDark = isDark();
     cellEls = surface.cells.map(buildCell);
     host.style.gridTemplateColumns = isRow() ? '' : `repeat(${STRIP_COLUMNS}, minmax(0, 1fr))`;
@@ -196,7 +204,7 @@ let lastFrame = null;
 export function paintShotStrip(frame) {
     lastFrame = frame;
     if (!strip || !host || !frame) return;
-    if (builtDark !== isDark()) { setShotStrip(strip); return; } // theme switched: redraw in its colours
+    if (builtDark !== isDark()) { setShotStrip(strip, bindCell); return; } // theme switched: redraw in its colours
     const inShot = frame.state === MachineState.ESPRESSO;
     show(strip.show === 'always' || inShot);
     if (host.style.display === 'none') return;

@@ -203,7 +203,8 @@ A `shot-strip` replaces the info row (Water, Steam, Tank, Clock, Weight) with up
   { "cell": "flow", "color": "flow", "dot": { "greenWithin": 0.05, "amberWithin": 0.15,
       "colors": { "good": "ongoing", "warn": "amber", "bad": "red" } } },
   { "cell": "puckTemp" }, { "cell": "step" },
-  { "label": "Preinf", "text": "12 s", "color": "accent" } ] }
+  { "label": "Preinf", "text": "12 s", "color": "accent",
+      "action": { "type": "open", "view": "detail", "presentation": "overlay", "fit": true } } ] }
 ```
 
 - **`layout: "row"`:** instead of the 9-column grid, the cells flow in order like the stock row (natural widths, its gap and grey labels unless a cell has `color`), and the row shrinks as one when it is too long, as the stock row does. `col` and `span` are ignored. `end: true` on a cell pushes it (and any after it) to the right edge, as Weight sits in the stock row. Use it with `show: "always"` to restyle the row rather than replace it with readings.
@@ -214,6 +215,7 @@ A `shot-strip` replaces the info row (Water, Steam, Tank, Clock, Weight) with up
 - **`dot`:** a status dot judged from how far the reading is from its goal, as a fraction of the goal: within `greenWithin` is good, within `amberWithin` is warn, beyond is bad (`0 < greenWithin < amberWithin <= 2`). The plugin sets the thresholds; `colors` picks tokens for `good`, `warn`, `bad` (default `ongoing`, `amber`, `red`). Fits pressure, flow and temperatures; weight is far from its goal until the shot ends, so give it a `bar`.
 - **`goalSize`:** `small` (14 px), `medium` (17) or `large` (22.5, the skin's own row size) for the goal text after the value. Without it the goal uses the skin's size. Only on cells with a goal; an unknown value is ignored.
 - **`bar`:** a thin progress bar under the cell, `value / goal`. Where the step has no goal (flow on a pressure step, pressure on a flow step) it fills against a scale instead: `barMax` (a positive number up to 1000) or the default of 12 for pressure, 8 for flow and 100 for temperatures.
+- **`action`:** a cell may be tapped. `{ "type": "open", ... }` opens a plugin page or overlay (same fields as a `header-button`'s, see Actions) and `{ "type": "call", "endpoint", "field", "value" }` (or `"input"` for the numpad) posts to the plugin's own endpoint. An invalid action is dropped and the cell still shows its reading, inert. Nothing else is accepted: a cell is a reading, not a tile value, so `set`, `step` and `stepsize` stay on tile surfaces.
 - **`dot` and `bar`** need a cell with a goal (not `step`, not your own cell); otherwise they are dropped.
 - **Colour tokens** (`color` and dot `colors`), from the Streamline style guide, light and dark: `pressure`, `flow`, `temp`, `weight`, `ongoing`, `accent`, `text`, `muted`, `red`, `amber`. The label, dot and bar are drawn in the token; the value stays in the primary text colour. Defaults follow the chart: weight, pressure, flow, temperature. `temp` and `weight` are the chart's pale trace colours, better on a bar than as a label. `flow` has no dark token and reuses the light one; `amber` is not in the style guide.
 

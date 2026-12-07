@@ -926,3 +926,16 @@ test('shot-strip: layout row keeps order and drops columns; goal:false and end:t
     assert.equal(strip({ cells: [{ cell: 'flow' }] }).layout, 'grid');
     assert.equal(strip({ layout: 'columns', cells: [{ cell: 'flow' }] }).layout, 'grid');
 });
+
+test('shot-strip: a cell takes an open or call action; anything else drops the action only', () => {
+    const s = strip({ cells: [
+        { cell: 'weight', action: { type: 'open', view: 'detail', presentation: 'overlay', fit: true } },
+        { label: 'Beans', text: 'Kieni', action: { type: 'call', endpoint: 'next', field: 'bean', value: 1 } },
+        { cell: 'flow', action: { type: 'set', field: 'targetDoseWeight', value: 18 } },
+        { cell: 'step', action: { type: 'call', endpoint: 'settings', field: 'bean', value: 1 } }] });
+    assert.deepEqual(s.cells.map(c => c.action), [
+        { type: 'open', view: 'detail', presentation: 'overlay', fit: true },
+        { type: 'call', endpoint: 'next', field: 'bean', value: 1 },
+        undefined, undefined]);
+    assert.equal(s.cells.length, 4);
+});
