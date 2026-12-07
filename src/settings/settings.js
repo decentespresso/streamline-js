@@ -6475,6 +6475,7 @@ const PLUGIN_CARD_OVERRIDES = {
         onInstall: installDye2Plugin,
         renderExtra: renderDye2Extra,
         setupExtra: setupDye2Extra,
+        featureToggleId: 'dye2-enabled',
     },
 };
 
@@ -6488,7 +6489,9 @@ function pluginCardOverride(pluginId) {
 // bridge dyeStrip.js installs on the main page. Turning it on requires the
 // plugin installed, loaded, and at DYE2's KV-contract floor -- see
 // ensureDye2PluginReady/checkDye2PluginRequirement in dyeStrip.js. It sits
-// below the card's own Enabled row, which loads and unloads the plugin.
+// below the card's own Enabled row, which loads and unloads the plugin;
+// unloading there turns this off too (PLUGIN_CARD_OVERRIDES.featureToggleId),
+// because the dashboard gates on this flag alone and would keep a stale strip.
 function renderDye2Extra() {
     return `
         <div class="flex items-center justify-between gap-[24px] w-full">
@@ -6809,6 +6812,7 @@ function bindPluginEnableToggle(cardEl, pluginId, refreshVersion) {
     const toggle = row?.querySelector('[data-role="plugin-enable-toggle"]');
     if (!toggle) return;
     row.hidden = false;
+    const featureToggleId = pluginCardOverride(pluginId).featureToggleId;
     toggle.addEventListener('change', async function () {
         const on = this.checked;
         this.disabled = true;
@@ -6818,6 +6822,8 @@ function bindPluginEnableToggle(cardEl, pluginId, refreshVersion) {
                 ui.showToast(getTranslation('Wait until this shot is saved'), 4000, 'info');
             } else {
                 await (on ? enablePlugin(pluginId) : disablePlugin(pluginId));
+                const feature = !on && featureToggleId ? cardEl.querySelector(`#${featureToggleId}`) : null;
+                if (feature?.checked) { feature.checked = false; feature.dispatchEvent(new Event('change')); }
             }
         } catch (e) {
             logger.error(`Failed to ${on ? 'enable' : 'disable'} ${pluginId}`, e);

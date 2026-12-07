@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import {
     profileFingerprint, profileDrifted, serializeSelection, restoreSelection,
     parseDyeReturn, resolveReturn, changedFields, pluginRecordsDialIn, armedSelectionId, selectedRecipeSteam, recipeStripCells, favStripCells,
-    recipeIdPatch, selectionModified, recipeCellState, profilePatchWithSteps, pluginHasEndpoint,
+    recipeIdPatch, selectionModified, recipeCellState, profilePatchWithSteps, pluginHasEndpoint, pluginIsLoaded,
     stableSkinReturnUrl, DECAID_SKIN_ENTRY_PORT, dropDeletedGrinder,
 } from '../src/modules/dye-selection.js';
 
@@ -117,6 +117,14 @@ test('pluginHasEndpoint: a page the installed DYE2 does not declare is absent', 
     assert.equal(pluginHasEndpoint([{ id: 'dye2.reaplugin', loaded: false, api }], 'select-recipe'), false);
     assert.equal(pluginHasEndpoint([{ id: 'dye2.reaplugin', loaded: true, api: [{ type: 'websocket', id: 'select-recipe' }] }], 'select-recipe'), false);
     assert.equal(pluginHasEndpoint(null, 'select-recipe'), false);
+});
+
+test('pluginIsLoaded: only a loaded DYE2 counts; an unreadable list is not an answer', () => {
+    assert.equal(pluginIsLoaded([{ id: 'dye2.reaplugin', loaded: true }]), true);
+    assert.equal(pluginIsLoaded([{ id: 'dye2.reaplugin', loaded: false }]), false);
+    assert.equal(pluginIsLoaded([{ id: 'other.reaplugin', loaded: true }]), false);
+    assert.equal(pluginIsLoaded([]), false);
+    assert.equal(pluginIsLoaded(null), false);
 });
 
 test('armedSelectionId: the cached item own id, or null when it is gone', () => {

@@ -84,7 +84,7 @@ function buildCell(cell, index) {
         wrap.style.cursor = 'pointer';
         wrap.setAttribute('role', 'button');
         wrap.setAttribute('tabindex', '0');
-        bindCell(wrap, { id: `${strip.id}#${index}`, action: cell.action });
+        bindCell(wrap, { kind: 'shot-strip', id: `${strip.id}#${index}`, action: cell.action });
     }
     refs.wrap = wrap;
     return refs;

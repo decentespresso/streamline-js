@@ -31,7 +31,7 @@ import { settingsReady, SETTINGS_RESTORED_EVENT } from './settingsSync.js';
 import { DYE2_ENABLED_KEY, isDye2Enabled } from './dye2-enabled.js';
 import { clearInheritedFields, keepDeclaredFields, WORKFLOW_WRITERS } from './workflow-fields.js';
 import { refreshPluginSurfaces } from './plugin-surfaces-ui.js';
-import { recipeIdPatch, dropDeletedGrinder, SELECTION_KEY, RETURN_PARAM, stableSkinReturnUrl, profileFingerprint, profileDrifted, profilePatchWithSteps, serializeSelection, resolveReturn, parseDyeReturn, changedFields, pluginRecordsDialIn, pluginHasEndpoint, keepPreviousOnFailure, resolveRecordsDialIn, armedSelectionId, selectionModified, recipeCellState, recipeStripCells, favStripCells } from './dye-selection.js';
+import { recipeIdPatch, dropDeletedGrinder, SELECTION_KEY, RETURN_PARAM, stableSkinReturnUrl, profileFingerprint, profileDrifted, profilePatchWithSteps, serializeSelection, resolveReturn, parseDyeReturn, changedFields, pluginRecordsDialIn, pluginHasEndpoint, pluginIsLoaded, keepPreviousOnFailure, resolveRecordsDialIn, armedSelectionId, selectionModified, recipeCellState, recipeStripCells, favStripCells } from './dye-selection.js';
 
 const AF_KEY = 'autoFavourites';
 const RECIPES_KEY = 'recipes';
@@ -78,6 +78,7 @@ let dye2RecordsDialIn = false;
 // answers Decaid's 404 inside the overlay instead. Optimistic until a readable
 // plugin list says otherwise, so an unreachable bridge hides nothing.
 let dye2HasSelectRecipe = true;
+let dye2PluginLoaded = true;
 // DYE2 confirmed (200) the item the last apply armed, so it is the one recording and
 // the skin writes nothing. The capability flag above is only a hint read from the
 // plugin list; this is what decides who records, per apply.
@@ -106,6 +107,7 @@ export async function loadDyeStripData() {
     // twice is recoverable, writing them nowhere is not.
     dye2RecordsDialIn = resolveRecordsDialIn(dye2RecordsDialIn, plugins, p => pluginRecordsDialIn(p, PLUGIN_ID));
     if (plugins != null) dye2HasSelectRecipe = pluginHasEndpoint(plugins, 'select-recipe', PLUGIN_ID);
+    if (plugins != null) dye2PluginLoaded = pluginIsLoaded(plugins, PLUGIN_ID);
     logger.info(`dyeStrip: loaded ${favCache.length} favs, ${recipeCache.length} recipes${dye2RecordsDialIn ? ' (DYE2 records dial-in)' : ''}`);
 }
 
@@ -1397,9 +1399,16 @@ export async function enableDye2Ui() {
     observeControls();
     wireOnce();
     try { await loadDyeStripData(); } catch (e) { logger.error('dyeStrip load failed', e); }
+    if (!dye2PluginLoaded) { turnOffUnloadedDye2(); return; }
     let saved = 'P';
     try { saved = localStorage.getItem(MODE_KEY) || 'P'; } catch (e) { /* private mode */ }
     setStripMode(saved);
+}
+
+function turnOffUnloadedDye2() {
+    logger.warn('dyeStrip: DYE2 plugin is not loaded -- switching the DYE2 header off');
+    try { localStorage.setItem(DYE2_ENABLED_KEY, 'false'); } catch (e) { /* private mode */ }
+    disableDye2Ui();
 }
 
 // Restore the stock header: hide the toggle + DYE button + strip and move the

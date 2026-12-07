@@ -211,6 +211,11 @@ export function pluginHasEndpoint(plugins, endpoint, pluginId = 'dye2.reaplugin'
     return plugin.api.some(e => e?.type === 'http' && e?.id === endpoint);
 }
 
+export function pluginIsLoaded(plugins, pluginId = 'dye2.reaplugin') {
+    const plugin = Array.isArray(plugins) ? plugins.find(p => p?.id === pluginId) : null;
+    return !!plugin?.loaded;
+}
+
 /**
  * Which cell to highlight after a trip to DYE2, from the selection DYE2 itself
  * persisted (KV key `selection`). Returns the cached item's own id — compared

@@ -563,7 +563,8 @@ const callQueue = createCallQueue({
 
 // A mode shares one lane per tile (newest value wins). A fixed-value hint or line
 // is its own lane, so tapping it never supersedes a mode's pending value.
-const callKey = (plugin, surface) => (surface.kind === 'tile-hint' || surface.kind === 'tile-line' || surface.kind === 'ratio-action'
+const ID_KEYED_KINDS = ['tile-hint', 'tile-line', 'ratio-action', 'shot-strip'];
+const callKey = (plugin, surface) => (ID_KEYED_KINDS.includes(surface.kind)
     ? `${plugin.id}:${surface.id}`
     : `${plugin.id}:${surface.tile}`);
 
