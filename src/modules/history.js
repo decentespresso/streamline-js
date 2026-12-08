@@ -506,6 +506,15 @@ function setupHistoryLongPress() {
                 },
             },
         ];
+        const selectedShot = shots[currentShotIndex];
+        if (selectedShot?.id) {
+            items.push({
+                label: getTranslation('Download this shot'),
+                onSelect: () => import('./shot-share-qr.js')
+                    .then(m => m.openShotShareQr(selectedShot))
+                    .catch(error => logger.warn('Could not open the shot share code:', error)),
+            });
+        }
         if (hasDialIn) {
             items.push(
                 {

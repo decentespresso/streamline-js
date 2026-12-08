@@ -1,0 +1,165 @@
+import { logger } from './logger.js';
+import { loadQrCodeGen } from './vendor-loader.js';
+import { copyToClipboard } from './qrShare.js';
+import { getTranslation } from './i18n.js';
+import { showToast } from './ui.js';
+import { API_BASE_URL } from './api.js';
+import {
+    buildShotShareUrl,
+    findDecentShotTs,
+    shotMachineSerial,
+    shotPulledAtSeconds,
+    wasUploadedToDecent,
+} from './shot-share-link.js';
+
+// Long-press a shot -> QR code the phone scans to reach share.html on this
+// tablet. Nothing leaves the local network: the page the phone opens is served
+// by decaid from this same skin folder, and it reads the shot from the same
+// API this skin uses.
+
+const DIALOG_ID = 'shot-share-qr-modal';
+const QR_QUIET_ZONE = 4;
+const QR_MODULE_PX = 8;
+const QR_DISPLAY_PX = 420;
+const DECENT_TS_WINDOW_S = 180;
+
+let currentShareUrl = null;
+
+function renderQrToCanvas(qr, canvas) {
+    const modules = qr.size + QR_QUIET_ZONE * 2;
+    canvas.width = modules * QR_MODULE_PX;
+    canvas.height = modules * QR_MODULE_PX;
+    canvas.style.width = `${QR_DISPLAY_PX}px`;
+    canvas.style.height = `${QR_DISPLAY_PX}px`;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    for (let y = 0; y < qr.size; y++) {
+        for (let x = 0; x < qr.size; x++) {
+            if (!qr.getModule(x, y)) continue;
+            ctx.fillRect((x + QR_QUIET_ZONE) * QR_MODULE_PX, (y + QR_QUIET_ZONE) * QR_MODULE_PX, QR_MODULE_PX, QR_MODULE_PX);
+        }
+    }
+}
+
+// Built here rather than in index.html: the shot-history panel is the only
+// caller, and the profile selector's own QR modal lives in its injected page.
+function ensureDialog() {
+    const existing = document.getElementById(DIALOG_ID);
+    if (existing) return existing;
+    const dialog = document.createElement('dialog');
+    dialog.id = DIALOG_ID;
+    dialog.className = 'modal';
+    dialog.innerHTML = `
+        <div class="modal-box bg-[var(--box-color)] max-w-[680px] rounded-[20px] p-8 flex flex-col items-center gap-4">
+            <h3 id="shot-share-qr-title" class="font-bold text-[26px] text-[var(--text-primary)]"></h3>
+            <canvas id="shot-share-qr-canvas" class="bg-white rounded-[8px]" style="image-rendering:pixelated;"></canvas>
+            <p id="shot-share-qr-hint" style="font-size:16px; color:var(--low-contrast-white); text-align:center; margin:0"></p>
+            <p id="shot-share-qr-url" style="font-size:16px; color:var(--text-primary); text-align:center; margin:0; word-break:break-all"></p>
+            <button id="shot-share-qr-copy" type="button" style="font-size:18px; font-weight:700; color:var(--text-primary); background:transparent; border:1px solid var(--profile-button-outline-color); border-radius:999px; padding:8px 24px">Copy</button>
+        </div>
+        <form method="dialog" class="modal-backdrop"><button>close</button></form>`;
+    document.body.append(dialog);
+    // Same-frame navigation: in the WebView the host hands the link to the OS
+    // browser, so the tablet can open the page itself instead of scanning it.
+    for (const id of ['#shot-share-qr-canvas', '#shot-share-qr-hint']) {
+        const target = dialog.querySelector(id);
+        target.style.cursor = 'pointer';
+        target.addEventListener('click', () => {
+            if (currentShareUrl) window.location.assign(currentShareUrl);
+        });
+    }
+    const copyBtn = dialog.querySelector('#shot-share-qr-copy');
+    copyBtn.addEventListener('click', async () => {
+        if (!currentShareUrl) return;
+        const original = copyBtn.textContent;
+        try {
+            await copyToClipboard(currentShareUrl);
+            copyBtn.textContent = 'Copied';
+        } catch (error) {
+            logger.warn('Clipboard copy failed:', error);
+            copyBtn.textContent = 'Copy failed';
+        }
+        setTimeout(() => { copyBtn.textContent = original; }, 2000);
+    });
+    return dialog;
+}
+
+// The wifi address decaid reports for itself. localhost would QR-code a link
+// that only works on the tablet, which is the whole point of the code.
+async function fetchLocalIp() {
+    const response = await fetch(`${API_BASE_URL}/info`);
+    if (!response.ok) throw new Error(`info -> HTTP ${response.status}`);
+    const info = await response.json();
+    const ip = (info?.localIp || '').trim();
+    if (!ip) throw new Error('decaid reports no wifi address');
+    return ip;
+}
+
+// The public page at decentespresso.com/shot/<serial>/<second> is addressed by
+// the second the server recorded, so the second is read back from the account
+// rather than guessed from the local record. Nothing here is worth failing the
+// QR code over: no account, no consent, or an older shot outside the window
+// just means the phone page shows no Decent row.
+async function resolveDecentShot(shot) {
+    try {
+        if (!wasUploadedToDecent(shot)) return null;
+        const serial = shotMachineSerial(shot);
+        const pulledAt = shotPulledAtSeconds(shot);
+        const token = window.__REA_PROXY_TOKEN__;
+        if (!serial || !Number.isInteger(pulledAt) || !token) return null;
+        const query = new URLSearchParams({
+            sn: serial,
+            from: String(pulledAt - DECENT_TS_WINDOW_S),
+            to: String(pulledAt + DECENT_TS_WINDOW_S),
+            limit: '50',
+            preview: '0',
+        });
+        const response = await fetch(`${API_BASE_URL}/account/proxy/support/api/shots?${query}`, {
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return null;
+        const body = await response.json();
+        const ts = findDecentShotTs(body?.shots, shot.id);
+        return Number.isInteger(ts) ? { serial, ts } : null;
+    } catch (error) {
+        logger.warn('Could not resolve the Decent share link for this shot:', error);
+        return null;
+    }
+}
+
+export async function openShotShareQr(shot) {
+    const shotId = shot?.id;
+    if (!shotId) return;
+    let url = null;
+    try {
+        const [host, decent] = await Promise.all([fetchLocalIp(), resolveDecentShot(shot)]);
+        // ponytail: the port the skin itself was served on. Loaded from a dev
+        // server on another machine this points at that machine's port, which
+        // is a developer's problem, not a user's.
+        url = buildShotShareUrl({ host, port: window.location.port, shotId, decent });
+    } catch (error) {
+        logger.warn('Could not build the shot share link:', error);
+        showToast(getTranslation('No Wifi network'), 2400, 'error');
+        return;
+    }
+    currentShareUrl = url;
+
+    const dialog = ensureDialog();
+    dialog.querySelector('#shot-share-qr-title').textContent = getTranslation('Download this shot');
+    dialog.querySelector('#shot-share-qr-hint').textContent =
+        getTranslation('Scan QR or tap here to open the shot in the system browser');
+    dialog.querySelector('#shot-share-qr-url').textContent = url;
+
+    const canvas = dialog.querySelector('#shot-share-qr-canvas');
+    try {
+        const qrcodegen = await loadQrCodeGen();
+        renderQrToCanvas(qrcodegen.QrCode.encodeText(url, qrcodegen.QrCode.Ecc.LOW), canvas);
+        canvas.style.display = '';
+    } catch (error) {
+        logger.error('Could not draw the QR code:', error);
+        canvas.style.display = 'none';
+    }
+    dialog.showModal();
+}

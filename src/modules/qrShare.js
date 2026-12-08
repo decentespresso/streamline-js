@@ -216,7 +216,7 @@ export async function showProfileQrModal(profile) {
 // navigator.clipboard is gated on a secure context, and the skin is served over
 // plain http from Decaid on :3000 -- so on the tablet it is simply absent. The
 // execCommand path is the one that actually runs there.
-function copyToClipboard(text) {
+export function copyToClipboard(text) {
     if (navigator.clipboard?.writeText) {
         return navigator.clipboard.writeText(text);
     }
