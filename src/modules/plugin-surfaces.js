@@ -597,6 +597,14 @@ function parseSurface(raw) {
         return { id, kind, label, ...(image && { image }), action };
     }
 
+    // Fills the screensaver with a plugin page. Taps go through it to the saver, so it can
+    // never stand between the user and waking the machine.
+    if (kind === 'screensaver-panel') {
+        if (action?.type !== 'open') return null;
+        const label = cleanText(raw.label, CAPS.label);
+        return { id, kind, ...(label && { label }), action: { type: 'open', view: action.view } };
+    }
+
     // The ratio label under Drink ("(1:2.7)") becomes tappable. It runs this action
     // and nothing else, so without an `open` or `call` it would be dead: dropped.
     // The label's text stays the skin's; one per plugin (the slot rule below).
@@ -649,6 +657,12 @@ function parseSurface(raw) {
     }
 
     return null; // unknown kind: a newer plugin on an older skin just shows less
+}
+
+// -> the `{ plugin, surface }` whose screensaver-panel is drawn, or null. One in total:
+// the first plugin in Decaid's list wins, like the screensaver button.
+export function pickScreensaverPanel(entries) {
+    return (entries || []).find(e => e?.surface?.kind === 'screensaver-panel') || null;
 }
 
 // -> { surfaces: [...] }. Never throws; a wrong version or shape gives no surfaces.

@@ -181,6 +181,7 @@ Things a real plugin also has to decide, which the skin cannot do for it:
 | `header-button` | header controls | `label` (required, 24), `text` (40, a smaller second line under the label), `image` (https) |
 | `menu-item` | the skin's long-press menus | `menu` (`shot-history`, `favourite` or `profile`), `label` (40), `action` (`open` or `call`, required); see Menu items |
 | `screensaver-button` | over the screensaver | `label` (required, 24), `image` (https), `action` (`open` only, required) |
+| `screensaver-panel` | fills the screensaver | `action` (`open` only, required; `view` names the page), `label` (24, the frame's accessible title); see Screensaver panel |
 | `shot-strip` | the info row (Water, Steam, Tank, Clock, Weight) | `cells` (1–9), `show` (`shot` default, or `always`); see Shot strip |
 | `telemetry-label` | nothing drawn; renames a label in the telemetry row | `target` (`puck`), `text` (24) |
 | `tile-sync` | nothing drawn; keeps a tile in step with a device | `tile` (`grind`), `value` (a number, 0–9999), `label` (24); see Tile sync |
@@ -274,10 +275,11 @@ break a tile's layout.
 
 ## Limits
 
-- At most 16 surfaces per plugin, 1 `header-button`, 1 `screensaver-button`, 1 `ratio-action`, 1 `shot-strip`, 1 `tile-hint`, 1 `tile-line` and 1 `tile-sync` per tile, and up to 3 `tile-mode` per tile (see Modes); extras are dropped in order.
+- At most 16 surfaces per plugin, 1 `header-button`, 1 `screensaver-button`, 1 `screensaver-panel`, 1 `ratio-action`, 1 `shot-strip`, 1 `tile-hint`, 1 `tile-line` and 1 `tile-sync` per tile, and up to 3 `tile-mode` per tile (see Modes); extras are dropped in order.
 - If two plugins ask for the same tile slot, the first one wins.
 - Only one plugin `header-button` is drawn in total across all plugins; the first plugin in Decaid's plugin list whose `skin` read succeeds wins.
 - Only one `screensaver-button` is drawn in total across all plugins, first plugin wins, as for `header-button`.
+- Only one `screensaver-panel` is drawn in total across all plugins, first plugin wins, as for `header-button`.
 - Only one `ratio-action` is drawn in total across all plugins, first plugin wins.
 - `id` is 1 to 40 characters of `A-Z a-z 0-9 _ -` and unique within the answer.
 - `image` must be `https:` without credentials.
@@ -290,6 +292,31 @@ A `screensaver-button` is drawn at the top centre of the screensaver, for a plug
 - It never wakes the machine and sends no machine command. A tap on it is not a tap on the saver, so the saver stays up. The saver is left only by waking the machine, which the plugin button does not do; the user taps the saver elsewhere, as before.
 - Pressing it brings the panel back to the user's brightness (display only) so the page can be read. With `overlay`, closing the dialog dims the panel again if the machine is still asleep. With `page`, the skin is left; on return the first snapshot raises the saver and dims again, and boot sends no wake.
 - It sits at the top right of the saver and is shown on every saver, the image saver and the black screen.
+
+## Screensaver panel
+
+A `screensaver-panel` shows the plugin's `ui` page on the screensaver itself, for a page meant to be looked at while the machine sleeps (statistics, a clock of its own, the water level). It takes an `open` action only; `view` is passed to the page, `presentation` is ignored.
+
+- Taps go through it. The frame has `pointer-events: none`, so every tap lands on the saver and wakes the machine exactly as without a panel. The page cannot take input and can never stand between the user and waking.
+- It exists only while the saver is up. The frame is created when the saver appears and removed (its `src` cleared) when it hides, so nothing of the page runs while the machine is awake.
+- It is framed like an overlay: `embed=1&theme=dark` on the `ui` URL, sandbox `allow-scripts allow-same-origin allow-forms`. A skin on another origin than Decaid needs the `frame-ancestors` header described under Actions.
+- The frame stays invisible until it has loaded. If it has not loaded after 5 seconds it is removed and the normal saver stays.
+- The browser-mode dim layer goes as soon as the frame is made, and the saver's clock once the page has loaded; the page draws its own. A panel that never loads leaves the ordinary dimmed saver. Image and black savers both take a panel; the panel covers the image.
+- A `screensaver-button` is still drawn over it.
+- It does not change the display's brightness. The panel is read at the saver brightness set under Screen Saver settings; raise that if a panel should be readable across the room.
+
+A minimal plugin answer that puts its page on the saver:
+
+```json
+{
+  "version": 1,
+  "surfaces": [
+    { "id": "saver", "kind": "screensaver-panel", "label": "Shot stats", "action": { "type": "open", "view": "saver" } }
+  ]
+}
+```
+
+The page is an ordinary plugin `ui` page. Keep it light: it runs for hours on a tablet that also drives the machine, so prefer static content and slow CSS animations (`transform`/`opacity`, ideally with `steps()`) over continuous redraws.
 
 ## Telemetry label
 

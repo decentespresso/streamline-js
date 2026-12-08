@@ -1876,6 +1876,11 @@ let screensaverClockEl = null;
 let screensaverClockTimeEl = null;
 let screensaverClockDateEl = null;
 let screensaverClockTimer = null;
+let screensaverPanel = null;
+let screensaverPanelFrame = null;
+let screensaverPanelShown = false;
+let screensaverPanelTimer = null;
+const SCREENSAVER_PANEL_LOAD_MS = 5000;
 
 // When we last sent a wake ('idle') the machine has not yet confirmed. 0 = none.
 //
@@ -1925,6 +1930,69 @@ export function getScreensaverButtonSlot() {
 function _syncSaverButtonSlot() {
     if (!screensaverButtonSlot) return;
     screensaverButtonSlot.style.display = 'flex';
+}
+
+/** The plugin page drawn on the screensaver (`{ url, label }`), or null for none. */
+export function setScreensaverPanel(panel) {
+    const next = panel?.url ? { url: panel.url, label: panel.label || '' } : null;
+    if (next?.url === screensaverPanel?.url && next?.label === screensaverPanel?.label) return;
+    screensaverPanel = next;
+    _removeScreensaverPanelFrame();
+    _syncScreensaverPanel();
+}
+
+function _removeScreensaverPanelFrame() {
+    clearTimeout(screensaverPanelTimer);
+    screensaverPanelTimer = null;
+    const hadFrame = !!screensaverPanelFrame;
+    if (screensaverPanelFrame) {
+        screensaverPanelFrame.src = 'about:blank';
+        screensaverPanelFrame.remove();
+        screensaverPanelFrame = null;
+    }
+    if (screensaverPanelShown) {
+        screensaverPanelShown = false;
+        _syncScreensaverClock();
+    }
+    if (hadFrame && screensaverActive && screensaverDimOverlay) {
+        screensaverDimOverlay.style.display = isBlackScreenSaver() || isInWebView() ? 'none' : 'block';
+    }
+}
+
+// The frame exists only while the saver is up, so nothing of the plugin runs while the
+// machine is awake. pointer-events:none keeps every tap on the saver's own wake handler.
+// A page that has not loaded after SCREENSAVER_PANEL_LOAD_MS is dropped: the saver stays.
+function _syncScreensaverPanel() {
+    if (!screensaverElement) return;
+    if (!screensaverActive || !screensaverPanel) {
+        _removeScreensaverPanelFrame();
+        return;
+    }
+    if (screensaverPanelFrame) return;
+    const frame = document.createElement('iframe');
+    frame.id = 'screensaver-plugin-panel';
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
+    frame.setAttribute('tabindex', '-1');
+    if (screensaverPanel.label) frame.title = screensaverPanel.label;
+    frame.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0;'
+        + 'pointer-events:none;opacity:0;background:transparent;';
+    frame.addEventListener('load', () => {
+        if (frame !== screensaverPanelFrame) return;
+        clearTimeout(screensaverPanelTimer);
+        screensaverPanelTimer = null;
+        frame.style.opacity = '1';
+        screensaverPanelShown = true;
+        _syncScreensaverClock();
+    }, { once: true });
+    screensaverPanelTimer = setTimeout(() => {
+        if (frame !== screensaverPanelFrame) return;
+        logger.warn('Screensaver panel did not load; showing the plain screensaver');
+        _removeScreensaverPanelFrame();
+    }, SCREENSAVER_PANEL_LOAD_MS);
+    screensaverPanelFrame = frame;
+    if (screensaverDimOverlay) screensaverDimOverlay.style.display = 'none';
+    screensaverElement.insertBefore(frame, screensaverElement.firstChild);
+    frame.src = screensaverPanel.url;
 }
 
 export async function initScreensaver() {
@@ -2056,7 +2124,7 @@ function _syncScreensaverClock() {
         screensaverClockTimer = null;
     }
     if (!screensaverClockEl) return;
-    const show = screensaverActive && localStorage.getItem('screensaverShowClock') !== 'false';
+    const show = screensaverActive && !screensaverPanelShown && localStorage.getItem('screensaverShowClock') !== 'false';
     screensaverClockEl.style.display = show ? 'flex' : 'none';
     if (!show) return;
     _updateScreensaverClock();
@@ -2111,6 +2179,7 @@ export function activateScreensaver() {
         screensaverActive = true;
         _syncSaverButtonSlot();
         _syncScreensaverClock();
+        _syncScreensaverPanel();
         return;
     }
 
@@ -2124,6 +2193,7 @@ export function activateScreensaver() {
     screensaverActive = true;
     _syncSaverButtonSlot();
     _syncScreensaverClock();
+    _syncScreensaverPanel();
 
     if (screensaverImages.length > 1) {
         screensaverCycleInterval = setInterval(() => {
@@ -2156,6 +2226,7 @@ export function hideScreensaver() {
     }
     screensaverActive = false;
     _syncScreensaverClock();
+    _syncScreensaverPanel();
 }
 
 /**
