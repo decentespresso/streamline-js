@@ -10,7 +10,7 @@ import { getTranslation, fitTextToBox } from './i18n.js';
 import { resolveProfileKeyByTitle } from './active-profile.js';
 import { planAssignmentsLoad, mayPersistAutoPopulate } from './favorites-load.js';
 import { loadProfileOverrides, saveProfileOverride, clearProfileOverride, getProfileOverride, applyOverridesToRecords, profileSwitchDial } from './profile-overrides.js';
-import { applyFlowCalibrationForProfile } from './flow-calibration.js';
+import { restoreFlowCalibrationBaseline } from './flow-calibration.js';
 import { recipeIdPatch } from './dye-selection.js';
 import { profileSendBlocked, setPendingProfileSend, clearPendingProfileSend } from './profile-send-gate.js';
 import { profileAtBrewTemp } from './brew-temp.js';
@@ -566,12 +566,11 @@ async function saveAssignments({ markUserInitialized = true } = {}) {
 
 export function setActiveProfile(profileId) {
     activeProfileId = profileId;
-    // Flow calibration is an app-wide Decaid setting, so "this profile's
-    // multipliers" only exist while the profile is active: push them here, and
-    // fall back to the user's own baseline for a profile that has none. Not
-    // awaited — a switch must not wait on a settings round-trip, and the call
-    // swallows its own failures.
-    applyFlowCalibrationForProfile(profileId);
+    // Flow calibration belongs to the Auto Flow Calibration plugin now. A
+    // machine an older build left on some profile's multiplier is put back on
+    // the user's own value here. Not awaited — a switch must not wait on a
+    // settings round-trip, and the call swallows its own failures.
+    restoreFlowCalibrationBaseline();
 }
 
 // Bind activeProfileId to the profile the machine has loaded, by title.
@@ -598,7 +597,7 @@ export function syncActiveProfileFromTitle(title) {
     }
     if (key) {
         activeProfileId = key;
-        applyFlowCalibrationForProfile(key);
+        restoreFlowCalibrationBaseline();
         logger.info(`Active profile bound to ${key} ("${title}")`);
     } else {
         activeProfileId = null;
@@ -938,10 +937,7 @@ export async function resetActiveProfileToDefaults() {
     // reflect a different profile — don't stomp it with these defaults.
     if (activeProfileId !== profileId) return true;
 
-    // The dropped overrides included any per-profile flow calibration, so put
-    // the user's baseline multipliers back on the machine. After the guard:
-    // the profile that is loaded now owns the live setting, not this one.
-    applyFlowCalibrationForProfile(profileId);
+    restoreFlowCalibrationBaseline();
 
     // Re-send the profile using its own defaults (no overrides). WorkflowContext
     // requires numeric targetDoseWeight/targetYield (schema: number/double), and

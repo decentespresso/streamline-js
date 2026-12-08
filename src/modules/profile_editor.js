@@ -1,14 +1,16 @@
 import { loadPage, getPreviousPageUrl } from './router.js';
+import { logger } from './logger.js';
 import { showToast, flashPlusMinusButton, flashIconButton } from './ui.js';
 import { openModal, resetNumpadModal } from './numpad-modal.js';
 import { openNotesModal } from './notes-modal.js';
 import { getTranslation, fitTextToWidth } from './i18n.js';
-import { callPluginEndpoint, getPluginSettings } from './api.js';
+import { callPluginEndpoint, getPluginSettings, getPlugins, getMachineState, enablePlugin,
+    installPluginFromRelease, API_BASE_URL } from './api.js';
 import { validateProfileStructure, isActiveProfile } from './profileManager.js';
-import { getProfileOverride, saveProfileOverride, removeProfileOverrideKeys,
+import { getProfileOverride, saveProfileOverride,
     clearProfileOverride, ensureProfileOverridesLoaded } from './profile-overrides.js';
-import { applyFlowCalibrationForProfile, getFlowCalibrationBaseline, pickFlowCalibration,
-    FLOW_CAL_KEYS, FLOW_CAL_DEFAULTS } from './flow-calibration.js';
+import { findPlugin, pluginUiUrl, pluginChangeBlockedByMachine,
+    AUTO_FLOW_CAL_PLUGIN_ID } from '../settings/plugin-view.js';
 import { loadECharts } from './echarts-loader.js';
 import { renderChart } from './echarts-renderer.js';
 import { parseProfileFile } from './tcl-profile.js';
@@ -1462,155 +1464,96 @@ function renderStepCards() {
     updateSaveAsNewButtonState();
 }
 
-// ─── Shot control (per profile) ─────────────────────────────────────────────
-// Decaid's flow multipliers are app-wide: ShotSequencer reads the global
-// setting when a shot starts, so there is no per-profile field to write. These
-// numbers therefore live in the profile's KV override (the same namespace as
-// the dose/yield tiles) and flow-calibration.js pushes them to the machine
-// whenever this profile is the active one, restoring the user's baseline for a
-// profile that has none.
-//
-// They are deliberately NOT part of the profile JSON: /profiles is
-// content-addressed, so baking a multiplier into the profile would mint a new
-// profile on every tweak. That also means they cannot ride along on Save —
-// a calibration-only edit changes no profile bytes and the save would dedup
-// back onto the original. They are written the moment they change instead,
-// exactly like the main page's tiles.
-function renderFlowCalibrationFields(col) {
+// Flow calibration belongs to the Auto Flow Calibration plugin, which keeps a
+// manual multiplier per profile on the machine itself. The row is only drawn
+// for the profile the machine has loaded, because the plugin's own panel
+// follows Decaid's active workflow.
+const AUTO_FLOW_CAL_REPO = 'tadelv/decaid-de1-autocal-plugin';
+
+function renderFlowCalPluginRow(col) {
     const profileId = editorState.sourceProfileId;
+    if (!profileId || !isActiveProfile(profileId)) return;
 
     const wrapper = document.createElement('div');
-    // pl-[15px] indent and gap-[15px] stack spacing match every other section
-    // row's convention in this panel (see settingsSectionRow / Beverage Type).
-    wrapper.className = 'flex flex-col gap-[15px] pl-[15px]';
+    wrapper.className = 'flex flex-col gap-[10px] pl-[15px]';
+    wrapper.hidden = true;
     col.appendChild(wrapper);
 
-    // Until the machine answers, `baseline` is only Decaid's default — seeding
-    // the profile from it would save 1 / 0.3 as "the same as global" for a user
-    // whose global is something else. Everything that reads it waits for `ready`.
-    let baseline = { ...FLOW_CAL_DEFAULTS };
-    let values = pickFlowCalibration(profileId ? getProfileOverride(profileId) : null);
-    let enabled = FLOW_CAL_KEYS.some(key => key in values);
+    const headerRow = document.createElement('div');
+    headerRow.className = 'flex items-center gap-[15px]';
+    const label = document.createElement('div');
+    label.className = 'text-[24px] font-semibold text-[var(--settings-label-color)] w-[127.5px] shrink-0';
+    label.textContent = getTranslation('Flow Multiplier');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'h-[62px] px-[32px] rounded-[10px] bg-[var(--button-primary-bg)] text-white text-[24px] font-bold';
+    headerRow.append(label, button);
 
-    async function persist() {
-        if (!profileId) return;
-        try {
-            if (enabled) await saveProfileOverride(profileId, values);
-            else await removeProfileOverrideKeys(profileId, FLOW_CAL_KEYS);
-            // Only the machine's *current* profile owns the live setting.
-            if (isActiveProfile(profileId)) await applyFlowCalibrationForProfile(profileId);
-        } catch (error) {
-            console.error('Failed to save flow calibration override:', error);
-            showToast(getTranslation('Upload failed!'), 3000, 'error');
-        }
-    }
+    const hint = document.createElement('p');
+    hint.className = 'text-[18px] text-[var(--text-primary)] opacity-60 leading-[1.3]';
+    wrapper.append(headerRow, hint);
+
+    let plugin = null;
 
     function paint() {
-        wrapper.innerHTML = '';
+        const loaded = plugin?.loaded === true;
+        button.textContent = getTranslation(loaded ? 'Open plugin settings' : plugin ? 'Enable' : 'Install');
+        hint.textContent = getTranslation(loaded
+            ? 'Flow calibration is managed automatically by the Auto Flow Calibration plugin.'
+            : 'Auto Flow Calibration keeps a flow multiplier for each profile.');
+    }
 
-        // Header row: label beside its control, same as every other section
-        // (settingsSectionRow's fixed-width side label + row.gap-[15px]) --
-        // previously the label sat on its own line above the checkbox instead
-        // of level with it. Spinners/hint below don't fit that single-row
-        // shape, so only the toggle rides beside the label; they stay stacked
-        // underneath.
-        const headerRow = document.createElement('div');
-        headerRow.className = 'flex items-center gap-[15px]';
-        wrapper.appendChild(headerRow);
+    async function openPanel() {
+        const url = pluginUiUrl(plugin, API_BASE_URL, window.location.href, { returnPage: null });
+        if (!url) return;
+        const { openPluginOverlay } = await import('./plugin-overlay.js');
+        openPluginOverlay(plugin, { presentation: 'overlay', fit: true }, url);
+    }
 
-        const label = document.createElement('div');
-        label.className = 'text-[24px] font-semibold text-[var(--settings-label-color)] w-[127.5px] shrink-0';
-        label.textContent = getTranslation('Shot control');
-        headerRow.appendChild(label);
-
-        const toggleRow = document.createElement('label');
-        toggleRow.className = 'flex items-center gap-[15px] text-[20px] text-[var(--text-primary)]'
-            + (profileId ? ' cursor-pointer' : ' opacity-40');
-        // The app's standard switch (same markup/tokens as settings.js's toggles):
-        // 100x50 track, --toggle-off-* when off, Action blue + white knob when on.
-        const switchEl = document.createElement('span');
-        switchEl.className = 'relative flex items-center flex-shrink-0 w-[100px] h-[50px]';
-        const toggle = document.createElement('input');
-        toggle.type = 'checkbox';
-        toggle.className = 'sr-only peer';
-        const switchTrack = document.createElement('span');
-        switchTrack.className = 'absolute inset-0 rounded-full border-2 transition-colors duration-200 bg-[var(--toggle-off-bg)] border-[var(--toggle-off-border)] peer-checked:bg-[var(--button-primary-bg)] peer-checked:border-[var(--button-primary-bg)]';
-        const switchKnob = document.createElement('span');
-        switchKnob.className = 'absolute top-1/2 left-[5px] -translate-y-1/2 peer-checked:translate-x-[46px] size-[40px] rounded-full transition-[transform,background-color] duration-200 bg-[var(--toggle-off-knob)] peer-checked:bg-white';
-        switchEl.append(toggle, switchTrack, switchKnob);
-        toggle.checked = enabled;
-        toggle.disabled = !profileId;
-        toggle.addEventListener('change', async () => {
-            enabled = toggle.checked;
-            // Turning it on starts from the baseline, so the profile keeps
-            // behaving exactly as it did until a number is actually moved.
-            if (enabled) {
-                await ready;
-                values = { ...baseline, ...values };
-            }
-            paint();
-            persist();
-        });
-        const toggleText = document.createElement('span');
-        toggleText.textContent = getTranslation('Use this profile\u2019s own shot control');
-        toggleRow.appendChild(switchEl);
-        toggleRow.appendChild(toggleText);
-        headerRow.appendChild(toggleRow);
-
-        if (enabled) {
-            // Same bordered-box convention every other spinner pair in this card
-            // uses (settingsFieldBox/settingsSectionRow) -- this used to be a
-            // plain stacked row with its own one-off label style instead.
-            const boxRow = document.createElement('div');
-            boxRow.className = 'flex items-stretch';
-            const spinnerBox = (key, text, step, unit, max, last) => {
-                const spinner = createSpinner(
-                    values[key] ?? baseline[key], step, unit,
-                    (val) => { values[key] = val; persist(); },
-                    { min: 0, max }
-                );
-                boxRow.appendChild(settingsFieldBox(getTranslation(text), spinner, { last }));
-            };
-            spinnerBox('weightFlowMultiplier', 'Weight Look-ahead', 0.1, '', 5, false);
-            spinnerBox('volumeFlowMultiplier', 'Volume Look-ahead', 0.05, 's', 5, true);
-            // Indent boxRow past a spacer the same w-[127.5px]+gap-[15px] width as
-            // headerRow's label, so it starts at the same x as Stop At's own box
-            // row (settingsSectionRow indents its boxes past its label the same
-            // way) instead of flush left under the "Shot control" label.
-            const boxRowLine = document.createElement('div');
-            boxRowLine.className = 'flex items-start gap-[15px]';
-            const spacer = document.createElement('div');
-            spacer.className = 'w-[127.5px] shrink-0';
-            boxRowLine.appendChild(spacer);
-            boxRowLine.appendChild(boxRow);
-            wrapper.appendChild(boxRowLine);
-        }
-
-        // Nothing when off: the toggle's own label already says this profile
-        // isn't using its own calibration, and the global values live in settings.
-        if (profileId && enabled) {
-            const hint = document.createElement('p');
-            hint.className = 'text-[18px] text-[var(--text-primary)] opacity-60 leading-[1.3]';
-            hint.textContent = getTranslation('Applied while this profile is loaded. Other profiles go back to the global value.');
-            wrapper.appendChild(hint);
+    // Installing or loading a plugin restarts it inside Decaid, which a running
+    // shot must not sit through -- the same guard the Extensions page applies.
+    async function shotInProgress() {
+        try {
+            return pluginChangeBlockedByMachine((await getMachineState())?.state?.state);
+        } catch {
+            return false;
         }
     }
 
-    paint();
-
-    // Both reads are off-machine, and the editor can be the first page of the
-    // session — the saved override may not be in memory yet when this first
-    // paints. Repaint with the real values once they land, unless the tab has
-    // been rebuilt under us in the meantime.
-    const ready = Promise.all([getFlowCalibrationBaseline(), ensureProfileOverridesLoaded()]).then(([resolved]) => {
-        baseline = resolved;
-        if (!wrapper.isConnected) return;
-        if (!enabled) {
-            values = pickFlowCalibration(profileId ? getProfileOverride(profileId) : null);
-            enabled = FLOW_CAL_KEYS.some(key => key in values);
+    async function installOrEnable() {
+        const installing = !plugin;
+        if (installing && !await promptConfirm({
+            title: getTranslation('Flow Multiplier'),
+            message: getTranslation('Auto Flow Calibration keeps a flow multiplier for each profile.'),
+            confirmLabel: getTranslation('Install'),
+            cancelLabel: getTranslation('Cancel'),
+        })) return;
+        if (await shotInProgress()) {
+            showToast(getTranslation('Wait until this shot is saved'), 4000, 'info');
+            return;
         }
+        button.disabled = true;
+        try {
+            if (installing) await installPluginFromRelease(AUTO_FLOW_CAL_REPO);
+            await enablePlugin(AUTO_FLOW_CAL_PLUGIN_ID);
+            plugin = findPlugin(await getPlugins(), AUTO_FLOW_CAL_PLUGIN_ID);
+        } catch (error) {
+            logger.error('Auto Flow Calibration plugin could not be installed:', error);
+            showToast(`${getTranslation('Failed')}: ${error.message || error}`, 4000, 'error');
+        } finally {
+            button.disabled = false;
+            paint();
+        }
+    }
+
+    button.addEventListener('click', () => (plugin?.loaded ? openPanel() : installOrEnable()));
+
+    getPlugins().then((plugins) => {
+        if (!wrapper.isConnected) return;
+        plugin = findPlugin(plugins, AUTO_FLOW_CAL_PLUGIN_ID);
         paint();
-    });
+        wrapper.hidden = false;
+    }).catch(error => logger.debug('Auto Flow Calibration plugin not read:', error?.message));
 }
 
 // beverage_type enum per rest_v1.yml (Profile schema) and the Figma grid
@@ -1939,11 +1882,7 @@ function renderSettingsTab() {
         form.appendChild(section);
     }
 
-    // ── Flow calibration ──
-    // (target_volume itself now lives in the Stop At row above -- the
-    // redesigned "Volume" field is the same target_volume this used to write
-    // under "After preinfusion stop the shot at".)
-    renderFlowCalibrationFields(form);
+    renderFlowCalPluginRow(form);
 
     // ── Load Profile From (new profile only), bolted on below the
     // redesigned fields -- the Figma frame only covers editing an existing

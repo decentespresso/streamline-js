@@ -127,16 +127,19 @@ Look-ahead** and **Volume Look-ahead** as its two rows. It edits
 `POST /api/v1/settings` — app-side settings in Decaid's
 `settings_service.dart`, a different knob that was wearing the same name.
 
-Those two app-side multipliers can now be set **per profile**
-(`src/modules/flow-calibration.js`). Decaid has no per-profile field for them —
-`ShotSequencer` snapshots the app-wide values when a shot starts
-(`de1_state_manager.dart _startShotSequencer`) — so the skin pushes a profile's
-numbers into the global setting when that profile becomes active and restores a
-stored *baseline* when a profile without them is picked. The baseline is
-re-captured whenever the live value stops matching what this module last wrote,
-which is how an edit on the Shot control page itself is honoured. Numbers and
-baseline both live in KV (`streamlineProfileOverrides`, `streamlineFlowCalibration`);
-nothing goes in the profile JSON, which is content-addressed.
+Those two multipliers are **global only**. Builds up to v0.2.x also let a
+profile carry its own pair, pushed into the global setting while that profile
+was active; per-profile flow calibration now belongs to the Auto Flow
+Calibration plugin, which keeps a manual multiplier per profile content hash
+per DE1 and writes the machine-side `flowMultiplier` instead. What is left in
+`src/modules/flow-calibration.js` is the restore: every profile switch calls
+`restoreFlowCalibrationBaseline()`, which puts the baseline in
+`streamlineFlowCalibration` back on a machine an older build left on some
+profile's numbers, and re-captures the baseline whenever the live value stops
+matching what it last wrote. The old per-profile numbers stay in
+`streamlineProfileOverrides` and are never read again (`OVERRIDE_KEYS` no
+longer lists them). The profile editor's row for this is a link that opens the
+plugin's own panel, drawn only for the profile the machine has loaded.
 
 ## 4. Everything else checks out
 

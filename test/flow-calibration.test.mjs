@@ -1,21 +1,22 @@
-// Per-profile flow calibration: Decaid's multipliers are app-wide, so a
-// profile's own numbers are pushed into POST /settings when it becomes active
-// and the user's baseline is put back when a profile without them is picked.
+// Flow calibration belongs to the Auto Flow Calibration plugin. What is left
+// here is the restore: a machine an older build left on some profile's
+// multiplier goes back to the user's own value, and no per-profile number is
+// ever pushed again.
 // Run: node --test test/flow-calibration.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     FLOW_CAL_DEFAULTS,
+    FLOW_CAL_KEYS,
     FLOW_CAL_NAMESPACE,
     FLOW_CAL_STATE_KEY,
     pickFlowCalibration,
     resolveFlowCalibration,
-    applyFlowCalibrationForProfile,
-    getFlowCalibrationBaseline,
+    restoreFlowCalibrationBaseline,
     setFlowCalibrationClient,
     resetFlowCalibrationState,
 } from '../src/modules/flow-calibration.js';
-import { setKvClient, loadProfileOverrides } from '../src/modules/profile-overrides.js';
+import { OVERRIDE_KEYS } from '../src/modules/profile-overrides.js';
 
 const GLOBAL = { weightFlowMultiplier: 1, volumeFlowMultiplier: 0.3 };
 
@@ -128,33 +129,44 @@ function stubApi({ settings = { ...GLOBAL }, store = {} } = {}) {
     return { settings, posted, written, store };
 }
 
-async function seedOverrides(entries) {
-    setKvClient({ getKVAll: async () => entries });
-    await loadProfileOverrides();
-}
-
-test('picking a calibrated profile posts its numbers and stores the baseline', async () => {
-    const api = stubApi();
-    await seedOverrides({ 'profile%3Aa': { targetDoseWeight: 18, weightFlowMultiplier: 1.4 } });
-
-    await applyFlowCalibrationForProfile('profile:a');
-
-    assert.deepEqual(api.posted, [{ weightFlowMultiplier: 1.4, volumeFlowMultiplier: 0.3 }]);
-    assert.deepEqual(api.store[`${FLOW_CAL_NAMESPACE}/${FLOW_CAL_STATE_KEY}`], {
-        baseline: GLOBAL,
-        applied: { weightFlowMultiplier: 1.4, volumeFlowMultiplier: 0.3 },
-    });
+test('a profile override can no longer carry a flow multiplier', () => {
+    assert.deepEqual(OVERRIDE_KEYS.filter(key => FLOW_CAL_KEYS.includes(key)), []);
 });
 
-test('the next profile without a calibration gets the baseline back', async () => {
-    const api = stubApi();
-    await seedOverrides({ 'profile%3Aa': { weightFlowMultiplier: 1.4 }, 'profile%3Ab': { targetYield: 36 } });
+test('a machine an older build left on a profile multiplier is put back', async () => {
+    const applied = { weightFlowMultiplier: 1.4, volumeFlowMultiplier: 0.5 };
+    const api = stubApi({
+        settings: { ...applied },
+        store: { [`${FLOW_CAL_NAMESPACE}/${FLOW_CAL_STATE_KEY}`]: { baseline: GLOBAL, applied } },
+    });
 
-    await applyFlowCalibrationForProfile('profile:a');
-    await applyFlowCalibrationForProfile('profile:b');
+    await restoreFlowCalibrationBaseline();
 
-    assert.deepEqual(api.posted.at(-1), GLOBAL);
+    assert.deepEqual(api.posted, [GLOBAL]);
     assert.deepEqual(api.settings, GLOBAL);
+    assert.deepEqual(api.store[`${FLOW_CAL_NAMESPACE}/${FLOW_CAL_STATE_KEY}`],
+        { baseline: GLOBAL, applied: GLOBAL });
+});
+
+test('a machine already on the baseline is not written to again', async () => {
+    const api = stubApi();
+    await restoreFlowCalibrationBaseline();
+    await restoreFlowCalibrationBaseline();
+    assert.deepEqual(api.posted, []);
+});
+
+test('an edit on the global page is adopted as the new baseline', async () => {
+    const edited = { weightFlowMultiplier: 1.2, volumeFlowMultiplier: 0.4 };
+    const api = stubApi({
+        settings: { ...edited },
+        store: { [`${FLOW_CAL_NAMESPACE}/${FLOW_CAL_STATE_KEY}`]: { baseline: GLOBAL, applied: GLOBAL } },
+    });
+
+    await restoreFlowCalibrationBaseline();
+
+    assert.deepEqual(api.posted, [], 'the live value IS the user\'s number');
+    assert.deepEqual(api.store[`${FLOW_CAL_NAMESPACE}/${FLOW_CAL_STATE_KEY}`],
+        { baseline: edited, applied: edited });
 });
 
 test('a profile switch survives Decaid being unreachable', async () => {
@@ -165,41 +177,20 @@ test('a profile switch survives Decaid being unreachable', async () => {
         setValueInStore: async () => { throw new Error('no decaid'); },
     });
     resetFlowCalibrationState();
-    await seedOverrides({});
-    assert.equal(await applyFlowCalibrationForProfile('profile:a'), null);
+    assert.equal(await restoreFlowCalibrationBaseline(), null);
 });
 
-// Regression: both calls used to read /settings before either POST landed, so
-// the second decided against a stale reading and left the machine on the first
-// profile's multiplier.
-test('a fast switch away is not overtaken by the profile it replaced', async () => {
-    const api = stubApi();
-    await seedOverrides({ 'profile%3Aa': { weightFlowMultiplier: 1.4 }, 'profile%3Ab': { targetYield: 36 } });
-
-    const first = applyFlowCalibrationForProfile('profile:a');
-    const second = applyFlowCalibrationForProfile('profile:b');
-    assert.equal(await first, null, 'the superseded switch does nothing at all');
-    await second;
-
-    assert.deepEqual(api.posted, [], 'nothing to write: b wants the baseline, which is already live');
-    assert.deepEqual(api.settings, GLOBAL);
-});
-
-test('each switch still applies when they do not overlap', async () => {
-    const api = stubApi();
-    await seedOverrides({ 'profile%3Aa': { weightFlowMultiplier: 1.4 }, 'profile%3Ab': { targetYield: 36 } });
-    await applyFlowCalibrationForProfile('profile:a');
-    await applyFlowCalibrationForProfile('profile:b');
-    assert.deepEqual(api.posted, [{ weightFlowMultiplier: 1.4, volumeFlowMultiplier: 0.3 }, GLOBAL]);
-});
-
-test('the editor reads the baseline, not whatever profile is currently applied', async () => {
+// Regression: two calls used to read /settings before either POST landed, so
+// the second decided against a stale reading.
+test('overlapping restores are serialized into one write', async () => {
     const applied = { weightFlowMultiplier: 1.4, volumeFlowMultiplier: 0.5 };
     const api = stubApi({
         settings: { ...applied },
         store: { [`${FLOW_CAL_NAMESPACE}/${FLOW_CAL_STATE_KEY}`]: { baseline: GLOBAL, applied } },
     });
-    await seedOverrides({});
-    assert.deepEqual(await getFlowCalibrationBaseline(), GLOBAL);
-    assert.deepEqual(api.posted, [], 'reading the baseline never writes to the machine');
+
+    await Promise.all([restoreFlowCalibrationBaseline(), restoreFlowCalibrationBaseline()]);
+
+    assert.deepEqual(api.posted, [GLOBAL]);
+    assert.deepEqual(api.settings, GLOBAL);
 });

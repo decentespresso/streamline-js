@@ -19,11 +19,11 @@ import { logger } from './logger.js';
 export const OVERRIDES_NAMESPACE = 'streamlineProfileOverrides';
 
 // The tile values a user can override. Anything else in a record's metadata
-// (source, filename, ...) is Decaid's and is never written here.
-// The flow multipliers are not tile values: they are app-wide Decaid settings
-// (flow-calibration.js pushes them on a profile switch), stored here only
-// because "the numbers this profile wants" is exactly what this namespace is.
-export const OVERRIDE_KEYS = ['targetDoseWeight', 'targetYield', 'grinderSetting', 'brewTemperature', 'targetSteamDuration', 'targetSteamFlow', 'weightFlowMultiplier', 'volumeFlowMultiplier'];
+// (source, filename, ...) is Decaid's and is never written here. Flow
+// multipliers are deliberately absent: flow calibration is the Auto Flow
+// Calibration plugin's, so values an older build stored stay in KV and are
+// never read or applied again.
+export const OVERRIDE_KEYS = ['targetDoseWeight', 'targetYield', 'grinderSetting', 'brewTemperature', 'targetSteamDuration', 'targetSteamFlow'];
 
 let overrides = {};      // profileId -> { targetDoseWeight, targetYield, ... }
 let loaded = false;      // has the namespace been pulled in at least once?
@@ -186,39 +186,6 @@ async function saveProfileOverrideNow(profileId, fields) {
     } catch (e) {
         // Keep the in-memory value: the tile stays right for this session even
         // if Decaid was briefly unreachable.
-        logger.warn(`Failed to save overrides for ${profileId}:`, e);
-    }
-    return merged;
-}
-
-/**
- * Drop `keys` from `profileId`'s override, leaving the rest in place. Needed
- * because saveProfileOverride merges: there is otherwise no way to say "this
- * profile has no flow calibration of its own" once one has been saved.
- */
-export function removeProfileOverrideKeys(profileId, keys) {
-    return serializePerProfile(profileId, () => removeProfileOverrideKeysNow(profileId, keys));
-}
-
-async function removeProfileOverrideKeysNow(profileId, keys) {
-    await ensureProfileOverridesLoaded();
-    // Same fresh re-read as saveProfileOverride: don't write back a stale boot copy.
-    const fresh = await readRemoteOverride(profileId);
-    const existing = fresh.readOk ? (overrideMergeBase({ ...fresh, local: null }) || null) : overrides[profileId];
-    if (!existing || Object.keys(existing).length === 0) { delete overrides[profileId]; return null; }
-    overrides[profileId] = existing;
-    const merged = { ...existing };
-    for (const key of keys) delete merged[key];
-    if (Object.keys(merged).length === Object.keys(existing).length) return existing;
-    if (Object.keys(merged).length === 0) {
-        await clearProfileOverride(profileId);
-        return {};
-    }
-    overrides[profileId] = merged;
-    try {
-        const { setKVValue } = await kvClient();
-        await setKVValue(OVERRIDES_NAMESPACE, profileId, merged);
-    } catch (e) {
         logger.warn(`Failed to save overrides for ${profileId}:`, e);
     }
     return merged;

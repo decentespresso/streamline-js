@@ -289,10 +289,19 @@ test('every step card reserves all three Maximum lines, so card height never dep
     assert.doesNotMatch(source, /maxLinesFor|isTight|rowMinH/);
 });
 
-test('the per-profile stop controls use the Shot control names from Settings', () => {
-    assert.match(source, /spinnerBox\('weightFlowMultiplier', 'Weight Look-ahead'/);
-    assert.match(source, /spinnerBox\('volumeFlowMultiplier', 'Volume Look-ahead'/);
-    assert.match(source, /label\.textContent = getTranslation\('Shot control'\)/);
+test('flow calibration is handed to the plugin, with no per-profile multipliers of its own', () => {
+    assert.doesNotMatch(source, /weightFlowMultiplier|volumeFlowMultiplier/);
+    assert.match(source, /findPlugin\(plugins, AUTO_FLOW_CAL_PLUGIN_ID\)/);
+    assert.match(source, /if \(!profileId \|\| !isActiveProfile\(profileId\)\) return;/);
+    assert.match(source, /const AUTO_FLOW_CAL_REPO = 'tadelv\/decaid-de1-autocal-plugin';/);
+    assert.match(source, /if \(installing\) await installPluginFromRelease\(AUTO_FLOW_CAL_REPO\);/);
+    assert.match(source, /pluginChangeBlockedByMachine\(\(await getMachineState\(\)\)\?\.state\?\.state\)/);
     const csv = readFileSync(new URL('../src/ui/de1 gui translation - Sheet1.csv', import.meta.url), 'utf8');
-    assert.ok(csv.split('\r\n').some(line => line.startsWith('Use this profile\u2019s own shot control,')));
+    const rows = csv.split('\r\n');
+    for (const key of ['Flow Multiplier', 'Open plugin settings', 'Install', 'Enable',
+        'Auto Flow Calibration keeps a flow multiplier for each profile.',
+        'Flow calibration is managed automatically by the Auto Flow Calibration plugin.']) {
+        assert.ok(rows.some(line => line.startsWith(`${key},`) || line.startsWith(`"${key}",`)),
+            `missing translation row: ${key}`);
+    }
 });

@@ -1,26 +1,14 @@
-// Per-profile flow calibration.
+// Restores the user's own flow multipliers.
 //
-// Decaid has no per-profile multiplier. ShotSequencer takes
-// weightFlowMultiplier / volumeFlowMultiplier as constructor arguments and
-// de1_state_manager.dart builds a fresh sequencer per shot from the app-wide
-// settings controller, so the only way to give a profile its own numbers is to
-// push them into POST /api/v1/settings *before* the shot arms — i.e. when the
-// profile becomes active — and to put the user's own numbers back when a
-// profile that carries no calibration of its own becomes active.
-//
-// Putting them back needs a baseline: the value that holds when no profile
-// overrides it. It is captured the first time a profile's numbers are pushed,
-// and re-captured whenever the global Settings → Quick Adjustments → Flow
-// calibration page is edited behind our back — detectable because the live
-// value then differs from the last value this module wrote. Baseline and
-// last-written both live in KV, so a reload cannot strand the machine on some
-// profile's number with no way home.
-//
-// The per-profile numbers themselves are ordinary profile overrides
-// (profile-overrides.js), keyed by profile id like dose/yield/grind.
+// Flow calibration now belongs to the Auto Flow Calibration plugin, which
+// keeps a manual multiplier per profile on the machine. Older builds of this
+// skin pushed per-profile weightFlowMultiplier / volumeFlowMultiplier into
+// POST /api/v1/settings when a profile became active, so a machine can still
+// be sitting on some profile's number with the user's own value only in KV.
+// Every profile switch resolves that: the baseline goes back, and nothing
+// per-profile is ever pushed again.
 
 import { logger } from './logger.js';
-import { getProfileOverride, ensureProfileOverridesLoaded } from './profile-overrides.js';
 
 export const FLOW_CAL_NAMESPACE = 'streamlineFlowCalibration';
 export const FLOW_CAL_STATE_KEY = 'state';
@@ -39,7 +27,6 @@ let client = null;  // injected in tests; otherwise api.js, imported lazily
 let cachedState = null;
 let stateLoaded = false;
 let applyChain = Promise.resolve();
-let requestedProfileId = null;
 
 // api.js pulls in DOM-touching modules — keep this file importable on its own.
 async function apiClient() {
@@ -57,7 +44,6 @@ export function resetFlowCalibrationState() {
     cachedState = null;
     stateLoaded = false;
     applyChain = Promise.resolve();
-    requestedProfileId = null;
 }
 
 /** The finite flow-calibration numbers in `source`, and nothing else. */
@@ -130,33 +116,26 @@ async function saveState(state) {
 }
 
 /**
- * Push `profileId`'s flow calibration to the machine, or restore the baseline
- * when it has none. Safe to call on every profile switch: it writes only when
- * the live value is wrong, and never throws.
- *
- * Runs one at a time, and a switch that has already been superseded is
- * dropped: two overlapping calls would both read the live value before either
- * POST landed, so the slower one would decide against a stale reading and the
- * machine could end up on the previous profile's multiplier.
+ * Put the user's own multipliers back, writing only when the live value is
+ * wrong. Safe to call on every profile switch, and never throws. Calls are
+ * serialized: two overlapping ones would both read the live value before
+ * either POST landed.
  */
-export function applyFlowCalibrationForProfile(profileId) {
-    requestedProfileId = profileId;
-    const run = applyChain.then(() => applyNow(profileId));
-    applyChain = run.catch(() => {}); // a failure must not wedge the queue
+export function restoreFlowCalibrationBaseline() {
+    const run = applyChain.then(() => applyNow());
+    applyChain = run.catch(() => {});
     return run;
 }
 
-async function applyNow(profileId) {
-    if (profileId !== requestedProfileId) return null; // a newer switch owns the machine
+async function applyNow() {
     try {
         const { getReaSettings, setReaSettings } = await apiClient();
-        const [current, state] = await Promise.all([getReaSettings(), loadState(), ensureProfileOverridesLoaded()]);
-        const override = profileId ? getProfileOverride(profileId) : null;
-        const result = resolveFlowCalibration({ current, state, override: override || null });
+        const [current, state] = await Promise.all([getReaSettings(), loadState()]);
+        const result = resolveFlowCalibration({ current, state, override: null });
 
         if (result.write) {
             await setReaSettings(result.desired);
-            logger.info(`Flow calibration for ${profileId || 'no profile'}:`, result.desired);
+            logger.info('Flow calibration restored:', result.desired);
         }
         if (!state || !sameFlowCalibration(state.baseline, result.state.baseline)
             || !sameFlowCalibration(state.applied, result.state.applied)) {
@@ -164,20 +143,7 @@ async function applyNow(profileId) {
         }
         return result;
     } catch (e) {
-        // A calibration that cannot be pushed must not break a profile switch.
-        logger.warn('Failed to apply flow calibration:', e);
+        logger.warn('Failed to restore flow calibration:', e);
         return null;
-    }
-}
-
-/** The baseline the machine falls back to — for the editor's "global" hint. */
-export async function getFlowCalibrationBaseline() {
-    try {
-        const { getReaSettings } = await apiClient();
-        const [current, state] = await Promise.all([getReaSettings(), loadState()]);
-        return resolveFlowCalibration({ current, state, override: null }).baseline;
-    } catch (e) {
-        logger.warn('Failed to read flow calibration baseline:', e);
-        return { ...FLOW_CAL_DEFAULTS };
     }
 }
