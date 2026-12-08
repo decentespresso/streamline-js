@@ -34,12 +34,15 @@ export function isPluginSettingVisible(schema) {
 // null for the dashboard); `view` selects a screen inside the plugin's own UI.
 // `embedTheme` ('light' | 'dark') is for an overlay frame: the page gets
 // `embed=1&theme=` and no `returnTo`, since closing is a message, not a navigation.
-export function pluginUiUrl(plugin, apiBaseUrl, currentUrl, { view = '', returnPage = 'settings', embedTheme = '' } = {}) {
+// `embedLang` (a BCP-47 tag) goes with it as `lang=`, so the page can follow the
+// skin's language rather than the browser's.
+export function pluginUiUrl(plugin, apiBaseUrl, currentUrl, { view = '', returnPage = 'settings', embedTheme = '', embedLang = '' } = {}) {
     const endpoints = Array.isArray(plugin?.api) ? plugin.api : [];
     if (!endpoints.some(e => e?.type === 'http' && e?.id === 'ui')) return null;
     const uiUrl = `${apiBaseUrl}/plugins/${encodeURIComponent(plugin.id)}/ui`;
     const params = [];
     if (embedTheme) params.push('embed=1', `theme=${embedTheme === 'light' ? 'light' : 'dark'}`);
+    if (embedTheme && embedLang) params.push(`lang=${encodeURIComponent(embedLang)}`);
     if (currentUrl && !embedTheme) {
         try {
             const returnTo = new URL(currentUrl);

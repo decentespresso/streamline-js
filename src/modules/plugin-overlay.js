@@ -25,7 +25,8 @@
 
 import { API_BASE_URL } from './api.js';
 import { logger } from './logger.js';
-import { getTranslation } from './i18n.js';
+import { getTranslation, getCurrentLanguage } from './i18n.js';
+import { languageTag } from './i18n-parser.js';
 import { parseNumpadInput, fitOverlaySize, embeddedPageUrl } from './plugin-surfaces.js';
 import { pluginUiUrl } from '../settings/plugin-view.js';
 
@@ -58,7 +59,7 @@ const overlayTheme = () => document.documentElement.getAttribute('data-theme') =
 
 export function openPluginOverlay(plugin, action, pageUrl, { context = null, ...hooks } = {}) {
     if (closeCurrent) return;
-    const src = withContext(pluginUiUrl(plugin, API_BASE_URL, null, { view: action.view, embedTheme: overlayTheme() }), context);
+    const src = withContext(pluginUiUrl(plugin, API_BASE_URL, null, { view: action.view, embedTheme: overlayTheme(), embedLang: languageTag(getCurrentLanguage()) }), context);
     if (!src) return;
     showOverlay(src, pageUrl, { ...hooks, plugin, action, title: plugin.name || plugin.id, requireReady: true });
 }

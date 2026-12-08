@@ -9,7 +9,8 @@
 import { getScaleReading, getEspressoEndedAt, getPlugins, callPluginEndpoint, connectPluginPush, closePluginPush, API_BASE_URL, currentMachineState, restoreDisplay, dimDisplay } from './api.js';
 import { isMachineAsleep } from './screensaver-policy.js';
 import { logger } from './logger.js';
-import { getTranslation, fitTelemetry } from './i18n.js';
+import { getTranslation, fitTelemetry, getCurrentLanguage } from './i18n.js';
+import { languageTag } from './i18n-parser.js';
 import { parseSkinAnswer, skinPlugins, callableEndpoint, liveEndpoint, pushWants, createPushCoalescer,
     nextStepSize, resolveStepSize, formatStepSize, STEPSIZE_MAX, fitNumpadValue, SURFACE_SIZES, SYNC_TILES, scaleDoseFor, pickScreensaverPanel } from './plugin-surfaces.js';
 import { openPluginOverlay, withContext } from './plugin-overlay.js';
@@ -722,7 +723,7 @@ function render(rawEntries) {
         }
     }
     const panel = pickScreensaverPanel(entries);
-    const panelUrl = panel && pluginUiUrl(panel.plugin, API_BASE_URL, null, { view: panel.surface.action.view, returnPage: null, embedTheme: 'dark' });
+    const panelUrl = panel && pluginUiUrl(panel.plugin, API_BASE_URL, null, { view: panel.surface.action.view, returnPage: null, embedTheme: 'dark', embedLang: languageTag(getCurrentLanguage()) });
     setScreensaverPanel(panelUrl ? { url: panelUrl, label: panel.surface.label } : null);
     const stripEntry = mainHidden ? null : entries.find(e => e.surface.kind === 'shot-strip');
     setShotStrip(stripEntry?.surface || null,
@@ -894,6 +895,11 @@ export function initPluginSurfaces() {
     // answer, which hides or restores the steam toggle.
     document.addEventListener('streamline:steamautochange', () => {
         if (lastEntries && !render(lastEntries)) lastKey = '';
+    });
+    // The panel and overlay URLs carry the language, so a new one is drawn again.
+    document.addEventListener('streamline:languagechange', () => {
+        lastKey = '';
+        refreshPluginSurfaces();
     });
     // The screensaver element is built after the first read on a slow boot.
     document.addEventListener('streamline:screensaverready', () => {
