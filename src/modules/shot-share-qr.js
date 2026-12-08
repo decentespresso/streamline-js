@@ -22,6 +22,7 @@ const QR_QUIET_ZONE = 4;
 const QR_MODULE_PX = 8;
 const QR_DISPLAY_PX = 420;
 const DECENT_TS_WINDOW_S = 180;
+const LOG_TAG = '[shot-share]';
 
 let currentShareUrl = null;
 
@@ -102,13 +103,29 @@ async function fetchLocalIp() {
 // rather than guessed from the local record. Nothing here is worth failing the
 // QR code over: no account, no consent, or an older shot outside the window
 // just means the phone page shows no Decent row.
+// Each way out is logged: the row is missing from the phone page for one of
+// half a dozen reasons, and only the trail says which.
 async function resolveDecentShot(shot) {
     try {
-        if (!wasUploadedToDecent(shot)) return null;
+        if (!wasUploadedToDecent(shot)) {
+            logger.audit(`${LOG_TAG} no decent link: shot ${shot.id} is not marked uploaded`);
+            return null;
+        }
         const serial = shotMachineSerial(shot);
         const pulledAt = shotPulledAtSeconds(shot);
         const token = window.__REA_PROXY_TOKEN__;
-        if (!serial || !Number.isInteger(pulledAt) || !token) return null;
+        if (!serial) {
+            logger.audit(`${LOG_TAG} no decent link: shot ${shot.id} has no usable machine serial`);
+            return null;
+        }
+        if (!Number.isInteger(pulledAt)) {
+            logger.audit(`${LOG_TAG} no decent link: shot ${shot.id} has no usable createdAt`);
+            return null;
+        }
+        if (!token) {
+            logger.audit(`${LOG_TAG} no decent link: no skin proxy token (skin not served by decaid?)`);
+            return null;
+        }
         const query = new URLSearchParams({
             sn: serial,
             from: String(pulledAt - DECENT_TS_WINDOW_S),
@@ -116,13 +133,23 @@ async function resolveDecentShot(shot) {
             limit: '50',
             preview: '0',
         });
+        logger.audit(`${LOG_TAG} decent lookup: sn ${serial}, window ${pulledAt - DECENT_TS_WINDOW_S}-${pulledAt + DECENT_TS_WINDOW_S}`);
         const response = await fetch(`${API_BASE_URL}/account/proxy/support/api/shots?${query}`, {
             headers: { Authorization: `Bearer ${token}` },
         });
-        if (!response.ok) return null;
+        if (!response.ok) {
+            logger.audit(`${LOG_TAG} no decent link: proxy answered HTTP ${response.status}`);
+            return null;
+        }
         const body = await response.json();
-        const ts = findDecentShotTs(body?.shots, shot.id);
-        return Number.isInteger(ts) ? { serial, ts } : null;
+        const rows = Array.isArray(body?.shots) ? body.shots : [];
+        const ts = findDecentShotTs(rows, shot.id);
+        if (!Number.isInteger(ts)) {
+            logger.audit(`${LOG_TAG} no decent link: ${rows.length} shot(s) in the window, none with id ${shot.id} (ids: ${rows.map(row => row?.id).join(', ') || 'none'})`);
+            return null;
+        }
+        logger.audit(`${LOG_TAG} decent link: shot ${shot.id} is ${serial}/${ts}`);
+        return { serial, ts };
     } catch (error) {
         logger.warn('Could not resolve the Decent share link for this shot:', error);
         return null;
@@ -131,7 +158,11 @@ async function resolveDecentShot(shot) {
 
 export async function openShotShareQr(shot) {
     const shotId = shot?.id;
-    if (!shotId) return;
+    if (!shotId) {
+        logger.audit(`${LOG_TAG} nothing to share: the selected shot has no id`);
+        return;
+    }
+    logger.audit(`${LOG_TAG} sharing shot ${shotId}, uploaded=${wasUploadedToDecent(shot)}, serial=${shotMachineSerial(shot) ?? 'none'}`);
     let url = null;
     try {
         const [host, decent] = await Promise.all([fetchLocalIp(), resolveDecentShot(shot)]);
@@ -145,6 +176,7 @@ export async function openShotShareQr(shot) {
         return;
     }
     currentShareUrl = url;
+    logger.audit(`${LOG_TAG} share link: ${url}`);
 
     const dialog = ensureDialog();
     dialog.querySelector('#shot-share-qr-title').textContent = getTranslation('Download this shot');

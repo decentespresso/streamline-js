@@ -45,6 +45,11 @@
         .decent { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
         .decent h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 10px; }
         .note { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+        details { margin-top: 24px; color: var(--muted); font-size: 13px; }
+        details summary { cursor: pointer; padding: 6px 0; }
+        #log { margin: 8px 0 0; padding: 12px; background: var(--box); border: 1px solid var(--line);
+               border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+               font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; }
         .err { color: #ff97a1; }
         [hidden] { display: none !important; }
     </style>
@@ -70,6 +75,11 @@
         <a class="btn" id="decent-png" href="#" style="margin-top:10px">Graph PNG from decentespresso.com</a>
         <p class="note">Works once this shot is shared from your Decent account.</p>
     </div>
+
+    <details>
+        <summary>Diagnostics</summary>
+        <pre id="log"></pre>
+    </details>
 </div>
 
 <script type="module">
@@ -92,7 +102,15 @@ const shotId = params.get('shot');
 
 const el = (id) => document.getElementById(id);
 
+// A phone has no console worth reaching, so the trail is on the page, behind
+// a fold. Same lines also go to console.log for a desktop or an attached CDP.
+function log(message) {
+    console.log(`[share] ${message}`);
+    el('log').textContent += `${message}\n`;
+}
+
 function fail(message) {
+    log(`FAILED: ${message}`);
     el('title').textContent = 'Nothing to share';
     el('subtitle').textContent = '';
     el('error').textContent = message;
@@ -188,14 +206,24 @@ function drawChart(series) {
 function showDecentRow() {
     const serial = params.get('sn');
     const ts = Number(params.get('dts'));
+    if (!serial || !params.get('dts')) {
+        log('decent row: hidden, the link carries no sn/dts (the tablet could not resolve this shot)');
+        return;
+    }
     const urls = decentShotUrls(serial, Number.isInteger(ts) ? ts : null);
-    if (!urls) return;
+    if (!urls) {
+        log(`decent row: hidden, unusable sn="${serial}" dts="${params.get('dts')}"`);
+        return;
+    }
     el('decent-page').href = urls.page;
     el('decent-png').href = urls.png;
     el('decent').hidden = false;
+    log(`decent row: ${urls.page}`);
 }
 
 async function main() {
+    log(`page ${location.href}`);
+    log(`api ${API_BASE_URL}`);
     if (!shotId) {
         fail('This link carries no shot id. Long-press the shot history on the tablet and scan the code again.');
         return;
@@ -203,6 +231,7 @@ async function main() {
     let shot;
     try {
         const response = await fetch(`${API_BASE_URL}/shots/${encodeURIComponent(shotId)}`);
+        log(`GET /shots/${shotId} -> HTTP ${response.status}`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         shot = await response.json();
     } catch (error) {
@@ -227,27 +256,37 @@ async function main() {
         stat('time', series.duration ? `${series.duration.toFixed(1)} s` : null),
     ].join('');
 
+    log(`shot ${shot.id}: ${measurements.length} measurement(s), ${series.pressure.length} pour frame(s), profile "${profile?.title ?? 'none'}"`);
+    log(`createdAt ${shot.createdAt ?? 'none'}, timestamp ${shot.timestamp ?? 'none'}, uploaded_to_decent ${shot.annotations?.extras?.uploaded_to_decent ?? 'no'}, serial ${shot.workflow?.machine?.serialNumber ?? 'none'}`);
+
     let chart = null;
     if (measurements.length) {
         chart = drawChart(series);
     } else {
         el('chart').hidden = true;
         el('download-png').disabled = true;
+        log('chart: hidden, this record carries no measurements');
     }
 
     const stem = shotShareFilenameStem(shot);
-    el('download-shot').addEventListener('click', () => saveJson(`${stem}.json`, shot));
+    el('download-shot').addEventListener('click', () => {
+        log(`download ${stem}.json`);
+        saveJson(`${stem}.json`, shot);
+    });
     el('download-profile').addEventListener('click', () => {
         if (!profile) {
             el('download-profile').textContent = 'This shot kept no profile';
+            log('download profile: this record carries no profile');
             return;
         }
+        log(`download ${stem}-profile.json`);
         saveJson(`${stem}-profile.json`, profile);
     });
     el('download-png').addEventListener('click', () => {
         if (!chart) return;
         const dataUrl = chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#0f1116' });
         const bytes = Uint8Array.from(atob(dataUrl.split(',')[1]), char => char.charCodeAt(0));
+        log(`download ${stem}.png (${Math.round(bytes.length / 1024)} KB)`);
         save(`${stem}.png`, new Blob([bytes], { type: 'image/png' }));
     });
 
