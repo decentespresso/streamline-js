@@ -14,7 +14,7 @@ import {
 
 const shot = {
     id: 'shot-123',
-    timestamp: '2026-11-25T17:16:54.000Z',
+    createdAt: '2026-11-25T17:16:54.000Z',
     workflow: {
         name: 'Morning',
         machine: { serialNumber: '12760' },
@@ -53,8 +53,10 @@ test('a mock machine has no Decent account behind it', () => {
     assert.equal(shotMachineSerial({}), null);
 });
 
-test('shot second comes from the record, falling back to the first frame', () => {
+test('shot second comes from the UTC stamp, falling back to the first frame', () => {
     assert.equal(shotPulledAtSeconds(shot), 1795627014);
+    // `timestamp` is naive local time, so createdAt wins when both are present.
+    assert.equal(shotPulledAtSeconds({ ...shot, timestamp: '2026-11-25T09:16:54.000' }), 1795627014);
     assert.equal(shotPulledAtSeconds({ measurements: shot.measurements }), 1795627018);
     assert.equal(shotPulledAtSeconds({}), null);
 });

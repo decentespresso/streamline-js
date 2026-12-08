@@ -27,8 +27,10 @@ export function shotMachineSerial(shot) {
     return String(serial);
 }
 
+// createdAt first: decaid writes it as a UTC instant, while `timestamp` is a
+// naive local-time string that any other device would parse into its own zone.
 export function shotPulledAtSeconds(shot) {
-    const stamp = shot?.timestamp || shot?.createdAt;
+    const stamp = shot?.createdAt || shot?.timestamp;
     const parsed = stamp ? Date.parse(stamp) : NaN;
     if (!Number.isNaN(parsed)) return Math.floor(parsed / 1000);
     const first = shot?.measurements?.[0]?.machine?.timestamp;
