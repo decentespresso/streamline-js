@@ -73,3 +73,7 @@ export function shotShareFilenameStem(shot) {
     const slug = String(title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
     return slug ? `${stamp}-${slug}` : stamp;
 }
+
+export function decentShareSupportedFromStatus(status) {
+    return status !== 403;
+}

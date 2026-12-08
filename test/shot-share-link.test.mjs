@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
     buildShotShareUrl,
+    decentShareSupportedFromStatus,
     decentShotUrls,
     findDecentShotTs,
     shotMachineSerial,
@@ -92,4 +93,14 @@ test('the profile travels without the measurements', () => {
 test('download filenames carry the shot time and profile', () => {
     assert.equal(shotShareFilenameStem(shot), '2026-11-25-17-16-54-adaptive-v3');
     assert.equal(shotShareFilenameStem({ timestamp: '2026-11-25T17:16:54.000Z' }), '2026-11-25-17-16-54-shot');
+});
+
+test('a 403 from the share probe means this decaid cannot share a shot', () => {
+    assert.equal(decentShareSupportedFromStatus(403), false);
+});
+
+test('any other share-probe status counts as supported', () => {
+    for (const status of [200, 400, 401, 404, 500]) {
+        assert.equal(decentShareSupportedFromStatus(status), true);
+    }
 });

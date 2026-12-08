@@ -6,6 +6,7 @@ import { showToast } from './ui.js';
 import { API_BASE_URL } from './api.js';
 import {
     buildShotShareUrl,
+    decentShareSupportedFromStatus,
     findDecentShotTs,
     shotMachineSerial,
     shotPulledAtSeconds,
@@ -24,7 +25,10 @@ const QR_DISPLAY_PX = 420;
 const DECENT_PAGE_SIZE = 1000;
 const LOG_TAG = '[shot-share]';
 
+const OPEN_IN_BROWSER_ICON = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>';
+
 let currentShareUrl = null;
+let decentShareSupport = null;
 
 function renderQrToCanvas(qr, canvas) {
     const modules = qr.size + QR_QUIET_ZONE * 2;
@@ -58,7 +62,12 @@ function ensureDialog() {
             <canvas id="shot-share-qr-canvas" class="bg-white rounded-[8px]" style="image-rendering:pixelated;"></canvas>
             <p id="shot-share-qr-hint" style="font-size:16px; color:var(--low-contrast-white); text-align:center; margin:0"></p>
             <p id="shot-share-qr-url" style="font-size:16px; color:var(--text-primary); text-align:center; margin:0; word-break:break-all"></p>
-            <button id="shot-share-qr-copy" type="button" style="font-size:18px; font-weight:700; color:var(--text-primary); background:transparent; border:1px solid var(--profile-button-outline-color); border-radius:999px; padding:8px 24px">Copy</button>
+            <div class="flex items-center gap-3">
+                <button id="shot-share-qr-copy" type="button" style="font-size:18px; font-weight:700; color:var(--text-primary); background:transparent; border:1px solid var(--profile-button-outline-color); border-radius:999px; padding:8px 24px">Copy</button>
+                <button id="shot-share-qr-open" type="button" style="display:flex; align-items:center; justify-content:center; color:var(--text-primary); background:transparent; border:1px solid var(--profile-button-outline-color); border-radius:999px; width:46px; height:46px">
+                    ${OPEN_IN_BROWSER_ICON}
+                </button>
+            </div>
         </div>
         <form method="dialog" class="modal-backdrop"><button>close</button></form>`;
     document.body.append(dialog);
@@ -71,6 +80,12 @@ function ensureDialog() {
             if (currentShareUrl) window.location.assign(currentShareUrl);
         });
     }
+    const openBtn = dialog.querySelector('#shot-share-qr-open');
+    openBtn.title = getTranslation('Tap here to open the shot in the system browser');
+    openBtn.setAttribute('aria-label', openBtn.title);
+    openBtn.addEventListener('click', () => {
+        if (currentShareUrl) window.location.assign(currentShareUrl);
+    });
     const copyBtn = dialog.querySelector('#shot-share-qr-copy');
     copyBtn.addEventListener('click', async () => {
         if (!currentShareUrl) return;
@@ -105,6 +120,22 @@ async function fetchLocalIp() {
 // just means the phone page shows no Decent row.
 // Each way out is logged: the row is missing from the phone page for one of
 // half a dozen reasons, and only the trail says which.
+async function decentShareIsSupported(token) {
+    if (decentShareSupport !== null) return decentShareSupport;
+    try {
+        const response = await fetch(`${API_BASE_URL}/account/proxy/support/api/shot_share?action=share`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        decentShareSupport = decentShareSupportedFromStatus(response.status);
+        logger.audit(`${LOG_TAG} decent share capability: HTTP ${response.status} -> ${decentShareSupport ? 'supported' : 'not supported by this decaid'}`);
+    } catch (error) {
+        decentShareSupport = false;
+        logger.warn('Could not check whether decaid can share a shot:', error);
+    }
+    return decentShareSupport;
+}
+
 async function resolveDecentShot(shot) {
     try {
         if (!wasUploadedToDecent(shot)) {
@@ -148,6 +179,10 @@ async function resolveDecentShot(shot) {
             const newest = rows[0];
             logger.audit(`${LOG_TAG} no decent link: id ${shot.id} not among the newest ${rows.length} of ${body?.total ?? '?'} shot(s) for this machine` +
                 (newest ? ` (newest is ${newest.id} at ts ${newest.ts}, local createdAt ${pulledAt})` : ''));
+            return null;
+        }
+        if (!await decentShareIsSupported(token)) {
+            logger.audit(`${LOG_TAG} no decent link: this decaid cannot share a shot yet`);
             return null;
         }
         logger.audit(`${LOG_TAG} decent link: shot ${shot.id} is ${serial}/${ts}`);
