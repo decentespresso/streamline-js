@@ -301,8 +301,9 @@ A `screensaver-panel` shows the plugin's `ui` page on the screensaver itself, fo
 - It exists only while the saver is up. The frame is created when the saver appears and removed (its `src` cleared) when it hides, so nothing of the page runs while the machine is awake.
 - It is framed like an overlay: `embed=1&theme=dark` on the `ui` URL, sandbox `allow-scripts allow-same-origin allow-forms`. A skin on another origin than Decaid needs the `frame-ancestors` header described under Actions.
 - The frame stays invisible until it has loaded. If it has not loaded after 5 seconds it is removed and the normal saver stays.
-- While the panel is shown, the saver's clock and the browser-mode dim layer are hidden; the page draws its own. Image and black savers both take a panel; the panel covers the image.
+- The browser-mode dim layer goes as soon as the frame is made, and the saver's clock once the page has loaded; the page draws its own. A panel that never loads leaves the ordinary dimmed saver. Image and black savers both take a panel; the panel covers the image.
 - A `screensaver-button` is still drawn over it.
+- It does not change the display's brightness. The panel is read at the saver brightness set under Screen Saver settings; raise that if a panel should be readable across the room.
 
 A minimal plugin answer that puts its page on the saver:
 
