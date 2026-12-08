@@ -21,7 +21,7 @@ const DIALOG_ID = 'shot-share-qr-modal';
 const QR_QUIET_ZONE = 4;
 const QR_MODULE_PX = 8;
 const QR_DISPLAY_PX = 420;
-const DECENT_TS_WINDOW_S = 180;
+const DECENT_PAGE_SIZE = 1000;
 const LOG_TAG = '[shot-share]';
 
 let currentShareUrl = null;
@@ -118,22 +118,19 @@ async function resolveDecentShot(shot) {
             logger.audit(`${LOG_TAG} no decent link: shot ${shot.id} has no usable machine serial`);
             return null;
         }
-        if (!Number.isInteger(pulledAt)) {
-            logger.audit(`${LOG_TAG} no decent link: shot ${shot.id} has no usable createdAt`);
-            return null;
-        }
         if (!token) {
             logger.audit(`${LOG_TAG} no decent link: no skin proxy token (skin not served by decaid?)`);
             return null;
         }
+        // Newest-first page, no time window: the server's `ts` is its own, and
+        // a window built from the local clock missed every row on a tablet
+        // east of UTC (#217). Matching by shot id needs no clock at all.
         const query = new URLSearchParams({
             sn: serial,
-            from: String(pulledAt - DECENT_TS_WINDOW_S),
-            to: String(pulledAt + DECENT_TS_WINDOW_S),
-            limit: '50',
+            limit: String(DECENT_PAGE_SIZE),
             preview: '0',
         });
-        logger.audit(`${LOG_TAG} decent lookup: sn ${serial}, window ${pulledAt - DECENT_TS_WINDOW_S}-${pulledAt + DECENT_TS_WINDOW_S}`);
+        logger.audit(`${LOG_TAG} decent lookup: sn ${serial}, newest ${DECENT_PAGE_SIZE}`);
         const response = await fetch(`${API_BASE_URL}/account/proxy/support/api/shots?${query}`, {
             headers: { Authorization: `Bearer ${token}` },
         });
@@ -145,7 +142,12 @@ async function resolveDecentShot(shot) {
         const rows = Array.isArray(body?.shots) ? body.shots : [];
         const ts = findDecentShotTs(rows, shot.id);
         if (!Number.isInteger(ts)) {
-            logger.audit(`${LOG_TAG} no decent link: ${rows.length} shot(s) in the window, none with id ${shot.id} (ids: ${rows.map(row => row?.id).join(', ') || 'none'})`);
+            // What the account holds decides what to tell the user: nothing at
+            // all means the upload never landed, while a newest row with a
+            // different id means this shot in particular is missing.
+            const newest = rows[0];
+            logger.audit(`${LOG_TAG} no decent link: id ${shot.id} not among the newest ${rows.length} of ${body?.total ?? '?'} shot(s) for this machine` +
+                (newest ? ` (newest is ${newest.id} at ts ${newest.ts}, local createdAt ${pulledAt})` : ''));
             return null;
         }
         logger.audit(`${LOG_TAG} decent link: shot ${shot.id} is ${serial}/${ts}`);

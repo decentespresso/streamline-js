@@ -35,8 +35,9 @@ jobs:
           #
           # Layout note: index.html at repo root references src/css, src/modules,
           # src/profiles, src/settings, src/ui — so we ship src/ as-is, not the
-          # individual subfolders.
-          for path in index.html skin-manifest.json src; do
+          # individual subfolders. share.html is the second entry point: the
+          # phone opens it directly from the QR code, so it ships too.
+          for path in index.html share.html skin-manifest.json src; do
             if [ -e "$path" ]; then
               cp -r "$path" dist/
             else
