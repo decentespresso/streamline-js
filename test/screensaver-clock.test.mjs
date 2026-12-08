@@ -280,6 +280,11 @@ test('the screensaver panel frame is created only while the saver is up, lets ta
     assert.match(sync, /pointer-events:none/);
     assert.match(sync, /sandbox', 'allow-scripts allow-same-origin allow-forms'/);
     assert.match(sync, /SCREENSAVER_PANEL_LOAD_MS/);
+    assert.match(sync, /screensaverDimOverlay\.style\.display = 'none';[\s\S]*?insertBefore/,
+        'the dim layer goes before the frame is inserted, so no dim frame is painted over the panel');
+    const remove = source.match(/function _removeScreensaverPanelFrame\(\) \{[\s\S]*?\r?\n\}/)?.[0];
+    assert.match(remove, /hadFrame && screensaverActive/,
+        'a panel that never loaded gives the dim layer back');
     assert.match(source, /export function hideScreensaver\(\) \{[\s\S]*?screensaverActive = false;[\s\S]*?_syncScreensaverPanel\(\);/);
     assert.match(source, /export function activateScreensaver\(\) \{[\s\S]*?_syncScreensaverPanel\(\);[\s\S]*?return;/);
 });

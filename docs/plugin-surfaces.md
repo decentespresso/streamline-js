@@ -293,7 +293,6 @@ A `screensaver-button` is drawn at the top centre of the screensaver, for a plug
 - Pressing it brings the panel back to the user's brightness (display only) so the page can be read. With `overlay`, closing the dialog dims the panel again if the machine is still asleep. With `page`, the skin is left; on return the first snapshot raises the saver and dims again, and boot sends no wake.
 - It sits at the top right of the saver and is shown on every saver, the image saver and the black screen.
 
-
 ## Screensaver panel
 
 A `screensaver-panel` shows the plugin's `ui` page on the screensaver itself, for a page meant to be looked at while the machine sleeps (statistics, a clock of its own, the water level). It takes an `open` action only; `view` is passed to the page, `presentation` is ignored.
@@ -317,6 +316,7 @@ A minimal plugin answer that puts its page on the saver:
 ```
 
 The page is an ordinary plugin `ui` page. Keep it light: it runs for hours on a tablet that also drives the machine, so prefer static content and slow CSS animations (`transform`/`opacity`, ideally with `steps()`) over continuous redraws.
+
 ## Telemetry label
 
 A `telemetry-label` renames the "Puck" label in the main page's telemetry row:

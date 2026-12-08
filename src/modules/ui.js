@@ -1944,6 +1944,7 @@ export function setScreensaverPanel(panel) {
 function _removeScreensaverPanelFrame() {
     clearTimeout(screensaverPanelTimer);
     screensaverPanelTimer = null;
+    const hadFrame = !!screensaverPanelFrame;
     if (screensaverPanelFrame) {
         screensaverPanelFrame.src = 'about:blank';
         screensaverPanelFrame.remove();
@@ -1951,10 +1952,10 @@ function _removeScreensaverPanelFrame() {
     }
     if (screensaverPanelShown) {
         screensaverPanelShown = false;
-        if (screensaverActive && screensaverDimOverlay) {
-            screensaverDimOverlay.style.display = isBlackScreenSaver() || isInWebView() ? 'none' : 'block';
-        }
         _syncScreensaverClock();
+    }
+    if (hadFrame && screensaverActive && screensaverDimOverlay) {
+        screensaverDimOverlay.style.display = isBlackScreenSaver() || isInWebView() ? 'none' : 'block';
     }
 }
 
@@ -1981,7 +1982,6 @@ function _syncScreensaverPanel() {
         screensaverPanelTimer = null;
         frame.style.opacity = '1';
         screensaverPanelShown = true;
-        if (screensaverDimOverlay) screensaverDimOverlay.style.display = 'none';
         _syncScreensaverClock();
     }, { once: true });
     screensaverPanelTimer = setTimeout(() => {
@@ -1990,6 +1990,7 @@ function _syncScreensaverPanel() {
         _removeScreensaverPanelFrame();
     }, SCREENSAVER_PANEL_LOAD_MS);
     screensaverPanelFrame = frame;
+    if (screensaverDimOverlay) screensaverDimOverlay.style.display = 'none';
     screensaverElement.insertBefore(frame, screensaverElement.firstChild);
     frame.src = screensaverPanel.url;
 }
@@ -2186,7 +2187,7 @@ export function activateScreensaver() {
     screensaverCurrentIndex = 0;
     _applyScreensaverImage();
     if (screensaverDimOverlay) {
-        screensaverDimOverlay.style.display = isInWebView() || screensaverPanelShown ? 'none' : 'block';
+        screensaverDimOverlay.style.display = isInWebView() ? 'none' : 'block';
     }
     screensaverElement.style.display = 'flex';
     screensaverActive = true;
