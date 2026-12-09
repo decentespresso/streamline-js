@@ -30,6 +30,15 @@ test('an overlay link carries embed and theme, and no returnTo', () => {
     assert.ok(buildPluginUiUrl(plugin, 'http://x:8080/api/v1', null, { embedTheme: 'nonsense' }).includes('theme=dark'));
 });
 
+test('an embedded page gets the skin language as lang, a page link does not', () => {
+    const plugin = { id: 'p.reaplugin', api: [{ id: 'ui', type: 'http' }] };
+    assert.equal(
+        buildPluginUiUrl(plugin, 'http://x:8080/api/v1', null, { embedTheme: 'dark', embedLang: 'de-AT' }),
+        'http://x:8080/api/v1/plugins/p.reaplugin/ui?embed=1&theme=dark&lang=de-AT',
+    );
+    assert.ok(!buildPluginUiUrl(plugin, 'http://x:8080/api/v1', 'http://skin/', { embedLang: 'de' }).includes('lang='));
+});
+
 test('the link is built off the configured bridge host, not a literal localhost', () => {
     const url = pluginUiUrl({ id: 'dye2.reaplugin', api: [{ id: 'ui', type: 'http' }] });
     assert.ok(url.startsWith('http://x:8080/api/v1/'));

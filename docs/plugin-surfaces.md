@@ -299,7 +299,7 @@ A `screensaver-panel` shows the plugin's `ui` page on the screensaver itself, fo
 
 - Taps go through it. The frame has `pointer-events: none`, so every tap lands on the saver and wakes the machine exactly as without a panel. The page cannot take input and can never stand between the user and waking.
 - It exists only while the saver is up. The frame is created when the saver appears and removed (its `src` cleared) when it hides, so nothing of the page runs while the machine is awake.
-- It is framed like an overlay: `embed=1&theme=dark` on the `ui` URL, sandbox `allow-scripts allow-same-origin allow-forms`. A skin on another origin than Decaid needs the `frame-ancestors` header described under Actions.
+- It is framed like an overlay: `embed=1&theme=dark&lang=<tag>` on the `ui` URL, sandbox `allow-scripts allow-same-origin allow-forms`. A skin on another origin than Decaid needs the `frame-ancestors` header described under Actions.
 - The frame stays invisible until it has loaded. If it has not loaded after 5 seconds it is removed and the normal saver stays.
 - The browser-mode dim layer goes as soon as the frame is made, and the saver's clock once the page has loaded; the page draws its own. A panel that never loads leaves the ordinary dimmed saver. Image and black savers both take a panel; the panel covers the image.
 - A `screensaver-button` is still drawn over it.
@@ -443,7 +443,7 @@ An invalid action drops the action only; the surface still shows, inert.
   `returnTo`) or `overlay`; anything else behaves as `page`.
 
   **`overlay`** shows your `ui` page in an iframe in a dialog over the dashboard, so the user never leaves it.
-  The frame URL is your `ui` endpoint with `embed=1&theme=light|dark` (and `view` when given), without `returnTo`.
+  The frame URL is your `ui` endpoint with `embed=1&theme=light|dark&lang=<tag>` (and `view` when given), without `returnTo`. `lang` is the skin's language as a BCP-47 tag (`de`, `zh-TW`), which can differ from the browser's.
   Your page must:
 
   - post `window.parent.postMessage({ type: 'streamline:ready' }, '*')` once loaded. If the skin has not seen
