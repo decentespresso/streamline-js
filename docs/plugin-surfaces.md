@@ -443,7 +443,7 @@ An invalid action drops the action only; the surface still shows, inert.
   `returnTo`) or `overlay`; anything else behaves as `page`.
 
   **`overlay`** shows your `ui` page in an iframe in a dialog over the dashboard, so the user never leaves it.
-  The frame URL is your `ui` endpoint with `embed=1&theme=light|dark&lang=<tag>` (and `view` when given), without `returnTo`. `lang` is the skin's language as a BCP-47 tag (`de`, `zh-TW`), which can differ from the browser's.
+  The frame URL is your `ui` endpoint with `embed=1&theme=light|dark&lang=<tag>` (and `view` when given), without `returnTo`. `lang` is the skin's language as a BCP-47 tag (`de`, `zh-hans`, `zh-hant`, `ko`), which can differ from the browser's. It comes from the translation sheet's column name, so match it case-insensitively and fall back on the primary subtag rather than expecting a region.
   Your page must:
 
   - post `window.parent.postMessage({ type: 'streamline:ready' }, '*')` once loaded. If the skin has not seen
