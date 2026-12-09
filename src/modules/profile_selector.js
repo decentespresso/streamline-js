@@ -1,13 +1,13 @@
 import { profileChanges, stepsDiffer } from './profile-version-diff.js';
 import { countLookAlikeTitles, isLookAlike } from './profile-look-alike.js';
-import { init as initProfileManager, unhideProfile,availableProfiles, assignProfile, setActiveProfile, getActiveProfileId, translateProfileTitle, deleteOrHideProfile, loadAssignments, verifyProfileChange, applyWorkflowToMainPageUI, withSavedBrewTemp, duplicateProfileAsDraft, deleteProfileDraft, applySavedSteamSettings } from './profileManager.js';
+import { init as initProfileManager, unhideProfile,availableProfiles, assignProfile, setActiveProfile, getActiveProfileId, translateProfileTitle, deleteOrHideProfile, loadAssignments, verifyProfileChange, applyWorkflowToMainPageUI, withSavedBrewTemp, duplicateProfileAsDraft, deleteProfileDraft, applySavedSteamSettings, remapFavorite, sendProfileRecordToMachine } from './profileManager.js';
 import { resolveProfileKeyByTitle } from './active-profile.js';
 import { openDB } from './idb.js';
 import { logger } from './logger.js';
 import { initResizablePanels, showToast, initFullscreenHandler, updateProfileName, setupPressAndHold, flashIconButton } from './ui.js';
 import { sendProfile, getWorkflow, updateWorkflow, deleteProfile, updateProfileVisibility, getProfileLineage } from './api.js';
 import { profileSendBlocked, setPendingProfileSend } from './profile-send-gate.js';
-import { profileSwitchDial } from './profile-overrides.js';
+import { profileSwitchDial, getProfileOverride, saveProfileOverride, clearProfileOverride } from './profile-overrides.js';
 import { recipeIdPatch } from './dye-selection.js';
 import { currentMachineState } from './api.js';
 import { initChart, plotProfile } from './chart.js';
@@ -182,6 +182,11 @@ function renderStepStrip(currentProfile, changes) {
 function renderChangeTable(changes) {
     const table = el('div', 'grid grid-cols-[minmax(0,1fr)_auto_auto_auto] gap-x-[20px] gap-y-[10px] items-baseline w-full text-[20px] tabular-nums');
     const cell = (className, text) => table.appendChild(el('div', className, text));
+    const HEADER_CELL = 'text-[18px] font-semibold uppercase tracking-[1px] text-[var(--low-contrast-white)]';
+    cell('', '');
+    cell(`${HEADER_CELL} text-right`, getTranslation('Current'));
+    cell('', '');
+    cell(HEADER_CELL, getTranslation('After reset'));
     const heading = (text) => cell('col-span-4 pt-[14px] first:pt-0 text-[22px] font-semibold text-[var(--text-primary)]', text);
     const value = (text) => (text === 'None' ? getTranslation('None') : text);
     const row = ({ label, from, to }) => {
@@ -1936,6 +1941,14 @@ export async function initializeProfileSelector() {
             pendingResetTarget = null;
             if (!selectedProfileKey || !target) return;
 
+            // Everything keyed to the record about to be deleted has to move to
+            // the one being restored, exactly as saveProfile's hide+replace does:
+            // the machine keeps running a deleted profile otherwise, and the
+            // favourite slot, wakeProfileId and the tile overrides keep pointing
+            // at an id that no longer resolves.
+            const wasActive = getActiveProfileId() === selectedProfileKey;
+            const carriedOverride = getProfileOverride(selectedProfileKey);
+            const deletedId = selectedProfileKey;
             try {
                 await deleteProfile(selectedProfileKey);
                 delete availableProfiles[selectedProfileKey];
@@ -1947,6 +1960,16 @@ export async function initializeProfileSelector() {
                 }
                 availableProfiles[target.id] = target;
                 selectedProfileKey = availableProfiles[target.id] ? target.id : null;
+                await remapFavorite(deletedId, target.id);
+                if (carriedOverride) {
+                    await saveProfileOverride(target.id, carriedOverride);
+                    await clearProfileOverride(deletedId);
+                }
+                if (wasActive) {
+                    const sent = await sendProfileRecordToMachine(target);
+                    if (sent === 'deferred') showToast(getTranslation('The machine is brewing — this profile loads when the shot ends.'), 4000, 'info');
+                    else if (sent !== 'failed') setActiveProfile(target.id);
+                }
                 renderProfiles();
                 // updateSelectedProfileView expects the rendered DOM element, not the record
                 const nextItem = selectedProfileKey

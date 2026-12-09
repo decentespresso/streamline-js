@@ -235,3 +235,125 @@ test('a version carrying the current title adds no redundant title line', async 
     d.cancelBtn.fire('click');
     await d.promise;
 });
+
+// ── Which way the change rows read, and the column headings ────────────────
+// The picker previews a reversal, so a row is "<what the profile holds now> →
+// <what reset puts back>", under CURRENT / AFTER RESET headings. Without the
+// headings the two numbers were just a pair of values with an arrow between.
+
+test('renderVersionDetail diffs from the current profile to the picked version', () => {
+    const detail = source.match(/function renderVersionDetail\([\s\S]*?\n\}/)?.[0];
+    assert.ok(detail, 'renderVersionDetail not found');
+    assert.match(detail, /profileChanges\(currentProfile, version\.profile\)/);
+});
+
+test('a changed field reads current value first, restored value second', () => {
+    const now = profile({ steps: [step({ temperature: 93, seconds: 8 })], target_weight: 40 });
+    const was = profile({ steps: [step({ temperature: 90, seconds: 6 })], target_weight: 36 });
+    const changes = profileChanges(now, was);
+    assert.deepEqual(changes.steps[0].fields.map(f => `${f.label} ${f.from} → ${f.to}`),
+        ['Time 8 s → 6 s', 'Temperature 93 °C → 90 °C']);
+    assert.deepEqual(changes.profile.map(f => `${f.label} ${f.from} → ${f.to}`),
+        ['Stop at weight 40 g → 36 g']);
+});
+
+test('a step the version never had reads as removed by the reset', () => {
+    const now = profile({ steps: [step(), step({ name: 'Second' })] });
+    const was = profile({ steps: [step()] });
+    assert.equal(profileChanges(now, was).steps[0].status, 'removed');
+});
+
+test('the change table is headed CURRENT and AFTER RESET, in that column order', () => {
+    const table = source.match(/function renderChangeTable\([\s\S]*?\n\}/)?.[0];
+    assert.ok(table, 'renderChangeTable not found');
+    const current = table.indexOf("getTranslation('Current')");
+    const after = table.indexOf("getTranslation('After reset')");
+    assert.ok(current > 0 && after > current, 'Current must be emitted before After reset');
+    // Four columns per row: label, from, arrow, to — the headings have to fill
+    // the same four slots or every value lands one cell to the left.
+    const headerCells = table.slice(0, after).match(/\n    cell\(/g) || [];
+    assert.equal(headerCells.length, 4, 'four header cells, one per grid column');
+    assert.ok(table.indexOf("cell('pl-[18px]") > after, 'the headings come before the first value row');
+});
+
+// ── Reset hands the restored record everything the deleted one owned ────────
+// Reset deletes the saved copy and un-hides the chosen version. Without the
+// rest of this, the machine kept running the deleted profile (its content
+// lives in /workflow, which nothing updated), the favourite slot and
+// wakeProfileId still pointed at the dead id, and the dose/yield/grind
+// override stayed in KV under it. saveProfile's hide+replace already does all
+// three; this is the same handoff.
+
+const resetHandler = source.match(/resetConfirmBtn\.addEventListener\('click', async \(\) => \{[\s\S]*?\n        \}\);/)?.[0];
+
+test('the reset handler exists and is the only place that deletes on reset', () => {
+    assert.ok(resetHandler, 'reset confirm handler not found');
+    assert.match(resetHandler, /await deleteProfile\(selectedProfileKey\)/);
+});
+
+test('what was active goes to the machine, and only what was active', () => {
+    assert.match(resetHandler, /const wasActive = getActiveProfileId\(\) === selectedProfileKey;/);
+    assert.ok(resetHandler.indexOf('const wasActive') < resetHandler.indexOf('await deleteProfile'),
+        'the active check must be taken before the delete, or getActiveProfileId() can no longer resolve it');
+    assert.match(resetHandler, /if \(wasActive\) \{[\s\S]*?sendProfileRecordToMachine\(target\)/);
+    assert.match(resetHandler, /setActiveProfile\(target\.id\)/);
+});
+
+test('a brewing machine defers the load instead of dropping it', () => {
+    assert.match(resetHandler, /sent === 'deferred'/);
+});
+
+test('the favourite slot and the tile override follow the restored record', () => {
+    assert.match(resetHandler, /await remapFavorite\(deletedId, target\.id\)/);
+    assert.match(resetHandler, /await saveProfileOverride\(target\.id, carriedOverride\)/);
+    assert.match(resetHandler, /await clearProfileOverride\(deletedId\)/);
+    assert.ok(resetHandler.indexOf('const carriedOverride') < resetHandler.indexOf('await deleteProfile'),
+        'the override has to be read before the record it belongs to is deleted');
+});
+
+test('every handoff is imported, not improvised', () => {
+    const pmImport = source.match(/import \{[\s\S]*?\} from '\.\/profileManager\.js';/)?.[0] ?? '';
+    for (const name of ['remapFavorite', 'sendProfileRecordToMachine', 'getActiveProfileId', 'setActiveProfile']) {
+        assert.ok(pmImport.includes(name), `${name} must come from profileManager.js`);
+    }
+    const ovImport = source.match(/import \{[\s\S]*?\} from '\.\/profile-overrides\.js';/)?.[0] ?? '';
+    for (const name of ['getProfileOverride', 'saveProfileOverride', 'clearProfileOverride']) {
+        assert.ok(ovImport.includes(name), `${name} must come from profile-overrides.js`);
+    }
+});
+
+// ── Version stamps are read in the viewer's own clock ──────────────────────
+// Decaid writes createdAt as naive device-local time ("2026-12-09T11:37:48",
+// no Z and no offset), so a bare stamp has to stay wall-clock: parsing it as
+// UTC would slide every version label by the timezone offset. A stamp that
+// does carry an offset is still converted, which is what makes an imported or
+// future UTC-stamped record read correctly.
+const formatVersionDate = new Function('createdAt',
+    `${source.match(/function formatVersionDate\(createdAt\) \{[\s\S]*?\n\}/)[0]}\nreturn formatVersionDate(createdAt);`);
+
+test('a naive Decaid stamp keeps its wall-clock time', () => {
+    const { day, time } = formatVersionDate('2026-12-09T11:37:48.123456');
+    assert.match(time, /\b11[:.]37\b/, `expected 11:37 local, got ${time}`);
+    assert.match(day, /2026/);
+    assert.match(day, /12|Dec|дек|12月/i);
+});
+
+test('a stamp with an offset is converted, not taken at face value', () => {
+    const base = new Date('2026-12-09T11:37:48Z');
+    const { time } = formatVersionDate('2026-12-09T11:37:48Z');
+    const expected = base.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    assert.equal(time, expected);
+});
+
+test('neither the date nor the time is pinned to one locale or zone', () => {
+    const fn = source.match(/function formatVersionDate\(createdAt\) \{[\s\S]*?\n\}/)[0];
+    assert.match(fn, /toLocaleDateString\(undefined,/);
+    assert.match(fn, /toLocaleTimeString\(undefined,/);
+    assert.doesNotMatch(fn, /timeZone:/, 'a fixed timeZone would show the machine clock, not the reader s');
+    assert.doesNotMatch(fn, /toISOString|getUTC/, 'UTC output would be wrong by the offset on every device');
+});
+
+test('an unparseable stamp renders as nothing rather than Invalid Date', () => {
+    assert.deepEqual(formatVersionDate('not a date'), { day: '', time: '' });
+    assert.deepEqual(formatVersionDate(undefined), { day: '', time: '' });
+});

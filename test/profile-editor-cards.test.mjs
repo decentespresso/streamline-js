@@ -10,7 +10,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { FIELD_LIMITS } from '../src/modules/profile-field-limits.js';
+import { FIELD_LIMITS, valueGrid } from '../src/modules/profile-field-limits.js';
 
 const source = readFileSync(new URL('../src/modules/profile_editor.js', import.meta.url), 'utf8');
 
@@ -444,6 +444,41 @@ test('the Settings tab spinners take their bounds from FIELD_LIMITS, not their o
 const snapSrc = source.match(/function roundTo\(value, step\) \{[\s\S]*?\n\}\n[\s\S]*?function snapToStep\(value, step\) \{[\s\S]*?\n\}/)?.[0];
 const snapToStep = new Function(`${snapSrc}\nreturn snapToStep;`)();
 
+test('valueGrid keeps the tap increment and the value grid apart', () => {
+    assert.equal(valueGrid(FIELD_LIMITS.weight), 0.1, 'a step named "Wet to 3.5g" really carries 3.5');
+    assert.equal(FIELD_LIMITS.weight.step, 1, 'one tap still moves a whole gram');
+    assert.equal(valueGrid(FIELD_LIMITS.temperature), 0.5, 'a field with no snap falls back to its step');
+    assert.equal(valueGrid(FIELD_LIMITS.volume), 1, 'the DE1 truncates volume to whole ml');
+});
+
+test('seconds follow F8_1_7: tenths below 12.75s, whole seconds above', () => {
+    assert.equal(valueGrid(FIELD_LIMITS.seconds, 0.5), 0.1);
+    assert.equal(valueGrid(FIELD_LIMITS.seconds, 12.7), 0.1);
+    assert.equal(valueGrid(FIELD_LIMITS.seconds, 12.75), 1, 'the encoder switches to whole seconds here');
+    assert.equal(valueGrid(FIELD_LIMITS.seconds, 30), 1);
+});
+
+test('fractional values in shipped profiles survive a round trip', () => {
+    // These three are real: HyperEx 2.1 "Wet to 3.5g" (3.5 g), A-Flow /
+    // default-medium "Infuse" (3.6 g), Baseline Ultra Low Contact "Soak"
+    // (0.5 s). A 1-unit grid showed each as 4 / 4 / 1 and wrote that back.
+    for (const [lim, value] of [[FIELD_LIMITS.weight, 3.5], [FIELD_LIMITS.weight, 3.6], [FIELD_LIMITS.seconds, 0.5]]) {
+        assert.equal(snapToStep(value, valueGrid(lim, value)), value);
+    }
+    assert.equal(snapToStep(3.5 + FIELD_LIMITS.weight.step, valueGrid(FIELD_LIMITS.weight, 4.5)), 4.5,
+        'a + tap from 3.5 g lands on 4.5, it does not swallow the half gram');
+    assert.equal(snapToStep(20.4, valueGrid(FIELD_LIMITS.seconds, 20.4)), 20,
+        'above 12.75s the machine only runs whole seconds, so the editor may not offer tenths');
+});
+
+test('nothing reads a field step where it means the value grid', () => {
+    for (const re of [/roundTo\(v, valueGrid\(lim, v\)\)/, /roundTo\(step\[key\], valueGrid\(lim, step\[key\]\)\)/]) {
+        assert.match(source, re);
+    }
+    assert.doesNotMatch(source, /roundTo\(v, lim\.step\)/);
+    assert.doesNotMatch(source, /target_weight \|\| 0, 0\.1,/, 'the Stop At weight grid comes from FIELD_LIMITS, not a literal');
+});
+
 test('snapToStep puts a typed value on the field grid', () => {
     assert.strictEqual(snapToStep(82.37, 0.5), 82.5);
     assert.strictEqual(snapToStep(82.24, 0.5), 82);
@@ -459,8 +494,8 @@ test('every commit path snaps, not just the \u00b1 arithmetic', () => {
         /value = clamp\(snapToStep\(value - step, step\), min, max\)/,
         /value = clamp\(snapToStep\(value \+ step, step\), min, max\)/,
         /const commit = \(val\) => \{ value = clamp\(snapToStep\(val, step\), min, max\)/,
-        /commit\(clamp\(snapToStep\(current \+ delta, lim\.step\), lim\.min, lim\.max\)\)/,
-        /openNumpadForField\(current, numpad, \(val\) => commit\(clamp\(snapToStep\(val, lim\.step\), lim\.min, lim\.max\)\)\)/,
+        /commit\(clamp\(snapToStep\(current \+ delta, valueGrid\(lim, current \+ delta\)\), lim\.min, lim\.max\)\)/,
+        /openNumpadForField\(current, numpad, \(val\) => commit\(clamp\(snapToStep\(val, valueGrid\(lim, val\)\), lim\.min, lim\.max\)\)\)/,
         /value = snapToStep\(val, step \|\| 1\)/,
     ]) {
         assert.match(source, call);

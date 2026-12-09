@@ -15,7 +15,7 @@ import { loadECharts } from './echarts-loader.js';
 import { renderChart, destroyChart } from './echarts-renderer.js';
 import { parseProfileFile } from './tcl-profile.js';
 import { isBengleMachine } from './machine.js';
-import { FIELD_LIMITS, pumpFlowLimit, EXIT_TYPES, EXIT_UNIT_MAP, EXIT_STEP_MAP, EXIT_MAX_MAP, DEFAULT_LIMITER_RANGE } from './profile-field-limits.js';
+import { FIELD_LIMITS, valueGrid, pumpFlowLimit, EXIT_TYPES, EXIT_UNIT_MAP, EXIT_STEP_MAP, EXIT_MAX_MAP, DEFAULT_LIMITER_RANGE } from './profile-field-limits.js';
 
 // ─── State ──────────────────────────────────────────────────────────────────
 
@@ -451,7 +451,7 @@ function newLimiterRange(pump) {
 // field the design keeps on one line (e.g. "92°c", "15g").
 function createGridStepper({ value, lim, numpad, unit = null, offWhenZero = false, format, onChange }) {
     let current = value;
-    const fmt = format || ((v) => `${roundTo(v, lim.step)}`);
+    const fmt = format || ((v) => `${roundTo(v, valueGrid(lim, v))}`);
 
     const wrapper = document.createElement('div');
     wrapper.className = 'flex items-center gap-[15px]';
@@ -509,7 +509,7 @@ function createGridStepper({ value, lim, numpad, unit = null, offWhenZero = fals
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
             flashPlusMinusButton(btn);
-            commit(clamp(snapToStep(current + delta, lim.step), lim.min, lim.max));
+            commit(clamp(snapToStep(current + delta, valueGrid(lim, current + delta)), lim.min, lim.max));
         });
         return btn;
     }
@@ -519,7 +519,7 @@ function createGridStepper({ value, lim, numpad, unit = null, offWhenZero = fals
 
     valueCol.addEventListener('click', (e) => {
         e.stopPropagation();
-        openNumpadForField(current, numpad, (val) => commit(clamp(snapToStep(val, lim.step), lim.min, lim.max)));
+        openNumpadForField(current, numpad, (val) => commit(clamp(snapToStep(val, valueGrid(lim, val)), lim.min, lim.max)));
     });
 
     render();
@@ -1329,7 +1329,7 @@ function renderStepCards() {
                     lim,
                     offWhenZero: true,
                     numpad: numpadConfig(MAX_NUMPAD[key].fieldType, MAX_NUMPAD[key].title, unit, lim),
-                    format: (v) => `${roundTo(v, lim.step)} ${unit}`,
+                    format: (v) => `${roundTo(v, valueGrid(lim, v))} ${unit}`,
                     onChange: (val) => {
                         editorState.profile.steps[index][key] = val;
                         renderScriptGraph();
@@ -1346,7 +1346,7 @@ function renderStepCards() {
             active.forEach(({ key, unit, lim, label }) => {
                 mCell.appendChild(collapsedRow(
                     getTranslation(label),
-                    `${roundTo(step[key], lim.step)} ${unit}`,
+                    `${roundTo(step[key], valueGrid(lim, step[key]))} ${unit}`,
                     { accent: false },
                 ));
             });
@@ -1909,7 +1909,7 @@ function renderSettingsTab() {
 
     form.appendChild(settingsSectionRow(getTranslation('Stop At'), [
         { label: getTranslation('Weight'), control: createSpinner(
-            profile.target_weight || 0, 0.1, 'g', (val) => { editorState.profile.target_weight = val; },
+            profile.target_weight || 0, valueGrid(FIELD_LIMITS.weight), 'g', (val) => { editorState.profile.target_weight = val; },
             { min: FIELD_LIMITS.weight.min, max: FIELD_LIMITS.weight.max, displaySize: 25.5, title: 'WEIGHT' }
         ) },
         { label: getTranslation('Volume'), control: createSpinner(
@@ -2470,7 +2470,7 @@ function renderScriptLine(line, step, index) {
                 const { unit } = SCRIPT_MAX_FIELDS.find((f) => f.key === key);
                 const lim = FIELD_LIMITS[key];
                 parts.push(createSettingPill({
-                    value: step[key] ?? 0, min: lim.min, max: lim.max, step: lim.step, unit,
+                    value: step[key] ?? 0, min: lim.min, max: lim.max, step: valueGrid(lim, step[key] ?? 0), unit,
                     fieldType: MAX_NUMPAD[key].fieldType, title: MAX_NUMPAD[key].title,
                     format: scriptValueFormat(unit),
                     // Zeroing one drops it from the sentence, so the line's

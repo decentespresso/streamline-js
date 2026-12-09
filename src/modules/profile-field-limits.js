@@ -22,15 +22,31 @@ export const FIELD_LIMITS = {
     pressure:      { min: 0, max: 12,  step: 0.1 },
     flowLimit:     { min: 0, max: 8,   step: 0.1 }, // flow limit on a pressure step
     pressureLimit: { min: 0, max: 12,  step: 0.1 }, // pressure limit on a flow step
-    weight:        { min: 0, max: 500, step: 1 },
+    // `step` is how far one ± tap moves; `snap` is the grid a value may rest
+    // on. They differ where the machine is finer than a comfortable tap: a
+    // bundled step named "Wet to 3.5g" really does carry 3.5, and a 1 g grid
+    // rounded it to 4 on screen and then wrote that 4 back on first touch.
+    weight:        { min: 0, max: 500, step: 1, snap: 0.1 },
     // 127 is the protocol ceiling, not a taste call: frame length goes over the
     // wire as F8_1_7 (de1app binary.tcl:1053), whose encoder clamps anything
     // above 127 — "Numbers over 127 are not allowed this F8_1_7; limiting at
     // 127" (binary.tcl:555-559). The old 300 let the grid show a duration the
     // machine could never run, with the truncation logged only firmware-side.
-    seconds:       { min: 0, max: 127, step: 1 },
+    // F8_1_7 also sets the resolution, not just the ceiling: a tenth of a
+    // second below 12.75s, whole seconds above it (unified_de1.profile.dart
+    // convert_float_to_F8_1_7, and binary.tcl before it).
+    seconds:       { min: 0, max: 127, step: 1, snap: (value) => (value >= 12.75 ? 1 : 0.1) },
     volume:        { min: 0, max: 500, step: 1 },
 };
+
+// The grid a value rests on: `snap` when the field declares one, else the ±
+// increment. Display, numpad commits and ± all round through this, so what is
+// shown is what is stored.
+export function valueGrid(lim, value = 0) {
+    const snap = lim?.snap;
+    if (typeof snap === 'function') return snap(value);
+    return snap ?? lim?.step ?? 1;
+}
 
 export function pumpFlowLimit(isBengle) {
     return isBengle ? { ...FIELD_LIMITS.flow, max: 20 } : FIELD_LIMITS.flow;
