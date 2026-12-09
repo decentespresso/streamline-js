@@ -384,3 +384,18 @@ test('keepDeclaredFields: a stored recipe context that captured other plugins\' 
     assert.equal(assertDeclaredFields('dye.applyRecipe', kept), true);
     assert.deepEqual(keepDeclaredFields({ context: { extras: { note: 'x' } } }, ['context.targetYield']), {});
 });
+
+test('the settings page stages flush temperature and flow onto the workflow, not POST /settings', () => {
+    // Both reach the DE1 either way, but only the workflow is readable by anything
+    // else: written as a machine setting they were write-only, so a plugin or DYE2
+    // saw the previous values and a recipe could apply a flush temperature it had
+    // no way to record.
+    const source = readFileSync(new URL('../src/settings/settings.js', import.meta.url), 'utf8');
+    assert.ok(!/updateDe1Setting\('flush(Temp|Flow)'/.test(source),
+        'the flush inputs must not write the machine-settings endpoint');
+    assert.match(source, /updateRinseSetting\('targetTemperature'/);
+    assert.match(source, /updateRinseSetting\('flow'/);
+    assert.match(source, /stageWorkflowField\(pendingChanges\.workflow, 'rinseData', key, value\)/);
+    assert.match(source, /updateWorkflow\(\{ rinseData: pendingChanges\.workflow\.rinseData \}, 'settings\.rinse'\)/);
+    assert.equal(assertDeclaredFields('settings.rinse', { rinseData: { targetTemperature: 92, flow: 4 } }), true);
+});

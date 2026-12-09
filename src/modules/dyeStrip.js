@@ -22,6 +22,7 @@
 import { isSteamOff, recipeSteamPatch } from './steam-mode.js';
 import { API_BASE_URL, isAutoSteamActive, getWorkflow, updateWorkflow, getDye2KvArray, setDye2KvArray, getKVValue, DYE2_KV_NAMESPACE, onWorkflowUpdated, getPlugins, installPluginFromRelease, enablePlugin, checkPluginUpdates, approvePluginUpdate, persistSharedValue, readSharedValue, FLUSH_DURATION_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, MILK_STOP_LAST_VALUE_KEY, getProfiles, getGrinders } from './api.js';
 import { applyWorkflowToMainPageUI } from './profileManager.js';
+import { recipeBrewTempPatch } from './brew-temp.js';
 import { logger } from './logger.js';
 import { fitTextToBox, getTranslation } from './i18n.js';
 import { stripRightInset } from './header-strip-inset.js';
@@ -521,6 +522,13 @@ export async function applyRecipe(recipe) {
     // Steam / hot-water / flush are NOT in the stored workflow — add them here.
     const dv = recipe.dashboardVariables || {};
     Object.assign(patch, await mergeRecipeLiveSettings(dv, live));
+    // A recipe's brewC moves the whole curve of the profile it brews on, the way the
+    // Brew tile does. It has to run here, after the profile is resolved: applyStoredWorkflow
+    // replaces a stored profile with the tablet's own copy, so a shift DYE2 baked into the
+    // stored body is lost, and a recipe naming no profile has nothing to bake it into (dye2#26).
+    const brewSteps = recipeBrewTempPatch(dv.brewC, patch.profile, live.profile);
+    const brewShiftedProfile = brewSteps && { ...patch.profile, ...brewSteps };
+    if (brewShiftedProfile) patch.profile = brewShiftedProfile;
     // This recipe is now the one being dialled in (dye2#36).
     mergeContext(patch, recipeIdPatch(recipe.id));
     const seq = ++applySeq;

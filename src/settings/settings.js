@@ -353,6 +353,9 @@ async function flushPendingChanges() {
         if (isNum(water.volume)) persistSharedValue(HOT_WATER_VOLUME_LAST_VALUE_KEY, water.volume);
         if (isNum(water.targetTemperature)) persistSharedValue(HOT_WATER_TEMP_LAST_VALUE_KEY, water.targetTemperature);
     }
+    if (pendingChanges.workflow.rinseData) {
+        tasks.push(updateWorkflow({ rinseData: pendingChanges.workflow.rinseData }, 'settings.rinse'));
+    }
     const written = { de1: { ...pendingChanges.de1 }, de1Advanced: { ...pendingChanges.de1Advanced } };
     if (tasks.length) await Promise.all(tasks);
     saveSettingsBackup();
@@ -757,6 +760,19 @@ export function updateHotWaterSetting(key, value) {
     if (!settingsCache.workflow.hotWaterData) settingsCache.workflow.hotWaterData = {};
     settingsCache.workflow.hotWaterData[key] = value;
     stageWorkflowField(pendingChanges.workflow, 'hotWaterData', key, value);
+}
+
+// Flush temperature and flow go through the workflow, not POST /settings. Both
+// reach the DE1 either way -- Decaid writes a changed rinseData to the machine
+// (de1_controller.updateWorkflowSettings -> _writeFlushSettings) -- but only the
+// workflow is readable by anything else, so written as a machine setting they were
+// write-only: a plugin or DYE2 reading the workflow saw the previous values, and a
+// recipe could apply a flush temperature it had no way to record.
+export function updateRinseSetting(key, value) {
+    if (!settingsCache.workflow) settingsCache.workflow = {};
+    if (!settingsCache.workflow.rinseData) settingsCache.workflow.rinseData = {};
+    settingsCache.workflow.rinseData[key] = value;
+    stageWorkflowField(pendingChanges.workflow, 'rinseData', key, value);
 }
 
 
@@ -1384,7 +1400,11 @@ export function renderReaSettingsForm(settings) {
 
 // Render Flush settings form
 export function renderFlushSettingsForm(settings) {
-    console.log("rendering flush settings form with settings: ", settings);
+    // The workflow owns both values; the machine's own are the fallback for a
+    // failed workflow fetch.
+    const rinse = settingsCache.workflow?.rinseData || {};
+    const flushTemp = rinse.targetTemperature ?? settings?.flushTemp;
+    const flushFlow = rinse.flow ?? settings?.flushFlow;
     if (!settings) {
         return `
             <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
@@ -1425,9 +1445,9 @@ export function renderFlushSettingsForm(settings) {
                         <div class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none flex items-center justify-center"
                              style="width: 130px;">
                             <input type="text" inputmode="numeric" pattern="[0-9]*" id="flushTempInput" aria-labelledby="flush-temp-label" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
-                                   value="${settings.flushTemp !== undefined ? tempInputValue(settings.flushTemp) : ''}"
+                                   value="${flushTemp !== undefined ? tempInputValue(flushTemp) : ''}"
                                    step="5" min="${tempInputValue(5)}" max="${tempInputValue(95)}"
-                                   onchange="window.updateDe1Setting('flushTemp', window.tempInputToCelsius(this.value))">
+                                   onchange="window.updateRinseSetting('targetTemperature', window.tempInputToCelsius(this.value))">
                             <span class="ml-2" aria-hidden="true">${tempUnitLabel()}</span>
                         </div>
                         <button id="flush-temp-plus" aria-label="Increase flush temperature" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
@@ -1456,9 +1476,9 @@ export function renderFlushSettingsForm(settings) {
                         <div class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none flex items-center justify-center"
                              style="width: 130px;">
                             <input type="text" inputmode="numeric" pattern="[0-9]*" id="flushFlowInput" aria-labelledby="flush-flow-label" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
-                                   value="${settings.flushFlow !== undefined ? settings.flushFlow : ''}"
+                                   value="${flushFlow !== undefined ? flushFlow : ''}"
                                    step="1" min="1" max="8"
-                                   onchange="window.updateDe1Setting('flushFlow', parseFloat(this.value))">
+                                   onchange="window.updateRinseSetting('flow', parseFloat(this.value))">
                             <span class="ml-2 text-nowrap" aria-hidden="true" data-i18n-key="ml/s">ml/s</span>
                         </div>
                         <button id="flush-flow-plus" aria-label="Increase flush flow" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
@@ -7793,6 +7813,10 @@ async function _preloadSettingsInternal() {
                     workflow.hotWaterData = mergeStagedOverFetched(
                         workflow.hotWaterData || {}, pendingChanges.workflow.hotWaterData);
                 }
+                if (pendingChanges.workflow.rinseData) {
+                    workflow.rinseData = mergeStagedOverFetched(
+                        workflow.rinseData || {}, pendingChanges.workflow.rinseData);
+                }
             }
             settingsCache.workflow = workflow;
         } else {
@@ -9365,6 +9389,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
     };
     window.updateSteamSetting = updateSteamSetting;
     window.updateHotWaterSetting = updateHotWaterSetting;
+    window.updateRinseSetting = updateRinseSetting;
     window.flashPlusMinusButton = ui.flashPlusMinusButton;
     window.retryLoadSettings = () => {
         // One failed GET /ledStrip must not brick the Lighting page for the

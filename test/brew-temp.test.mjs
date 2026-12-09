@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { shiftedTemperatures, profileAtBrewTemp, targetWeightProfilePatch, brewTempProfilePatch } from '../src/modules/brew-temp.js';
+import { shiftedTemperatures, profileAtBrewTemp, targetWeightProfilePatch, brewTempProfilePatch, recipeBrewTempPatch } from '../src/modules/brew-temp.js';
 
 test('shiftedTemperatures keeps every step at its distance from the first', () => {
     assert.deepEqual(shiftedTemperatures([94, 90, 88], 92), [92, 88, 86]);
@@ -73,4 +73,16 @@ test('brewTempProfilePatch gives null without steps or a usable temperature', ()
     assert.equal(brewTempProfilePatch(null, null, 92), null);
     assert.equal(brewTempProfilePatch({ steps: [] }, null, 92), null);
     assert.equal(brewTempProfilePatch({ steps: [{ temperature: 90 }] }, null, 'x'), null);
+});
+
+test('recipeBrewTempPatch shifts the recipe profile, falling back to the loaded one', () => {
+    const recipeProfile = { title: 'R', steps: [{ temperature: 94 }, { temperature: 90 }] };
+    const live = { title: 'L', steps: [{ temperature: 88 }, { temperature: 84 }] };
+    assert.deepEqual(recipeBrewTempPatch(92, recipeProfile, live).steps.map(s => s.temperature), [92, 88]);
+    assert.deepEqual(recipeBrewTempPatch(92, null, live).steps.map(s => s.temperature), [92, 88]);
+    assert.deepEqual(recipeBrewTempPatch(92, { title: 'R' }, live).steps.map(s => s.temperature), [92, 88]);
+    // already there: the same numbers back, so re-applying a recipe is stable
+    assert.deepEqual(recipeBrewTempPatch(94, recipeProfile, live).steps.map(s => s.temperature), [94, 90]);
+    assert.equal(recipeBrewTempPatch(null, recipeProfile, live), null);
+    assert.equal(recipeBrewTempPatch(92, null, null), null);
 });

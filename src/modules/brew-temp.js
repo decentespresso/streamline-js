@@ -59,3 +59,15 @@ export function brewTempProfilePatch(liveProfile, savedProfile, first) {
     const temps = shiftedTemperatures(shapeOf.map(step => step.temperature), target);
     return { steps: live.map((step, i) => ({ ...step, temperature: temps ? temps[i] : target })) };
 }
+
+// -> { steps } for a recipe's own brew temperature, or null when it names none and
+// neither profile has steps. The recipe's resolved profile is the base when it
+// carries one; otherwise the shift lands on whatever profile is loaded, which is
+// what a recipe naming no profile brews on. Idempotent: a profile already at
+// `brewC` shifts by zero.
+export function recipeBrewTempPatch(brewC, recipeProfile, liveProfile) {
+    if (brewC == null) return null;
+    const base = Array.isArray(recipeProfile?.steps) && recipeProfile.steps.length
+        ? recipeProfile : liveProfile;
+    return brewTempProfilePatch(base, null, brewC);
+}

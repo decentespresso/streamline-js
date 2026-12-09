@@ -376,9 +376,12 @@ test('dyeStrip never patches the workflow with a stepless profile', () => {
     // regression this guards (a stub fallback renaming the loaded profile).
     const strip = readFileSync(new URL('../src/modules/dyeStrip.js', import.meta.url), 'utf8');
     const assignments = strip.match(/patch\.profile = .*/g) || [];
-    assert.equal(assignments.length, 3, 'one per apply path: stored workflow, legacy favourite, legacy recipe');
+    assert.equal(assignments.length, 4,
+        'one per apply path -- stored workflow, legacy favourite, legacy recipe -- plus the recipe brew-temp shift');
     for (const line of assignments) {
-        assert.match(line, /patch\.profile = full;$/,
+        // recipeBrewTempPatch is null unless it has steps to shift, so the shifted
+        // profile is as safe a source as profilePatchWithSteps.
+        assert.match(line, /patch\.profile = (full|brewShiftedProfile);$/,
             `a profile patch must come from profilePatchWithSteps, not a stub: ${line}`);
     }
 });
