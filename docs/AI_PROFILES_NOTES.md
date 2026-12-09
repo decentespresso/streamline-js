@@ -78,6 +78,7 @@ Both pages are injected by the SPA router.
 - Keep user-entered notes and names as text unless passed through an established Markdown/sanitization path.
 - Preserve original/source records when the established save model creates an editable child/fork.
 - Validate profile structure and numeric units before upload.
+- Every visible profile name goes through `translateProfileTitle()`; the stored title stays the untranslated original. The editor shows the translated name in its title display and rename input, and a rename committed unchanged writes the stored title back, so a bundled profile keeps its identity, favorite slot, and title lookups instead of becoming a localized string.
 - Route back through `router.js` rather than forcing a full reload.
 
 ## Workflow Changes
