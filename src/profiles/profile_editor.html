@@ -19,10 +19,10 @@
          30, putting the tab panels' top edge at 315. At 37.5 the panels start
          at 330 and every tab's card loses 15px of height. -->
     <div class="flex items-center justify-between px-[37.5px] py-[30px] bg-[var(--bg-tertiary)]">
-        <div class="flex items-center gap-[15px] bg-[var(--card-bg)] border-[1.5px] border-[var(--border-graph-grid)] rounded-[60px] p-[18px] w-[834.75px] h-[105px]">
-            <button class="editor-tab-btn font-bold w-[251.25px] h-[75px] rounded-[45px] transition-colors text-[30px] tracking-[2.25px] whitespace-nowrap" data-tab="0" data-i18n-key="CARDS" data-fit-text>CARDS</button>
-            <button class="editor-tab-btn font-bold w-[251.25px] h-[75px] rounded-[45px] transition-colors text-[30px] tracking-[2.25px] whitespace-nowrap" data-tab="2" data-i18n-key="SCRIPT" data-fit-text>SCRIPT</button>
-            <button class="editor-tab-btn font-bold w-[251.25px] h-[75px] rounded-[45px] transition-colors text-[30px] tracking-[2.25px] whitespace-nowrap" data-tab="1" data-i18n-key="SETTINGS" data-fit-text>SETTINGS</button>
+        <div role="tablist" aria-label="Profile Editor" class="flex items-center gap-[15px] bg-[var(--card-bg)] border-[1.5px] border-[var(--border-graph-grid)] rounded-[60px] p-[18px] w-[834.75px] h-[105px]">
+            <button class="editor-tab-btn font-bold w-[251.25px] h-[75px] rounded-[45px] transition-colors text-[30px] tracking-[2.25px] whitespace-nowrap" type="button" role="tab" aria-controls="editor-tab-panel-0" data-tab="0" data-i18n-key="CARDS" data-fit-text>CARDS</button>
+            <button class="editor-tab-btn font-bold w-[251.25px] h-[75px] rounded-[45px] transition-colors text-[30px] tracking-[2.25px] whitespace-nowrap" type="button" role="tab" aria-controls="editor-tab-panel-2" data-tab="2" data-i18n-key="SCRIPT" data-fit-text>SCRIPT</button>
+            <button class="editor-tab-btn font-bold w-[251.25px] h-[75px] rounded-[45px] transition-colors text-[30px] tracking-[2.25px] whitespace-nowrap" type="button" role="tab" aria-controls="editor-tab-panel-1" data-tab="1" data-i18n-key="SETTINGS" data-fit-text>SETTINGS</button>
         </div>
         <div id="editor-paging-controls" class="flex items-center gap-[22.5px]">
             <button id="editor-page-prev-btn" type="button" class="flex items-center justify-center w-[120px] h-[72px] rounded-[15px] bg-[var(--card-bg)] border-[1.5px] border-[var(--border-graph-grid)] cursor-pointer" aria-label="Previous cards"></button>
@@ -34,7 +34,7 @@
     <div class="flex-1 overflow-hidden bg-[var(--bg-tertiary)]">
 
         <!-- Tab 0: Steps -->
-        <div id="editor-tab-panel-0" class="editor-tab-panel h-full relative">
+        <div id="editor-tab-panel-0" role="tabpanel" class="editor-tab-panel h-full relative">
             <div id="editor-steps-container" class="overflow-x-auto overflow-y-auto h-full">
                 <!-- Step cards rendered by JS -->
             </div>
@@ -46,7 +46,7 @@
         </div>
 
         <!-- Tab 1: Settings (Figma node 2662-1507; 2560px canvas at 0.75) -->
-        <div id="editor-tab-panel-1" class="editor-tab-panel h-full hidden overflow-hidden pb-[31.5px]">
+        <div id="editor-tab-panel-1" role="tabpanel" class="editor-tab-panel h-full hidden overflow-hidden pb-[31.5px]">
             <div class="flex h-full gap-[15px] ml-[37.5px] mr-[37.5px]">
                 <!-- Custom scrollbar (settings-scrollbar.js): native ::-webkit-scrollbar-thumb
                      height doesn't override Chromium's proportional thumb length, and this
@@ -85,7 +85,7 @@
         <!-- Tab 2: Script (Figma node 2662-803; 2560px canvas at 0.75) -->
         <!-- Like the CARDS row, the card stops 31.5px short of the content
              area's bottom edge, leaving a skirt of page ground below it. -->
-        <div id="editor-tab-panel-2" class="editor-tab-panel h-full hidden overflow-hidden pb-[31.5px]">
+        <div id="editor-tab-panel-2" role="tabpanel" class="editor-tab-panel h-full hidden overflow-hidden pb-[31.5px]">
             <div class="flex h-full bg-[var(--card-bg)] rounded-[15px] ml-[37.5px] mr-[39px] border-[1.5px] border-[var(--border-graph-grid)] overflow-hidden">
                 <!-- Left: Steps Overview. Fixed 912px (Figma 1216) so the
                      divider between the two halves sits where the design puts

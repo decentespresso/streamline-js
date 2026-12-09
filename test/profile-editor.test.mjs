@@ -144,7 +144,7 @@ test('a real exit still survives the same round trip', () => {
 // the legacy-TCL importer can share it; it's injected below the same way the
 // other stubbed dependencies (createSpinner, ...) are.
 const limiterMatch = source.match(/function limitedSteps\(pump\) \{[\s\S]*?\nfunction newLimiterRange\(pump\) \{[\s\S]*?\r?\n\}/);
-const toleranceMatch = source.match(/const rangeControl = \(pump, unit\) => \{[\s\S]*?\r?\n        \};/);
+const toleranceMatch = source.match(/const rangeControl = \(pump, unit, title\) => \{[\s\S]*?\r?\n        \};/);
 assert.ok(limiterMatch && toleranceMatch, 'limiter tolerance source not found in profile_editor.js');
 
 // SETTINGS builds each spinner through rangeControl(pump, unit); stub

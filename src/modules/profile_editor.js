@@ -6,13 +6,13 @@ import { openNotesModal } from './notes-modal.js';
 import { getTranslation, fitTextToWidth } from './i18n.js';
 import { callPluginEndpoint, getPluginSettings, getPlugins, getMachineState, enablePlugin,
     installPluginFromRelease, API_BASE_URL } from './api.js';
-import { validateProfileStructure, isActiveProfile } from './profileManager.js';
+import { validateProfileStructure, isActiveProfile, translateProfileTitle } from './profileManager.js';
 import { getProfileOverride, saveProfileOverride,
     clearProfileOverride, ensureProfileOverridesLoaded } from './profile-overrides.js';
 import { findPlugin, pluginUiUrl, pluginChangeBlockedByMachine,
     AUTO_FLOW_CAL_PLUGIN_ID } from '../settings/plugin-view.js';
 import { loadECharts } from './echarts-loader.js';
-import { renderChart } from './echarts-renderer.js';
+import { renderChart, destroyChart } from './echarts-renderer.js';
 import { parseProfileFile } from './tcl-profile.js';
 import { isBengleMachine } from './machine.js';
 import { FIELD_LIMITS, pumpFlowLimit, EXIT_TYPES, EXIT_UNIT_MAP, EXIT_STEP_MAP, EXIT_MAX_MAP, DEFAULT_LIMITER_RANGE } from './profile-field-limits.js';
@@ -38,6 +38,8 @@ let _hasImportedInSession = false;
 // Snapshot of the profile as last loaded or saved. Cancel compares against it
 // to decide whether there is unsaved work worth warning about.
 let _baselineProfileJson = null;
+
+let _savePending = false;
 
 
 
@@ -76,7 +78,9 @@ function createSettingPill({ value, step, unit, min, max, fieldType, title, form
     const PILL_CLASS = 'text-[var(--action-label)] font-semibold cursor-pointer select-none inline-flex px-[4px] py-[10px] -my-[10px] rounded-[4px]';
     const fmt = format || ((v) => unit ? `${roundTo(v, step || 1)} ${unit}` : `${roundTo(v, step || 1)}`);
 
-    const pill = document.createElement('span');
+    const pill = document.createElement('button');
+    pill.type = 'button';
+    pill.setAttribute('aria-label', title || (unit ? unit.toUpperCase() : 'VALUE'));
     pill.className = PILL_CLASS;
     pill.textContent = fmt(value);
     pill.addEventListener('mouseenter', () => { pill.style.backgroundColor = 'var(--button-grey)'; });
@@ -91,7 +95,7 @@ function createSettingPill({ value, step, unit, min, max, fieldType, title, form
             max: max ?? 9999,
             label: `${min ?? 0}–${max ?? 9999}`
         }, (val) => {
-            value = val;
+            value = snapToStep(val, step || 1);
             pill.textContent = fmt(value);
             onCommit(value);
             // Every caller of createSettingPill edits an execution field —
@@ -287,14 +291,27 @@ function roundTo(value, step) {
     return parseFloat(value.toFixed(decimals));
 }
 
+function snapToStep(value, step) {
+    const grid = step > 0 ? step : 1;
+    const num = typeof value === 'number' ? value : parseFloat(value) || 0;
+    return roundTo(Math.round(num / grid) * grid, grid);
+}
+
 // ─── Spinner Factory ────────────────────────────────────────────────────────
+
+const _spinnerDebounceTimers = new Set();
+
+function clearSpinnerDebounces() {
+    for (const timer of _spinnerDebounceTimers) clearTimeout(timer);
+    _spinnerDebounceTimers.clear();
+}
 
 function createSpinner(initialValue, step, unit, onChange, opts = {}) {
     // displaySize: Figma's settings-row values aren't all the same size --
     // Preheat Water Tank is 32px (scaled 24px, the default) but Flow Range,
     // Pressure Range, Weight and Volume are 34px (scaled 25.5px) -- so callers
     // matching the latter pass displaySize: 25.5 explicitly.
-    const { min, max, disabled, displaySize = 24 } = opts;
+    const { min, max, disabled, displaySize = 24, title } = opts;
     let value = typeof initialValue === 'number' ? initialValue : parseFloat(initialValue) || 0;
     let debounceTimer = null;
 
@@ -307,7 +324,9 @@ function createSpinner(initialValue, step, unit, onChange, opts = {}) {
     minusBtn.appendChild(maskIcon(ICON_MINUS, 37.5, 'var(--stepper-icon)'));
     minusBtn.setAttribute('aria-label', 'Decrease');
 
-    const display = document.createElement('span');
+    const display = document.createElement('button');
+    display.type = 'button';
+    display.setAttribute('aria-label', title || (unit || 'VALUE').toUpperCase());
     // Tailwind's scanner needs literal class strings (a template-interpolated
     // arbitrary value like text-[${displaySize}px] won't be picked up), so the
     // two sizes this editor actually uses are spelled out and selected here.
@@ -338,21 +357,20 @@ function createSpinner(initialValue, step, unit, onChange, opts = {}) {
 
     function debouncedOnChange() {
         clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-            notifyChange(value);
-        }, 300);
+        debounceTimer = setTimeout(() => notifyChange(value), 300);
+        _spinnerDebounceTimers.add(debounceTimer);
     }
 
     minusBtn.addEventListener('click', () => {
         flashPlusMinusButton(minusBtn);
-        value = roundTo(clamp(value - step, min, max), step);
+        value = clamp(snapToStep(value - step, step), min, max);
         updateDisplay();
         debouncedOnChange();
     });
 
     plusBtn.addEventListener('click', () => {
         flashPlusMinusButton(plusBtn);
-        value = roundTo(clamp(value + step, min, max), step);
+        value = clamp(snapToStep(value + step, step), min, max);
         updateDisplay();
         debouncedOnChange();
     });
@@ -361,12 +379,11 @@ function createSpinner(initialValue, step, unit, onChange, opts = {}) {
     // two taps (first selected, second opened) with a 2s window in between —
     // the ± are always visible here, so there was never anything for the first
     // tap to disambiguate.
-    display.style.cursor = 'pointer';
     display.addEventListener('click', () => {
-        const commit = (val) => { value = roundTo(val, step); updateDisplay(); notifyChange(value); };
+        const commit = (val) => { value = clamp(snapToStep(val, step), min, max); updateDisplay(); notifyChange(value); };
         openNumpadForField(value, {
             fieldType: 'pe-settings',
-            title: (unit || 'VALUE').toUpperCase(),
+            title: title || (unit || 'VALUE').toUpperCase(),
             unit: unit || '',
             min: min ?? 0,
             max: max ?? 9999,
@@ -431,7 +448,7 @@ function newLimiterRange(pump) {
 //
 // `unit`, when given, renders as a second line stacked under the value (e.g.
 // "7.5" over "mL/s"). Omit it and fold the unit into `format` instead for a
-// field the design keeps on one line (e.g. "92°C", "15g").
+// field the design keeps on one line (e.g. "92°c", "15g").
 function createGridStepper({ value, lim, numpad, unit = null, offWhenZero = false, format, onChange }) {
     let current = value;
     const fmt = format || ((v) => `${roundTo(v, lim.step)}`);
@@ -439,7 +456,9 @@ function createGridStepper({ value, lim, numpad, unit = null, offWhenZero = fals
     const wrapper = document.createElement('div');
     wrapper.className = 'flex items-center gap-[15px]';
 
-    const valueCol = document.createElement('div');
+    const valueCol = document.createElement('button');
+    valueCol.type = 'button';
+    valueCol.setAttribute('aria-label', numpad.title);
     valueCol.className = 'flex flex-col items-center justify-center w-[72px] cursor-pointer select-none';
 
     const valueLine = document.createElement('span');
@@ -490,7 +509,7 @@ function createGridStepper({ value, lim, numpad, unit = null, offWhenZero = fals
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
             flashPlusMinusButton(btn);
-            commit(roundTo(clamp(current + delta, lim.min, lim.max), lim.step));
+            commit(clamp(snapToStep(current + delta, lim.step), lim.min, lim.max));
         });
         return btn;
     }
@@ -500,7 +519,7 @@ function createGridStepper({ value, lim, numpad, unit = null, offWhenZero = fals
 
     valueCol.addEventListener('click', (e) => {
         e.stopPropagation();
-        openNumpadForField(current, numpad, commit);
+        openNumpadForField(current, numpad, (val) => commit(clamp(snapToStep(val, lim.step), lim.min, lim.max)));
     });
 
     render();
@@ -656,6 +675,45 @@ function isChevronDisabled(index, dir, total) {
     return target < 0 || target >= total;
 }
 
+function applyPumpCycleState(step, state) {
+    const nextPump = state.pump === 'pressure' ? 'pressure' : 'flow';
+    const prevPump = step.pump === 'pressure' ? 'pressure' : 'flow';
+    if (nextPump !== prevPump) {
+        step.pump = nextPump;
+        if (nextPump === 'pressure') {
+            if (!step.pressure) step.pressure = PUMP_SEED_PRESSURE;
+            delete step.flow;
+        } else {
+            if (!step.flow) step.flow = PUMP_SEED_FLOW;
+            delete step.pressure;
+        }
+        step.limiter = null;
+    }
+    step.transition = state.transition;
+    return step;
+}
+
+function savedRecordIsExisting(record, avoidId, knownIds) {
+    if (!record?.id) return true;
+    if (avoidId && record.id === avoidId) return true;
+    if (knownIds.has(record.id)) return true;
+    if (record.isDefault === true) return true;
+    return record.visibility !== undefined && record.visibility !== 'visible';
+}
+
+function editingStepAfterRemoval(editing, removed) {
+    if (editing === null || editing === removed) return null;
+    return editing > removed ? editing - 1 : editing;
+}
+
+function cardPagingEdges(scrollLeft, numSteps) {
+    const maxScrollLeft = numSteps >= 2 ? CARD_GAP + (numSteps - 2) * CARD_PITCH : CARD_GAP;
+    return {
+        atStart: scrollLeft <= CARD_GAP + 1,
+        atEnd: scrollLeft >= maxScrollLeft - 1,
+    };
+}
+
 // ─── Card collapse/expand state ────────────────────────────────────────────
 // Only one card is expanded at a time; collapsed cards render read-only.
 // Outside-click collapses the open card — see installOutsideClickHandler.
@@ -705,13 +763,10 @@ function updatePagingButtons() {
     // The last card has no scroll-snap-align (see renderStepCards), so with
     // mandatory snap the container can never actually come to rest at
     // scrollWidth - clientWidth — it snaps back to the second-to-last
-    // card's start instead. That resting position is (numSteps - 2) card
-    // pitches from scroll-padding-left 0, independent of LABEL_GUTTER since
-    // scroll-padding-left shifts the snap target by the same amount.
+    // card's start instead. cardPagingEdges owns that math, including the
+    // one-gap offset of the leftmost snap position.
     const numSteps = parseInt(container.dataset.numSteps, 10) || 0;
-    const maxScrollLeft = numSteps >= 2 ? (numSteps - 2) * CARD_PITCH : 0;
-    const atStart = container.scrollLeft <= 1;
-    const atEnd = container.scrollLeft >= maxScrollLeft - 1;
+    const { atStart, atEnd } = cardPagingEdges(container.scrollLeft, numSteps);
     const prevIcon = prevBtn.querySelector('.pe-icon-mask');
     const nextIcon = nextBtn.querySelector('.pe-icon-mask');
     prevBtn.classList.toggle('pointer-events-none', atStart);
@@ -1046,6 +1101,16 @@ function renderStepCards() {
         const hCell = cardAttr(mkCell(R.HEADER, col,
             `flex items-center ${expanded ? 'justify-between' : 'justify-center gap-[8px]'} ${CARD_BG} border-t-[1.5px] border-[var(--border-graph-grid)] ${SIDE} rounded-t-[15px] px-[30px] pt-[30px] pb-[22.5px] overflow-hidden ${expanded ? '' : 'cursor-pointer'}`));
         onExpandClick(hCell);
+        hCell.setAttribute('role', 'button');
+        hCell.setAttribute('aria-expanded', String(expanded));
+        if (!expanded) {
+            hCell.tabIndex = 0;
+            hCell.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter' && e.key !== ' ') return;
+                e.preventDefault();
+                expandCard(index);
+            });
+        }
 
         if (expanded) {
             const chevLeftDisabled = isChevronDisabled(index, -1, numSteps);
@@ -1128,8 +1193,8 @@ function renderStepCards() {
             const tempStepper = createGridStepper({
                 value: step.temperature || 93,
                 lim: TEMP_LIM,
-                numpad: numpadConfig('pe-temp', 'TEMPERATURE', '°C', TEMP_LIM),
-                format: (v) => `${v}°C`,
+                numpad: numpadConfig('pe-temp', 'TEMPERATURE', '°c', TEMP_LIM),
+                format: (v) => `${roundTo(v, TEMP_LIM.step)}°c`,
                 onChange: (val) => {
                     editorState.profile.steps[index].temperature = val;
                     renderScriptGraph();
@@ -1148,7 +1213,7 @@ function renderStepCards() {
         } else {
             tCell.appendChild(collapsedRow(
                 getTranslation((step.sensor || 'coffee') === 'water' ? 'Water' : 'Coffee'),
-                `${step.temperature ?? 93}°C`,
+                `${roundTo(step.temperature ?? 93, FIELD_LIMITS.temperature.step)}°c`,
             ));
         }
 
@@ -1185,17 +1250,7 @@ function renderStepCards() {
                 index: pumpCycleIndex(step.pump === 'pressure' ? 'pressure' : 'flow', step.transition || 'fast'),
                 labelFor: pumpChipParts,
                 onChange: (state) => {
-                    const s = editorState.profile.steps[index];
-                    if (state.pump === 'pressure' && s.pump !== 'pressure') {
-                        s.pump = 'pressure';
-                        if (!s.pressure) s.pressure = PUMP_SEED_PRESSURE;
-                        delete s.flow;
-                    } else if (state.pump === 'flow' && s.pump === 'pressure') {
-                        s.pump = 'flow';
-                        if (!s.flow) s.flow = PUMP_SEED_FLOW;
-                        delete s.pressure;
-                    }
-                    s.transition = state.transition;
+                    applyPumpCycleState(editorState.profile.steps[index], state);
                     renderStepCards(); // units, limits and the limiter axis all change with the mode
                 },
             });
@@ -1397,7 +1452,7 @@ function renderStepCards() {
             flashIconButton(deleteBtn);
             if (!await confirmDeleteStep(index)) return;
             removeStepAt(index);
-            if (editorState.editingStep === index) editorState.editingStep = null;
+            editorState.editingStep = editingStepAfterRemoval(editorState.editingStep, index);
             renderStepCards();
         });
 
@@ -1538,8 +1593,10 @@ function renderFlowCalPluginRow(col) {
             await enablePlugin(AUTO_FLOW_CAL_PLUGIN_ID);
             plugin = findPlugin(await getPlugins(), AUTO_FLOW_CAL_PLUGIN_ID);
         } catch (error) {
-            logger.error('Auto Flow Calibration plugin could not be installed:', error);
-            showToast(`${getTranslation('Failed')}: ${error.message || error}`, 4000, 'error');
+            // Decaid's 403 for a browser origin carries no CORS header, so this
+            // is a bare TypeError: nothing a user could act on.
+            logger.error(`Auto Flow Calibration plugin could not be ${installing ? 'installed' : 'enabled'}:`, error);
+            showToast(getTranslation('The plugin could not do that'), 4000, 'error');
         } finally {
             button.disabled = false;
             paint();
@@ -1632,11 +1689,12 @@ function createStepCycler(steps, current, onChange) {
 
     const prevBtn = makeArrowBtn(true);
     const display = document.createElement('p');
-    display.className = 'font-bold text-[24px] text-center text-[var(--text-primary)] w-[150px] whitespace-nowrap overflow-hidden text-ellipsis';
+    display.className = 'font-bold text-[24px] text-center text-[var(--text-primary)] min-w-[150px] max-w-[300px] whitespace-nowrap overflow-hidden text-ellipsis';
     const nextBtn = makeArrowBtn(false);
 
     function update() {
         display.textContent = label(index);
+        display.title = display.textContent;
         const atStart = index === 0;
         const atEnd = index === steps.length;
         prevBtn.classList.toggle('opacity-40', atStart);
@@ -1767,6 +1825,20 @@ function initScrollThumbDrag(container, thumb, topOffset) {
     thumb.addEventListener('touchstart', startDrag, { passive: false });
 }
 
+function pluginFailureMessage(error) {
+    const raw = error?.status ? error.pluginMessage : error?.message;
+    return typeof raw === 'string' ? raw : '';
+}
+
+function shareImportFailureText(message, status) {
+    const text = (message || '').trim() || 'Import failed';
+    const needsLogin = status === 401 || status === 403
+        || /credential|login|auth|unauthorized|password|username/i.test(text);
+    return needsLogin
+        ? `${text} — Go to Settings → Extensions → Visualizer to log in.`
+        : text;
+}
+
 function renderSettingsTab() {
     const formCard = document.getElementById('editor-settings-form-card');
     const notesCol = document.getElementById('editor-settings-notes-col');
@@ -1793,13 +1865,14 @@ function renderSettingsTab() {
     form.className = 'flex flex-col gap-[34px] pl-[22.5px] pr-[30px] pt-[45px] pb-[45px]';
     formCard.appendChild(form);
 
-    // ── Water Settings: Preheat Water Tank, Pre-infusion ends at ──
+    // ── Water Settings: Preheat Water Tank, Preinfusion ends after ──
 
     form.appendChild(settingsSectionRow(getTranslation('Water Settings'), [
         { label: getTranslation('Preheat Water Tank'), control: createSpinner(
-            profile.tank_temperature || 0, 1, '°c', (val) => { editorState.profile.tank_temperature = val; }, { min: 0, max: 110 }
+            profile.tank_temperature || 0, 1, '°c', (val) => { editorState.profile.tank_temperature = val; },
+            { min: FIELD_LIMITS.temperature.min, max: FIELD_LIMITS.temperature.max, title: 'PREHEAT WATER TANK' }
         ) },
-        { label: getTranslation('Pre-infusion ends at'), control: createStepCycler(
+        { label: getTranslation('Preinfusion ends after'), control: createStepCycler(
             profile.steps || [], profile.target_volume_count_start || 0,
             (val) => { editorState.profile.target_volume_count_start = val; updateSaveAsNewButtonState(); }
         ) },
@@ -1814,7 +1887,7 @@ function renderSettingsTab() {
         // default, which would read as a setting someone chose. The control is
         // dead too -- there is no step to write a range to, and decaid drops
         // the field entirely for a limiter-less step (unified_de1.profile.dart).
-        const rangeControl = (pump, unit) => {
+        const rangeControl = (pump, unit, title) => {
             const hasLimiter = limitedSteps(pump).length > 0;
             return createSpinner(
                 limiterRangeOf(pump, 0), 0.1, unit,
@@ -1822,13 +1895,13 @@ function renderSettingsTab() {
                 // Creating one on every step of the pump type would flatten a
                 // profile that deliberately limits a single step.
                 (val) => limitedSteps(pump).forEach(step => { step.limiter.range = val; }),
-                { min: 0, max: 5, disabled: !hasLimiter, displaySize: 25.5 }
+                { min: 0, max: 5, disabled: !hasLimiter, displaySize: 25.5, title }
             );
         };
 
         form.appendChild(settingsSectionRow(getTranslation('Limits'), [
-            { label: getTranslation('Flow Range'), control: rangeControl('pressure', 'mL/s') },
-            { label: getTranslation('Pressure Range'), control: rangeControl('flow', 'bar') },
+            { label: getTranslation('Flow Range'), control: rangeControl('pressure', 'mL/s', 'FLOW RANGE') },
+            { label: getTranslation('Pressure Range'), control: rangeControl('flow', 'bar', 'PRESSURE RANGE') },
         ]));
     }
 
@@ -1836,10 +1909,12 @@ function renderSettingsTab() {
 
     form.appendChild(settingsSectionRow(getTranslation('Stop At'), [
         { label: getTranslation('Weight'), control: createSpinner(
-            profile.target_weight || 0, 0.1, 'g', (val) => { editorState.profile.target_weight = val; }, { min: 0, max: 1000, displaySize: 25.5 }
+            profile.target_weight || 0, 0.1, 'g', (val) => { editorState.profile.target_weight = val; },
+            { min: FIELD_LIMITS.weight.min, max: FIELD_LIMITS.weight.max, displaySize: 25.5, title: 'WEIGHT' }
         ) },
         { label: getTranslation('Volume'), control: createSpinner(
-            profile.target_volume || 0, 1, 'ml', (val) => { editorState.profile.target_volume = val; }, { min: 0, max: 500, displaySize: 25.5 }
+            profile.target_volume || 0, 1, 'ml', (val) => { editorState.profile.target_volume = val; },
+            { min: FIELD_LIMITS.volume.min, max: FIELD_LIMITS.volume.max, displaySize: 25.5, title: 'VOLUME' }
         ) },
     ]));
 
@@ -1912,7 +1987,7 @@ function renderSettingsTab() {
         editorState.editingStep = null;
         _baselineProfileJson = JSON.stringify(editorState.profile);
         const titleDisplay = document.getElementById('editor-title-display');
-        if (titleDisplay) titleDisplay.textContent = editorState.profile.title || 'Untitled Profile';
+        if (titleDisplay) titleDisplay.textContent = editorTitleForDisplay();
         updateSaveAsNewButtonState();
         renderStepCards();
         renderSettingsTab();
@@ -2034,11 +2109,8 @@ function renderSettingsTab() {
                 }
                 const result = await callPluginEndpoint(VISUALIZER_PLUGIN_ID, 'import', { shareCode: code });
                 if (!result.success) {
-                    const msg = result.error || 'Import failed';
-                    const isAuthError = /credential|login|auth|unauthorized|password|username/i.test(msg);
-                    shareStatus.innerHTML = isAuthError
-                        ? `${msg} — Go to <strong>Settings → Extensions → Visualizer</strong> to log in.`
-                        : msg;
+                    // Plugin-supplied text, so textContent — never innerHTML.
+                    shareStatus.textContent = shareImportFailureText(result.error);
                     return;
                 }
                 const { init: initPM, resolveImportedProfile } = await import('./profileManager.js');
@@ -2048,7 +2120,8 @@ function renderSettingsTab() {
                 reloadEditorWithProfile(rec.profile, rec);
                 showToast(`Imported: ${rec.profile.title}`, 2500, 'success');
             } catch (err) {
-                shareStatus.textContent = err.message;
+                logger.error('Visualizer share-code import failed:', err);
+                shareStatus.textContent = shareImportFailureText(pluginFailureMessage(err), err?.status);
             } finally {
                 shareImportBtn.disabled = false;
                 shareImportBtn.textContent = getTranslation('Import');
@@ -2346,17 +2419,7 @@ function renderScriptLine(line, step, index) {
                 index: pumpCycleIndex(line.isFlow ? 'flow' : 'pressure', step.transition || 'fast'),
                 labelFor: pumpChipLabel,
                 onChange: (state) => {
-                    const s = editorState.profile.steps[index];
-                    if (state.pump === 'pressure' && s.pump !== 'pressure') {
-                        s.pump = 'pressure';
-                        if (!s.pressure) s.pressure = PUMP_SEED_PRESSURE;
-                        delete s.flow;
-                    } else if (state.pump === 'flow' && s.pump === 'pressure') {
-                        s.pump = 'flow';
-                        if (!s.flow) s.flow = PUMP_SEED_FLOW;
-                        delete s.pressure;
-                    }
-                    s.transition = state.transition;
+                    applyPumpCycleState(editorState.profile.steps[index], state);
                     // Unit, bounds and the limiter's axis all change with the
                     // mode, and every pill on this step closed over the old
                     // ones — rebuild rather than repaint.
@@ -2482,6 +2545,8 @@ export function pushChannel(xArr, yArr, startT, endT, prevVal, target, transitio
     yArr.push(transition === 'smooth' ? prevVal : target, target);
 }
 
+let _scriptGraphEl = null;
+
 function renderScriptGraph() {
     // Every execution-field edit in the SCRIPT tab (renderScriptLine's chips —
     // sensor, pump mode, transition, exit condition) reaches this function
@@ -2581,8 +2646,17 @@ function renderScriptGraph() {
     };
 
     void loadECharts().then(echarts => {
-        if (graphDiv.isConnected && editorState.activeTab === 2) renderChart(echarts, graphDiv, traces, layout);
+        if (!graphDiv.isConnected || editorState.activeTab !== 2) return;
+        if (_scriptGraphEl && _scriptGraphEl !== graphDiv) destroyChart(_scriptGraphEl);
+        _scriptGraphEl = graphDiv;
+        renderChart(echarts, graphDiv, traces, layout);
     });
+}
+
+function destroyScriptGraph() {
+    if (!_scriptGraphEl) return;
+    destroyChart(_scriptGraphEl);
+    _scriptGraphEl = null;
 }
 
 function renderScriptTab() {
@@ -2647,8 +2721,10 @@ function setActiveTab(tabIndex) {
         const idx = parseInt(btn.dataset.tab, 10);
         if (idx === tabIndex) {
             btn.className = 'editor-tab-btn font-bold w-[251.25px] h-[75px] rounded-[45px] transition-colors text-[30px] tracking-[2.25px] whitespace-nowrap bg-[var(--button-primary-bg)] text-[var(--button-primary-text)]';
+            btn.setAttribute('aria-selected', 'true');
         } else {
             btn.className = 'editor-tab-btn font-bold w-[251.25px] h-[75px] rounded-[45px] transition-colors text-[30px] tracking-[2.25px] whitespace-nowrap text-[var(--tab-text-inactive)] bg-transparent';
+            btn.setAttribute('aria-selected', 'false');
         }
         fitTextToWidth(btn);
     });
@@ -2676,6 +2752,10 @@ function setActiveTab(tabIndex) {
 
 // ─── Title Editing ──────────────────────────────────────────────────────────
 
+function editorTitleForDisplay() {
+    return translateProfileTitle(editorState.profile.title) || 'Untitled Profile';
+}
+
 function initTitleEditing() {
     const display = document.getElementById('editor-title-display');
     const input = document.getElementById('editor-title-input');
@@ -2685,7 +2765,7 @@ function initTitleEditing() {
     function startEditing() {
         display.classList.add('hidden');
         input.classList.remove('hidden');
-        input.value = editorState.profile.title || '';
+        input.value = translateProfileTitle(editorState.profile.title) || '';
         input.focus();
         input.select();
     }
@@ -2693,8 +2773,9 @@ function initTitleEditing() {
     function stopEditing() {
         const val = input.value.trim();
         if (val) {
-            editorState.profile.title = val;
-            display.textContent = val;
+            const stored = editorState.profile.title || '';
+            editorState.profile.title = val === translateProfileTitle(stored) ? stored : val;
+            display.textContent = editorTitleForDisplay();
         }
         input.classList.add('hidden');
         display.classList.remove('hidden');
@@ -2706,7 +2787,7 @@ function initTitleEditing() {
     input.addEventListener('blur', stopEditing);
     input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
-        if (e.key === 'Escape') { input.value = editorState.profile.title || ''; input.blur(); }
+        if (e.key === 'Escape') { input.value = translateProfileTitle(editorState.profile.title) || ''; input.blur(); }
     });
 }
 
@@ -2774,7 +2855,7 @@ async function saveDraftEdit(draftRecord) {
         if (dedupedTitle !== currentTitle) {
             editorState.profile.title = dedupedTitle;
             const titleDisplay = document.getElementById('editor-title-display');
-            if (titleDisplay) titleDisplay.textContent = dedupedTitle;
+            if (titleDisplay) titleDisplay.textContent = translateProfileTitle(dedupedTitle);
         }
 
         const sourceProfile = normalizeLegacySteps(deepCopy(draftRecord.profile));
@@ -2798,21 +2879,12 @@ async function saveDraftEdit(draftRecord) {
         }
 
         // Real content change — promote out of the draft bucket into a real,
-        // server-backed profile. Same content-addressed dedup risk as any
-        // other fork (see forkDeduped in saveProfile below): if the edit still
-        // hashes the same as an existing record, POST hands that back instead
-        // of minting a new one.
+        // server-backed profile.
         const { uploadProfileWithParent } = await import('./api.js');
         const { availableProfiles, remapFavorite, deleteProfileDraft } = await import('./profileManager.js');
-        const sentTitle = editorState.profile.title.trim();
+        const knownProfileIds = new Set(Object.keys(availableProfiles));
         const saved = await uploadProfileWithParent(editorState.profile, draftRecord.parentId);
-        // Same tell as forkDeduped in saveProfile: a POST that lands back on the
-        // parent, or comes back under a title we didn't send, means the server
-        // silently deduped it onto an existing record instead of minting ours.
-        const deduped = !saved
-            || (draftRecord.parentId && saved.id === draftRecord.parentId)
-            || (saved.profile?.title || '') !== sentTitle;
-        if (deduped) {
+        if (savedRecordIsExisting(saved, draftRecord.parentId ?? null, knownProfileIds)) {
             showToast(getTranslation('This change matches an existing profile — nothing new was saved'), 4000, 'info');
             return;
         }
@@ -2943,9 +3015,11 @@ function resolveFinalTitle({ title, existingTitles, sourceId, sourceTitle, asNew
 
     const collisionTitles = (sourceId && sourceTitle) ? new Set([...existingTitles, sourceTitle]) : existingTitles;
     if (!collisionTitles.has(trimmed)) return trimmed;
-    let n = 2;
-    while (collisionTitles.has(`${trimmed} (${n})`)) n++;
-    return `${trimmed} (${n})`;
+    const suffixed = /^(.*\S)\s\((\d+)\)$/.exec(trimmed);
+    const base = suffixed ? suffixed[1] : trimmed;
+    let n = suffixed ? parseInt(suffixed[2], 10) + 1 : 2;
+    while (collisionTitles.has(`${base} (${n})`)) n++;
+    return `${base} (${n})`;
 }
 
 async function saveProfile({ asNew = false } = {}) {
@@ -2957,6 +3031,8 @@ async function saveProfile({ asNew = false } = {}) {
         showToast(getTranslation('Insert a step'), 3000, 'error');
         return;
     }
+    if (_savePending) return;
+    _savePending = true;
 
     try {
         const { updateProfile, uploadProfileWithParent, updateProfileVisibility } = await import('./api.js');
@@ -2972,7 +3048,7 @@ async function saveProfile({ asNew = false } = {}) {
         // / createOrUpdateDraft) follows a completely separate routing: it only
         // reaches the server once its content actually diverges from the draft.
         if (src?.isDraft) {
-            return saveDraftEdit(src);
+            return await saveDraftEdit(src);
         }
 
         // Compare against the source put through the same normalisation the
@@ -3049,7 +3125,7 @@ async function saveProfile({ asNew = false } = {}) {
                 .map(r => r.profile?.title)
                 .filter(Boolean)
         );
-        const forkingDefault = !!src?.isDefault && execChanged && !asNew;
+        const knownProfileIds = new Set(Object.keys(availableProfiles));
 
         const finalTitle = resolveFinalTitle({
             title: editorState.profile.title,
@@ -3062,7 +3138,7 @@ async function saveProfile({ asNew = false } = {}) {
         if (finalTitle !== editorState.profile.title.trim()) {
             editorState.profile.title = finalTitle;
             const titleDisplay = document.getElementById('editor-title-display');
-            if (titleDisplay) titleDisplay.textContent = finalTitle;
+            if (titleDisplay) titleDisplay.textContent = translateProfileTitle(finalTitle);
         }
 
         // Legacy-field stripping + REA Profile-model adaptation happens at the
@@ -3087,16 +3163,11 @@ async function saveProfile({ asNew = false } = {}) {
         // executionChanged() diff is a raw JSON compare over a wider field set
         // than the server's hash — it silently hands back that EXISTING record
         // (its own id, its own title) instead of minting ours. The HTTP response
-        // still reads as success (201 via jsonCreated) either way, so the only
-        // reliable tell from here is comparing what we sent against what we got
-        // back: the returned id landing on the record we're forking away from,
-        // or the returned title silently not being the one we typed.
-        const sentTitle = finalTitle;
-        const forkDeduped = (record, avoidId) => {
-            if (!record) return true;
-            if (avoidId && record.id === avoidId) return true;
-            return (record.profile?.title || '') !== sentTitle;
-        };
+        // still reads as success (201 via jsonCreated) either way.
+        //
+        // The tell is the id, never the title: titles are not unique
+        // (AI_PROFILES_NOTES), so a same-titled stranger read as our new record.
+        const forkDeduped = (record, avoidId) => savedRecordIsExisting(record, avoidId, knownProfileIds);
 
         // Save routing (REA versioning model):
         //  - default + execution change → POST fork (PUT would be rejected); the
@@ -3116,7 +3187,7 @@ async function saveProfile({ asNew = false } = {}) {
             // change), not a default, not an explicit Save As New — same id,
             // PUT in place. Renaming a user profile with plain SAVE lands here.
             saved = await updateProfile(src.id, editorState.profile);
-        } else if (!src || asNew || forkingDefault) {
+        } else if (!src || asNew) {
             // New profile / uploaded file, or an explicit Save As New with a
             // real execution change: a plain POST. src?.id links provenance
             // (getProfileLineage) but the source's visibility is never
@@ -3127,12 +3198,20 @@ async function saveProfile({ asNew = false } = {}) {
                 return;
             }
         } else {
-            // Plain SAVE overwriting one of the user's own profiles with a real
-            // execution change: the content rehashes to a new id, so keep the
-            // prior version as a hidden, restorable snapshot instead of
-            // letting the server drop it on rehash. The new record links back
-            // via parentId, so /lineage returns the full history the Revert
-            // picker reads.
+            // Plain SAVE overwriting an existing profile with a real execution
+            // change: the content rehashes to a new id, so keep the prior
+            // version as a hidden, restorable snapshot instead of letting the
+            // server drop it on rehash. The new record links back via parentId,
+            // so /lineage returns the full history the Revert picker reads.
+            //
+            // A bundled default comes through here too. Decaid refuses content
+            // edits on a default, so the fork is the only edit path — but
+            // leaving the default visible meant the edit landed as "… (2)"
+            // while the original kept the name, the favorite slot and
+            // wakeProfileId. Retiring it is reversible: setVisibility accepts
+            // hidden for a default, a hidden default survives Decaid's boot
+            // re-seed, and /lineage ignores visibility so Revert still offers
+            // it (see AI_PROFILES_NOTES).
             retiredSource = true;
             saved = await uploadProfileWithParent(editorState.profile, src.id);
             // A dedup here would return src itself — flipping it visible then
@@ -3180,15 +3259,17 @@ async function saveProfile({ asNew = false } = {}) {
         await pushSavedProfileToMachine(saved);
         finishSaveSuccess(saved.id);
     } catch (err) {
-        console.error('Profile save failed:', err);
+        logger.error('Profile save failed:', err);
         // Every failure path here is a write to Rea Prime (POST/PUT), so the
         // sheet's upload wording is the accurate one. err.message stays English.
         showToast(`${getTranslation('Upload failed!')} ${err.message}`, 4000, 'error');
+    } finally {
+        _savePending = false;
     }
 }
 
-// Yes/no dialog matching promptVersionRestore's styling. Replaces window.confirm,
-// which renders as a browser chrome dialog inside the host webview.
+// Yes/no dialog. Replaces window.confirm, which renders as a browser chrome
+// dialog inside the host webview.
 function promptConfirm({ title, message, confirmLabel, cancelLabel }) {
     return new Promise((resolve) => {
         const dlg = document.createElement('dialog');
@@ -3283,138 +3364,6 @@ function normalizeLegacySteps(profile) {
     return profile;
 }
 
-// Version picker. Returns the chosen ProfileRecord, or null on cancel.
-// Picking a row selects it; Confirm applies it. A row used to restore on the
-// single tap that selected it, which put an unconfirmed, unod-oable profile
-// swap one stray tap away — and restoring discards unsaved edits.
-function promptVersionRestore(versions) {
-    return new Promise((resolve) => {
-        const ROW_BASE     = 'text-left px-[16px] py-[14px] rounded-[10px] border-2 bg-[var(--box-color)] cursor-pointer';
-        const ROW_IDLE     = `${ROW_BASE} border-[var(--border-color)] hover:border-[var(--mimoja-blue-v2)]`;
-        const ROW_SELECTED = `${ROW_BASE} border-[var(--mimoja-blue-v2)]`;
-
-        const dlg = document.createElement('dialog');
-        dlg.className = 'pe-history-dialog rounded-[16px] bg-[var(--box-color)] p-0 border border-[var(--border-color)] max-w-[560px] w-[90vw] shadow-2xl';
-        dlg.style.marginTop = '8vh';
-        dlg.style.marginBottom = 'auto';
-
-        dlg.innerHTML = `
-            <div class="flex flex-col gap-[16px] p-[24px]">
-                <h3 class="text-[24px] font-bold text-[var(--text-primary)]">${getTranslation('Version')}</h3>
-                <div data-rows class="flex flex-col gap-[10px] max-h-[46vh] overflow-y-auto"></div>
-                <div class="flex flex-wrap justify-end gap-[12px] mt-[8px]">
-                    <button type="button" data-act="cancel" class="px-[18px] py-[10px] rounded-[10px] bg-[var(--button-grey)] text-[var(--text-primary)] text-[20px] font-semibold cursor-pointer">${getTranslation('Cancel')}</button>
-                    <button type="button" data-act="ok" class="hidden px-[18px] py-[10px] rounded-[10px] bg-[var(--button-primary-bg)] text-white text-[20px] font-semibold cursor-pointer">${getTranslation('Confirm')}</button>
-                </div>
-            </div>`;
-
-        const rowsHost  = dlg.querySelector('[data-rows]');
-        const confirmBtn = dlg.querySelector('[data-act="ok"]');
-        let selected = null;
-
-        // Rows are built as DOM, not interpolated markup: the title is
-        // user-supplied text and this dialog is rendered with innerHTML.
-        const rowBtns = versions.map((v, i) => {
-            const when  = new Date(v.createdAt);
-            const label = isNaN(when.getTime()) ? '' : when.toLocaleString();
-
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = ROW_IDLE;
-            btn.dataset.idx = String(i);
-            btn.setAttribute('aria-pressed', 'false');
-
-            const title = document.createElement('div');
-            title.className = 'text-[20px] font-semibold text-[var(--text-primary)]';
-            title.textContent = v.profile?.title || 'Untitled';
-
-            const stamp = document.createElement('div');
-            stamp.className = 'text-[16px] text-[var(--text-primary)]';
-            stamp.style.opacity = '0.6';
-            stamp.textContent = label;
-
-            btn.appendChild(title);
-            btn.appendChild(stamp);
-            btn.addEventListener('click', () => {
-                selected = v;
-                rowBtns.forEach((b) => {
-                    const on = b === btn;
-                    b.className = on ? ROW_SELECTED : ROW_IDLE;
-                    b.setAttribute('aria-pressed', on ? 'true' : 'false');
-                });
-                confirmBtn.classList.remove('hidden');
-            });
-
-            rowsHost.appendChild(btn);
-            return btn;
-        });
-
-        function done(result) {
-            try { dlg.close(); } catch (_) {}
-            dlg.remove();
-            resolve(result);
-        }
-
-        dlg.querySelector('[data-act="cancel"]').addEventListener('click', () => done(null));
-        confirmBtn.addEventListener('click', () => done(selected));
-        dlg.addEventListener('cancel', (e) => { e.preventDefault(); done(null); });
-
-        document.body.appendChild(dlg);
-        dlg.showModal();
-    });
-}
-
-async function openVersionHistory() {
-    const id = editorState.sourceProfileId;
-    if (!id) return;
-
-    let lineage;
-    try {
-        const { getProfileLineage } = await import('./api.js');
-        lineage = await getProfileLineage(id);
-    } catch (err) {
-        showToast('Could not load version history.', 3000, 'error');
-        return;
-    }
-
-    // Prior versions = the chain minus the record we're editing, newest first.
-    const versions = (lineage || [])
-        .filter(r => r.id !== id && r.profile)
-        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    if (!versions.length) {
-        showToast('No previous versions yet.', 2500, 'info');
-        return;
-    }
-
-    const chosen = await promptVersionRestore(versions);
-    if (!chosen) return;
-
-    // Restoring replaces the whole in-memory profile, so any unsaved edits are
-    // gone the instant a version is picked — the one genuinely destructive part
-    // of this flow, and it used to happen with no warning at all. (The server
-    // side is safe either way: saving hides the prior version rather than
-    // deleting it, and it stays restorable from this same picker.)
-    if (JSON.stringify(editorState.profile) !== _baselineProfileJson) {
-        const ok = await promptConfirm({
-            message: `${getTranslation('Undo changes')}?`,
-            confirmLabel: getTranslation('Undo changes'),
-            cancelLabel: getTranslation('Cancel'),
-        });
-        if (!ok) return;
-    }
-
-    // Load the snapshot into the editor. Saving mints a new current version and
-    // hides this restored state's predecessor — a non-destructive revert.
-    editorState.profile = normalizeLegacySteps(deepCopy(chosen.profile));
-    const titleDisplay = document.getElementById('editor-title-display');
-    if (titleDisplay) titleDisplay.textContent = editorState.profile.title || 'Untitled Profile';
-    updateSaveAsNewButtonState();
-    // Baseline deliberately not reset: a restored version is unsaved work, so
-    // Cancel must still warn before throwing it away.
-    setActiveTab(editorState.activeTab || 0);
-    showToast('Restored - Save to keep this version.', 3000, 'success');
-}
-
 // ─── Init ───────────────────────────────────────────────────────────────────
 
 // The page the editor was opened from -- the main page's header/context menu,
@@ -3427,17 +3376,12 @@ let _returnUrl = 'index.html';
 export async function initializeProfileEditor() {
     _returnUrl = getPreviousPageUrl() || 'index.html';
 
-    console.log('[ProfileEditor] initializeProfileEditor called');
-    console.log('[ProfileEditor] window.__pendingEditProfile=', window.__pendingEditProfile);
-    console.log('[ProfileEditor] typeof window.__pendingEditProfile=', typeof window.__pendingEditProfile);
-
     // 1. Read pending profile from window global (set by profile_selector.js)
     const profileRecord = window.__pendingEditProfile;
     if (!profileRecord) {
         setTimeout(() => { loadPage(_returnUrl, { history: 'replace' }); }, 0);
         return;
     }
-    console.log('[ProfileEditor] Got profile:', profileRecord?.profile?.title);
     window.__pendingEditProfile = null;
 
     // 2. Deep copy
@@ -3453,7 +3397,7 @@ export async function initializeProfileEditor() {
 
     // 3. Populate title
     const titleDisplay = document.getElementById('editor-title-display');
-    if (titleDisplay) titleDisplay.textContent = editorState.profile.title || 'Untitled Profile';
+    if (titleDisplay) titleDisplay.textContent = editorTitleForDisplay();
     updateSaveAsNewButtonState();
 
     // 4. Render tabs — setActiveTab renders whichever panel it shows.
@@ -3490,7 +3434,7 @@ export async function initializeProfileEditor() {
     });
     if (closeBtn) closeBtn.addEventListener('click', cancelEditor);
 
-    console.log('Profile Editor: Initialization complete.');
+    logger.debug('Profile editor ready');
 }
 
 // The router replaces #subpage-host's innerHTML wholesale on every navigation,
@@ -3504,4 +3448,6 @@ export async function initializeProfileEditor() {
 export function cleanupProfileEditor() {
     removeOutsideClickHandler();
     removeCardPagingScrollHandler();
+    clearSpinnerDebounces();
+    destroyScriptGraph();
 }

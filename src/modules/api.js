@@ -3014,12 +3014,12 @@ export function probePluginManagement() {
 function pluginEndpointError(pluginId, endpoint, status, errorBody) {
     let details = null;
     try { details = JSON.parse(errorBody); } catch {}
-    const message = typeof details?.message === 'string' && details.message
-        ? details.message
-        : `Failed to call plugin endpoint ${pluginId}/${endpoint}. Status: ${status}${errorBody ? `, Body: ${errorBody}` : ''}`;
-    const error = new Error(message);
+    const pluginMessage = details?.message?.trim() || details?.error?.trim() || null;
+    const error = new Error(pluginMessage
+        || `Failed to call plugin endpoint ${pluginId}/${endpoint}. Status: ${status}${errorBody ? `, Body: ${errorBody}` : ''}`);
     error.status = status;
     error.endpoint = endpoint;
+    error.pluginMessage = pluginMessage;
     if (typeof details?.code === 'string') error.code = details.code;
     return error;
 }

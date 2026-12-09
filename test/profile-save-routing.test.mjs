@@ -72,7 +72,7 @@ function route(record, edited, baseline = null, imported = false, asNew = false)
 
     if (target === 'blocked') return 'blocked';
     if (target === 'put') return 'put-metadata';
-    if (!src || asNew || src.isDefault) return 'post-new';
+    if (!src || asNew) return 'post-new';
     return 'overwrite';
 }
 
@@ -184,8 +184,12 @@ assert.strictEqual(route(legacy, renoted), 'put-metadata',
 
 const forked = asEdited(legacyDefault);
 forked.steps[0].seconds = 12;
-assert.strictEqual(route(legacyDefault, forked), 'post-new',
-    'editing a default saves a separate copy and leaves the bundled record visible');
+// Plain SAVE on a bundled default is still a POST (Decaid refuses content edits
+// on a default), but it takes the hide+replace route, not the bare fork: leaving
+// the bundled record visible minted a twin under the same title while the
+// original kept the name, the favorite slot and wakeProfileId.
+assert.strictEqual(route(legacyDefault, forked), 'overwrite',
+    'editing a default with plain SAVE replaces it and retires the bundled record');
 assert.strictEqual(route(legacyDefault, forked, null, false, true), 'post-new',
     'Save As New on a default leaves the bundled record visible, like any other source');
 
@@ -198,7 +202,7 @@ const editorSource = readFileSync(new URL('../src/modules/profile_editor.js', im
 // The overwrite branch: hides the old visible record only after the
 // replacement exists, and reactivates a deduplicated hidden replacement
 // before hiding the predecessor.
-const overwriteStart = editorSource.indexOf('// Plain SAVE overwriting one of the user\'s own profiles');
+const overwriteStart = editorSource.indexOf('// Plain SAVE overwriting an existing profile');
 const overwriteEnd = editorSource.indexOf('const oldId = editorState.sourceProfileId;', overwriteStart);
 assert.ok(overwriteStart >= 0 && overwriteEnd > overwriteStart, 'the overwrite branch not found in profile_editor.js');
 const overwriteBranch = editorSource.slice(overwriteStart, overwriteEnd);
@@ -232,27 +236,48 @@ assert.deepStrictEqual(calls, [['profile:a', 'visible']],
 // answering 201. saveProfile's forkDeduped() guard is the only thing standing
 // between that and a false "Saved profile" toast, so pin its behaviour
 // directly from the real source rather than a hand-written mirror.
-const forkDedupedSrc = editorSource.match(/const forkDeduped = \(record, avoidId\) => \{[\s\S]*?\n {8}\};/)?.[0];
-assert.ok(forkDedupedSrc, 'forkDeduped guard must exist in the save path');
-const runForkDeduped = new Function('sentTitle', 'record', 'avoidId',
-    `${forkDedupedSrc}\nreturn forkDeduped(record, avoidId);`);
+const guardSrc = editorSource.match(/function savedRecordIsExisting\(record, avoidId, knownIds\) \{[\s\S]*?\n\}/)?.[0];
+assert.ok(guardSrc, 'savedRecordIsExisting guard must exist in the editor source');
+const runForkDeduped = new Function('knownIds', 'record', 'avoidId',
+    `${guardSrc}\nreturn savedRecordIsExisting(record, avoidId, knownIds);`);
+// Everything the editor had loaded before the POST. Titles are deliberately not
+// part of this: they are not unique (a de1app import can carry a bundled
+// profile's exact title), so a title-based tell both missed a dedup onto a
+// same-titled stranger and would misread a legitimate mint.
+const known = new Set(['profile:old', 'profile:twin', 'profile:hiddentwin']);
 
 assert.strictEqual(
-    runForkDeduped('My Fork', { id: 'profile:new', profile: { title: 'My Fork' } }, 'profile:old'),
+    runForkDeduped(known, { id: 'profile:new', visibility: 'visible', profile: { title: 'My Fork' } }, 'profile:old'),
     false,
-    'a genuinely new record (different id, our title) must not be flagged as deduped');
+    'a genuinely new record (id nothing has yet, visible, not a default) must not be flagged as deduped');
 assert.strictEqual(
-    runForkDeduped('My Fork', { id: 'profile:old', profile: { title: 'Original' } }, 'profile:old'),
+    runForkDeduped(known, { id: 'profile:old', visibility: 'visible', profile: { title: 'Original' } }, 'profile:old'),
     true,
     'the server handing back the record we forked away from must be flagged as deduped');
 assert.strictEqual(
-    runForkDeduped('My Fork', { id: 'profile:other', profile: { title: 'Some Other Profile' } }, 'profile:old'),
-    true,
-    'a hash collision with an unrelated profile (our title not echoed back) must be flagged as deduped');
+    runForkDeduped(known, { id: 'profile:other', visibility: 'visible', profile: { title: 'Some Other Profile' } }, 'profile:old'),
+    false,
+    'an unknown visible id is a mint, whatever title comes back with it');
 assert.strictEqual(
-    runForkDeduped('My Fork', null, 'profile:old'),
+    runForkDeduped(known, { id: 'profile:twin', visibility: 'visible', profile: { title: 'My Fork' } }, 'profile:old'),
+    true,
+    'dedup onto a different record that happens to share our title must be caught by its id');
+assert.strictEqual(
+    runForkDeduped(known, { id: 'profile:retired', visibility: 'hidden', profile: { title: 'My Fork' } }, 'profile:old'),
+    true,
+    'a record that comes back hidden was never minted — ProfileRecord.create always returns visible');
+assert.strictEqual(
+    runForkDeduped(known, { id: 'profile:bundled', visibility: 'visible', isDefault: true, profile: { title: 'My Fork' } }, 'profile:old'),
+    true,
+    'a bundled default handed back by the content hash is a dedup, never our new record');
+assert.strictEqual(
+    runForkDeduped(known, null, 'profile:old'),
     true,
     'no record at all must be treated as a failed fork, not a silent success');
+assert.strictEqual(
+    runForkDeduped(known, { visibility: 'visible', profile: { title: 'My Fork' } }, 'profile:old'),
+    true,
+    'a response with no id at all cannot be rebound to, so it is not a save');
 
 // Every uploadProfileWithParent call in the POST branches must be guarded by
 // forkDeduped before the routine touches availableProfiles/editorState or
@@ -272,7 +297,7 @@ uploadCallMatches.forEach((m, i) => {
     const sliceEnd = uploadCallMatches[i + 1]?.index ?? saveProfileSrc.length;
     const afterCall = saveProfileSrc.slice(sliceStart, sliceEnd);
     assert.ok(/forkDeduped\(saved,/.test(afterCall),
-        `uploadProfileWithParent call #${i + 1} must be followed by its own forkDeduped() guard before the next branch`);
+        `uploadProfileWithParent call #${i + 1} must be followed by its own dedup guard before the next branch`);
 });
 
 // ── 6. Draft save routing (copy now, edit later) ────────────────────────────
@@ -300,27 +325,25 @@ draftEdited.steps[0].flow = 3;
 assert.strictEqual(routeDraft(draft, draftEdited), 'promote',
     'a real execution change on a draft must promote it to a server-backed profile');
 
-// Pin saveDraftEdit's own dedup guard directly from the source (same
-// technique as forkDeduped above) rather than a hand-written mirror.
+// Promoting a draft runs the same POST and carries the same dedup risk, so it
+// must use the same id-based guard — its old title-based test let a dedup onto
+// a same-titled stranger through, and the code then deleted the draft and
+// remapped the favourite slot and the KV overrides onto that stranger.
 const draftEditStart = editorSource.indexOf('async function saveDraftEdit(draftRecord) {');
-assert.ok(draftEditStart >= 0, 'saveDraftEdit must exist in the editor source');
-const draftDedupedSrc = editorSource.match(/const deduped = !saved\n[\s\S]*?;\n/)?.[0];
-assert.ok(draftDedupedSrc, 'saveDraftEdit dedup guard must exist');
-const runDraftDeduped = new Function('saved', 'draftRecord', 'sentTitle',
-    `${draftDedupedSrc}\nreturn deduped;`);
+const draftEditEnd = editorSource.indexOf('\nasync function saveProfile({', draftEditStart + 1);
+assert.ok(draftEditStart >= 0 && draftEditEnd > draftEditStart, 'saveDraftEdit must exist in the editor source');
+const draftEditSrc = editorSource.slice(draftEditStart, draftEditEnd);
+assert.ok(/savedRecordIsExisting\(saved, draftRecord\.parentId \?\? null, knownProfileIds\)/.test(draftEditSrc),
+    'saveDraftEdit must guard its POST with savedRecordIsExisting, not a title comparison');
+assert.ok(/const knownProfileIds = new Set\(Object\.keys\(availableProfiles\)\);[\s\S]*?await uploadProfileWithParent/.test(draftEditSrc),
+    'saveDraftEdit must snapshot the known profile ids BEFORE the POST, or the new record is already in the set');
+assert.ok(!/sentTitle/.test(draftEditSrc),
+    'saveDraftEdit must not compare titles to detect a dedup — titles are not unique');
 
 assert.strictEqual(
-    runDraftDeduped({ id: 'profile:new', profile: { title: 'My Draft' } }, { parentId: 'profile:parent' }, 'My Draft'),
-    false, 'a genuinely new record must not be flagged as deduped');
-assert.strictEqual(
-    runDraftDeduped({ id: 'profile:parent', profile: { title: 'Original' } }, { parentId: 'profile:parent' }, 'My Draft'),
-    true, 'the server handing back the draft\'s own parent must be flagged as deduped');
-assert.strictEqual(
-    runDraftDeduped({ id: 'profile:other', profile: { title: 'Some Other Profile' } }, { parentId: 'profile:parent' }, 'My Draft'),
-    true, 'a hash collision with an unrelated profile must be flagged as deduped');
-assert.strictEqual(
-    runDraftDeduped(null, { parentId: 'profile:parent' }, 'My Draft'),
-    true, 'no record at all must be treated as a failed promotion');
+    runForkDeduped(new Set(['profile:parent', 'profile:twin']),
+        { id: 'profile:twin', visibility: 'visible', profile: { title: 'My Draft' } }, 'profile:parent'),
+    true, 'a draft promotion that dedups onto a same-titled stranger must be caught by its id');
 
 // Pin profileManager.js's uniqueProfileTitle directly from source.
 const pmSource = readFileSync(new URL('../src/modules/profileManager.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -340,23 +363,23 @@ assert.strictEqual(runUniqueTitle(existing, 'Rao Allongé', null), 'Rao Allongé
 assert.strictEqual(runUniqueTitle(existing, 'Rao Allongé', 'a'), 'Rao Allongé',
     'a record keeping its own title is excluded from its own collision check');
 
-// Retiring the old record and repointing the favorite/wake ids are two
-// different decisions, and sharing one condition broke the second: editing a
-// bundled default forks (the server rejects content edits on a default), the
-// default itself stays visible as the reset point — and the favorite slot and
-// wakeProfileId were left pointing at it, so the user's own button put the
+// Retiring the old record is what repoints everything keyed by its id: the
+// favorite slot, wakeProfileId, and the streamlineProfileOverrides entry. A
+// plain SAVE on a bundled default used to skip it — the default stayed visible
+// while the edit landed beside it, so the user's own favorite button put the
 // PRE-EDIT profile back on the machine right after the save had pushed the
-// edited one. Nothing resolves forward off a still-visible record the way
-// loadProfileForWake does off a hidden one, so the remap has to run here.
+// edited one. It now takes the same hide+replace route a user profile does.
 // Save As New stays excluded from both: it means "keep the original".
 const retiredGuard = /if \(retiredSource && oldId && oldId !== saved\.id\) \{/g;
 assert.equal((editorSource.match(retiredGuard) || []).length, 2,
-    'the favorite remap and the override move run only when the source was retired, never for a forked default');
+    'the favorite remap and the override move run only when the source was retired');
 assert.ok(/retiredSource = true;/.test(editorSource.slice(
-        editorSource.indexOf('// Plain SAVE overwriting one of the user\'s own profiles'),
+        editorSource.indexOf('// Plain SAVE overwriting an existing profile'),
         editorSource.indexOf('const oldId = editorState.sourceProfileId;'))),
     'only the hide+replace branch may set retiredSource');
-assert.ok(/else if \(!src \|\| asNew \|\| forkingDefault\)/.test(editorSource),
-    'a forked default takes the plain POST branch, never hide+replace');
+assert.ok(/else if \(!src \|\| asNew\) \{/.test(editorSource),
+    'only a sourceless save and an explicit Save As New take the plain POST branch');
+assert.ok(!/forkingDefault/.test(editorSource),
+    'a default fork must not be routed around the hide+replace branch');
 
 console.log('profile-save-routing: all assertions passed');

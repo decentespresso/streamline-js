@@ -118,3 +118,120 @@ test('a title-only difference, a zero limiter, or a missing side, lists nothing'
     assert.deepEqual(profileChanges(null, profile()), none);
     assert.deepEqual(profileChanges(profile(), profile({ steps: [step({ limiter: { value: 0, range: 0.6 } })] })), none);
 });
+
+// ── Reset's version dialog (promptVersionRestore) ───────────────────────────
+// Driven for real in a DOM stub, with the module's own el() helper: the dialog
+// resolves a Promise, so a selection that never reaches it (or a Cancel that
+// resolves the selected version anyway) silently restores the wrong profile.
+// The editor once carried a dead copy of this; only the selector's is live.
+
+const elSrc = source.match(/function el\(tag, className, text\) \{[\s\S]*?\n\}/)?.[0];
+const promptSrc = source.match(/function promptVersionRestore\(versions, currentProfile\) \{[\s\S]*?\n\}/)?.[0];
+assert.ok(elSrc && promptSrc, 'el/promptVersionRestore not found in profile_selector.js');
+
+function makeDom() {
+    const body = { children: [], appendChild(node) { this.children.push(node); return node; } };
+    const create = (tag) => {
+        const node = {
+            tag, className: '', textContent: '', style: {}, children: [], attrs: {}, listeners: {}, scrollTop: 0,
+            appendChild(child) { this.children.push(child); return child; },
+            append(...kids) { this.children.push(...kids); },
+            replaceChildren(...kids) { this.children = kids; },
+            setAttribute(k, v) { this.attrs[k] = v; },
+            addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); },
+            fire(ev, event = {}) { (this.listeners[ev] || []).forEach(fn => fn(event)); },
+            remove() { this.removed = true; },
+            close() { this.closed = true; },
+            showModal() { this.open = true; },
+        };
+        return node;
+    };
+    return { document: { createElement: create, body }, body };
+}
+
+function openDialog(versions, currentProfile = { title: 'Current' }) {
+    const { document, body } = makeDom();
+    const detailCalls = [];
+    const run = new Function('document', 'getTranslation', 'translateProfileTitle', 'formatVersionDate',
+        'summarizeProfileDiff', 'renderVersionDetail', 'VERSION_ROW_IDLE', 'VERSION_ROW_SELECTED',
+        `${elSrc}\n${promptSrc}\nreturn promptVersionRestore;`)(
+        document, (k) => k, (t) => t, () => ({ day: '1 Jul', time: '10:00' }),
+        () => '1 step changed', (...args) => detailCalls.push(args), 'IDLE', 'SELECTED');
+    const promise = run(versions, currentProfile);
+    const dlg = body.children[0];
+    const [, dialogBody, footer] = dlg.children[0].children;
+    const rows = dialogBody.children[0].children;
+    const [cancelBtn, confirmBtn] = footer.children;
+    return { promise, dlg, rows, cancelBtn, confirmBtn, detailCalls };
+}
+
+const VERSIONS = [
+    { id: 'v1', createdAt: '2026-07-01T10:00:00Z', profile: { title: 'Current' } },
+    { id: 'v2', createdAt: '2026-07-20T10:00:00Z', profile: { title: 'Older name' } },
+];
+
+test('the dialog opens with one row per version and the newest preselected', async () => {
+    const d = openDialog(VERSIONS);
+    assert.equal(d.rows.length, 2);
+    assert.equal(d.rows[0].attrs['aria-selected'], 'true');
+    assert.equal(d.rows[1].attrs['aria-selected'], 'false');
+    assert.equal(d.rows[0].className, 'SELECTED');
+    assert.equal(d.detailCalls.length, 1, 'the detail pane is painted for the preselected version');
+    d.cancelBtn.fire('click');
+    assert.equal(await d.promise, null);
+});
+
+test('selecting a row moves the selection and repaints the detail pane', async () => {
+    const d = openDialog(VERSIONS);
+    d.rows[1].fire('click');
+    assert.equal(d.rows[0].attrs['aria-selected'], 'false');
+    assert.equal(d.rows[1].attrs['aria-selected'], 'true');
+    assert.equal(d.rows[1].className, 'SELECTED');
+    assert.equal(d.detailCalls.length, 2);
+    assert.equal(d.detailCalls[1][2], VERSIONS[1], 'the detail pane is painted for the row just clicked');
+    d.cancelBtn.fire('click');
+    await d.promise;
+});
+
+test('Confirm resolves the selected version, not the one it opened on', async () => {
+    const d = openDialog(VERSIONS);
+    d.rows[1].fire('click');
+    d.confirmBtn.fire('click');
+    assert.equal(await d.promise, VERSIONS[1]);
+    assert.ok(d.dlg.closed && d.dlg.removed, 'the dialog is closed and detached once it resolves');
+});
+
+test('Cancel resolves null even with a selection made', async () => {
+    const d = openDialog(VERSIONS);
+    d.rows[1].fire('click');
+    d.cancelBtn.fire('click');
+    assert.equal(await d.promise, null);
+});
+
+test('Esc resolves null and does not let the dialog close itself first', async () => {
+    const d = openDialog(VERSIONS);
+    let defaultPrevented = false;
+    d.dlg.fire('cancel', { preventDefault: () => { defaultPrevented = true; } });
+    assert.equal(await d.promise, null);
+    assert.ok(defaultPrevented, 'the native cancel must be preventDefault()ed so done() owns the resolve');
+});
+
+test('a version title is rendered as text, never as markup', async () => {
+    const xss = '<img src=x onerror=alert(1)>';
+    const d = openDialog([{ id: 'v1', createdAt: '2026-07-01T10:00:00Z', profile: { title: xss } }]);
+    const titleLine = d.rows[0].children[1];
+    assert.equal(titleLine.textContent, xss, 'the title goes in through textContent');
+    assert.equal(titleLine.innerHTML, undefined, 'nothing in the row path sets innerHTML');
+    assert.doesNotMatch(promptSrc, /innerHTML/);
+    assert.doesNotMatch(elSrc, /innerHTML/);
+    d.cancelBtn.fire('click');
+    await d.promise;
+});
+
+test('a version carrying the current title adds no redundant title line', async () => {
+    const d = openDialog(VERSIONS);
+    assert.equal(d.rows[0].children.length, 2, 'same title: stamp + diff summary only');
+    assert.equal(d.rows[1].children.length, 3, 'different title: stamp + title + diff summary');
+    d.cancelBtn.fire('click');
+    await d.promise;
+});

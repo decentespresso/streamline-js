@@ -397,6 +397,24 @@ test('plugin endpoint errors expose safe JSON messages and status metadata', () 
     assert.equal(error.message, 'Milk < 10 g · Medium pitcher');
     assert.equal(error.status, 422);
     assert.equal(error.code, 'invalid_milk_weight');
+    assert.equal(error.pluginMessage, 'Milk < 10 g · Medium pitcher');
+
+    // Plugins answer with `error` as often as `message`. Callers that show the
+    // failure in the UI read pluginMessage, so an envelope the plugin never
+    // wrote must not masquerade as plugin text: it stays null and the caller
+    // falls back to its own wording, while `message` keeps the diagnostic.
+    const viaError = pluginEndpointError('visualizer.reaplugin', 'import', 400,
+        JSON.stringify({ error: 'Visualizer credentials rejected' }));
+    assert.equal(viaError.pluginMessage, 'Visualizer credentials rejected');
+    assert.equal(viaError.message, 'Visualizer credentials rejected');
+
+    const opaque = pluginEndpointError('visualizer.reaplugin', 'import', 400, JSON.stringify({ shareCode: 'ABCD' }));
+    assert.equal(opaque.pluginMessage, null);
+    assert.match(opaque.message, /^Failed to call plugin endpoint visualizer\.reaplugin\/import\. Status: 400/);
+
+    const unparseable = pluginEndpointError('visualizer.reaplugin', 'import', 500, '<html>502</html>');
+    assert.equal(unparseable.pluginMessage, null);
+    assert.equal(unparseable.status, 500);
 });
 
 // ─── Update status: what the card is allowed to claim ───────────────────────

@@ -10,6 +10,7 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FIELD_LIMITS } from '../src/modules/profile-field-limits.js';
 
 const source = readFileSync(new URL('../src/modules/profile_editor.js', import.meta.url), 'utf8');
 
@@ -28,8 +29,19 @@ const TRANSLATIONS = {
 };
 const getTranslation = (key) => TRANSLATIONS[key] ?? key;
 
-const M = new Function('getTranslation', `${body}
-    return { PUMP_CYCLE_STATES, pumpCycleIndex, pumpChipLabel, pumpChipParts, EXIT_CYCLE_STATES, exitCycleIndex, exitChipLabel, exitChipParts, CARD_WIDTH, CARD_GAP, CARD_PITCH, isChevronDisabled };`)(getTranslation);
+// applyPumpCycleState seeds the new axis from the module-level PUMP_SEED_*
+// constants, which sit above the sliced block — read them out of the same
+// source rather than restating them here.
+const seedValue = (name) => {
+    const found = source.match(new RegExp(`const ${name} = ([0-9.]+);`));
+    assert.ok(found, `${name} not found in profile_editor.js`);
+    return parseFloat(found[1]);
+};
+const PUMP_SEED_FLOW = seedValue('PUMP_SEED_FLOW');
+const PUMP_SEED_PRESSURE = seedValue('PUMP_SEED_PRESSURE');
+
+const M = new Function('getTranslation', 'PUMP_SEED_FLOW', 'PUMP_SEED_PRESSURE', `${body}
+    return { PUMP_CYCLE_STATES, pumpCycleIndex, pumpChipLabel, pumpChipParts, EXIT_CYCLE_STATES, exitCycleIndex, exitChipLabel, exitChipParts, CARD_WIDTH, CARD_GAP, CARD_PITCH, isChevronDisabled, applyPumpCycleState, editingStepAfterRemoval, cardPagingEdges };`)(getTranslation, PUMP_SEED_FLOW, PUMP_SEED_PRESSURE);
 
 // ── Pump-mode cycle ─────────────────────────────────────────────────────────
 
@@ -161,6 +173,115 @@ test('a single-card profile disables both chevrons', () => {
     assert.equal(M.isChevronDisabled(0, 1, 1), true);
 });
 
+// ── Paging edge detection (cardPagingEdges) ─────────────────────────────────
+// The leftmost snap position is one column gap in, not 0: scroll-padding-left
+// insets the snapport by the label gutter alone, so the gap between the gutter
+// track and the first card is still scrolled past at rest. A `<= 1` test for
+// "at the start" therefore never fired and the left chevron never greyed out.
+
+test('the row resting at its leftmost snap position reads as at-start', () => {
+    assert.equal(M.cardPagingEdges(M.CARD_GAP, 5).atStart, true);
+    assert.equal(M.cardPagingEdges(0, 5).atStart, true);
+});
+
+test('one card in, neither end is reached', () => {
+    const edges = M.cardPagingEdges(M.CARD_GAP + M.CARD_PITCH, 5);
+    assert.equal(edges.atStart, false);
+    assert.equal(edges.atEnd, false);
+});
+
+test('the last reachable snap position reads as at-end', () => {
+    // The final card has no snap alignment, so the row comes to rest one card
+    // short of scrollWidth - clientWidth.
+    assert.equal(M.cardPagingEdges(M.CARD_GAP + 3 * M.CARD_PITCH, 5).atEnd, true);
+    assert.equal(M.cardPagingEdges(M.CARD_GAP + 2 * M.CARD_PITCH, 5).atEnd, false);
+});
+
+// ── Pump-mode transition (applyPumpCycleState) ──────────────────────────────
+// A limiter always sits on the axis the pump is NOT driving, so it cannot
+// survive a flow→pressure switch: "limit to 9 bar" on a flow step came back as
+// "limit to 9 mL/s" on a pressure step, above the 8 mL/s ceiling, where + read
+// as a decrease.
+
+test('switching pump mode retires the limiter, on both chips', () => {
+    const flowStep = { pump: 'flow', flow: 2, transition: 'fast', limiter: { value: 9, range: 0.6 } };
+    M.applyPumpCycleState(flowStep, { pump: 'pressure', transition: 'fast' });
+    assert.equal(flowStep.limiter, null);
+    assert.equal(flowStep.pump, 'pressure');
+    assert.equal(flowStep.pressure, PUMP_SEED_PRESSURE);
+    assert.equal('flow' in flowStep, false);
+
+    const pressureStep = { pump: 'pressure', pressure: 9, transition: 'fast', limiter: { value: 7, range: 0.6 } };
+    M.applyPumpCycleState(pressureStep, { pump: 'flow', transition: 'smooth' });
+    assert.equal(pressureStep.limiter, null);
+    assert.equal(pressureStep.pump, 'flow');
+    assert.equal(pressureStep.flow, PUMP_SEED_FLOW);
+    assert.equal('pressure' in pressureStep, false);
+});
+
+test('no limiter can ever read above the ceiling of the axis it lands on', () => {
+    for (const from of ['flow', 'pressure']) {
+        for (const state of M.PUMP_CYCLE_STATES) {
+            const step = {
+                pump: from, transition: 'fast',
+                [from]: 6,
+                // Legal on the axis it was set on, over the ceiling of the other.
+                limiter: { value: from === 'flow' ? FIELD_LIMITS.pressureLimit.max : FIELD_LIMITS.flowLimit.max, range: 0.6 },
+            };
+            M.applyPumpCycleState(step, state);
+            if (!step.limiter) continue;
+            const ceiling = step.pump === 'flow' ? FIELD_LIMITS.pressureLimit.max : FIELD_LIMITS.flowLimit.max;
+            assert.ok(step.limiter.value <= ceiling,
+                `${from} → ${state.pump} left ${step.limiter.value} above ${ceiling}`);
+        }
+    }
+});
+
+test('cycling transition within the same pump mode keeps the limiter', () => {
+    const step = { pump: 'flow', flow: 2, transition: 'fast', limiter: { value: 9, range: 0.6 } };
+    M.applyPumpCycleState(step, { pump: 'flow', transition: 'smooth' });
+    assert.deepEqual(step.limiter, { value: 9, range: 0.6 });
+    assert.equal(step.transition, 'smooth');
+    assert.equal(step.flow, 2);
+});
+
+test('a step with no pump field reads as flow, and keeps its target when confirmed as flow', () => {
+    const step = { flow: 3, transition: 'fast', limiter: { value: 9, range: 0.6 } };
+    M.applyPumpCycleState(step, { pump: 'flow', transition: 'fast' });
+    assert.equal(step.flow, 3);
+    assert.deepEqual(step.limiter, { value: 9, range: 0.6 });
+    M.applyPumpCycleState(step, { pump: 'pressure', transition: 'fast' });
+    assert.equal(step.limiter, null);
+});
+
+test('an existing target on the new axis is kept, not reseeded', () => {
+    const step = { pump: 'flow', flow: 2, pressure: 8, transition: 'fast' };
+    M.applyPumpCycleState(step, { pump: 'pressure', transition: 'fast' });
+    assert.equal(step.pressure, 8);
+});
+
+// ── Expanded card after a delete (editingStepAfterRemoval) ──────────────────
+// The open card has to follow its step, not its index: deleting step 1 with
+// step 3 open used to leave the expansion on whichever step slid into index 2.
+
+test('deleting an earlier step keeps the same step expanded', () => {
+    assert.equal(M.editingStepAfterRemoval(2, 0), 1);
+    assert.equal(M.editingStepAfterRemoval(4, 1), 3);
+});
+
+test('deleting a later step leaves the open card where it is', () => {
+    assert.equal(M.editingStepAfterRemoval(1, 3), 1);
+    assert.equal(M.editingStepAfterRemoval(0, 1), 0);
+});
+
+test('deleting the open card collapses the row', () => {
+    assert.equal(M.editingStepAfterRemoval(2, 2), null);
+});
+
+test('deleting with everything collapsed stays collapsed', () => {
+    assert.equal(M.editingStepAfterRemoval(null, 0), null);
+});
+
 // ── SAVE / SAVE AS NEW routing (resolveSaveTarget) ──────────────────────────
 // Extracted separately (it lives well past the pure state-cycle block, next
 // to saveProfile itself) and run for real rather than mirrored, so the full
@@ -246,6 +367,26 @@ test('fork without a rename still suffixes past an existing (n)', () => {
     }), 'Espresso (3)');
 });
 
+test('a repeat fork counts the suffix up instead of stacking a second one', () => {
+    // Pressing SAVE AS NEW again on "Default (2)" used to produce
+    // "Default (2) (2)", and once more "Default (2) (2) (2)".
+    assert.equal(resolveFinalTitle({
+        title: 'Default (2)', existingTitles: new Set(),
+        sourceId: 'p1', sourceTitle: 'Default (2)', asNew: true, target: 'post', isDefault: false,
+    }), 'Default (3)');
+    assert.equal(resolveFinalTitle({
+        title: 'Default (2)', existingTitles: new Set(['Default', 'Default (3)', 'Default (4)']),
+        sourceId: 'p1', sourceTitle: 'Default (2)', asNew: true, target: 'post', isDefault: false,
+    }), 'Default (5)');
+});
+
+test('a title that is nothing but a suffix is left alone as a base', () => {
+    assert.equal(resolveFinalTitle({
+        title: '(2)', existingTitles: new Set(['(2)']),
+        sourceId: null, sourceTitle: null, asNew: false, target: 'post', isDefault: false,
+    }), '(2) (2)');
+});
+
 test('fork WITH a rename to a genuinely free title needs no suffix', () => {
     assert.equal(resolveFinalTitle({
         title: 'Morning blend', existingTitles: new Set(['Latte']),
@@ -283,6 +424,138 @@ test('a plain PUT keeps its title unconditionally', () => {
     }), 'Londinium v2');
 });
 
+// ── Profile-wide spinners honour FIELD_LIMITS ───────────────────────────────
+// Stop At Weight used to count to 1000 against a 500 ceiling and the tank to
+// 110 against 105, so the + button walked straight past what the machine and
+// the numpad accept — the same grid/text drift profile-field-limits.js exists
+// to end.
+
+test('the Settings tab spinners take their bounds from FIELD_LIMITS, not their own numbers', () => {
+    assert.doesNotMatch(source, /max: 1000/);
+    assert.doesNotMatch(source, /max: 110\b/);
+    assert.ok(FIELD_LIMITS.weight.max === 500 && FIELD_LIMITS.temperature.max === 105);
+});
+
+// ── Values land on the field's step grid ────────────────────────────────────
+// A typed 82.37 into a 0.5-step field used to be stored verbatim: the expanded
+// card read 82.37, the SCRIPT tab's toFixed(1) read 82.4, and the next + tap
+// walked off the half-degree grid for good. Every commit path now snaps.
+
+const snapSrc = source.match(/function roundTo\(value, step\) \{[\s\S]*?\n\}\n[\s\S]*?function snapToStep\(value, step\) \{[\s\S]*?\n\}/)?.[0];
+const snapToStep = new Function(`${snapSrc}\nreturn snapToStep;`)();
+
+test('snapToStep puts a typed value on the field grid', () => {
+    assert.strictEqual(snapToStep(82.37, 0.5), 82.5);
+    assert.strictEqual(snapToStep(82.24, 0.5), 82);
+    assert.strictEqual(snapToStep(9.96, 0.1), 10);
+    assert.strictEqual(snapToStep(36.4, 1), 36);
+    assert.strictEqual(snapToStep('7.3', 0.5), 7.5, 'a numpad hands back a string');
+    assert.strictEqual(snapToStep(2.3, 0.1), 2.3, 'float dust must not leak into the stored value');
+    assert.strictEqual(snapToStep(5, 0), 5, 'a zero step must not divide by zero');
+});
+
+test('every commit path snaps, not just the \u00b1 arithmetic', () => {
+    for (const call of [
+        /value = clamp\(snapToStep\(value - step, step\), min, max\)/,
+        /value = clamp\(snapToStep\(value \+ step, step\), min, max\)/,
+        /const commit = \(val\) => \{ value = clamp\(snapToStep\(val, step\), min, max\)/,
+        /commit\(clamp\(snapToStep\(current \+ delta, lim\.step\), lim\.min, lim\.max\)\)/,
+        /openNumpadForField\(current, numpad, \(val\) => commit\(clamp\(snapToStep\(val, lim\.step\), lim\.min, lim\.max\)\)\)/,
+        /value = snapToStep\(val, step \|\| 1\)/,
+    ]) {
+        assert.match(source, call);
+    }
+});
+
+test('the temperature cell renders through the field step in both card states', () => {
+    assert.match(source, /format: \(v\) => `\$\{roundTo\(v, TEMP_LIM\.step\)\}°c`/);
+    assert.match(source, /`\$\{roundTo\(step\.temperature \?\? 93, FIELD_LIMITS\.temperature\.step\)\}°c`/);
+});
+
+// ── Numpad headings name the field, not its unit ────────────────────────────
+// Tapping Stop At > Weight opened a numpad headed "G"; the CARDS steppers have
+// always passed a field name (TEMPERATURE, MAX TIME).
+
+test('every Settings spinner passes a numpad title', () => {
+    const settings = source.match(/function renderSettingsTab\(\)[\s\S]*?\n\}/)?.[0];
+    assert.ok(settings, 'renderSettingsTab not found');
+    const spinnerCalls = [...settings.matchAll(/createSpinner\(/g)];
+    assert.ok(spinnerCalls.length >= 3, 'expected the Settings tab to build spinners');
+    assert.match(source, /title: title \|\| \(unit \|\| 'VALUE'\)\.toUpperCase\(\)/);
+    for (const title of ['PREHEAT WATER TANK', 'WEIGHT', 'VOLUME', 'FLOW RANGE', 'PRESSURE RANGE']) {
+        assert.ok(settings.includes(`'${title}'`), `Settings tab must title its numpad ${title}`);
+    }
+});
+
+// ── Keyboard and screen-reader reachability ─────────────────────────────────
+// The value between the two steppers opens the numpad, so it is a control: it
+// used to be a bare span/div with a click handler, unreachable by keyboard and
+// invisible to the accessibility tree.
+
+test('tap-to-type targets are real buttons with labels', () => {
+    assert.match(source, /const display = document\.createElement\('button'\);[\s\S]*?display\.setAttribute\('aria-label'/);
+    assert.match(source, /const valueCol = document\.createElement\('button'\);[\s\S]*?valueCol\.setAttribute\('aria-label', numpad\.title\)/);
+    assert.match(source, /const pill = document\.createElement\('button'\);[\s\S]*?pill\.setAttribute\('aria-label'/);
+    assert.doesNotMatch(source, /display\.style\.cursor = 'pointer'/);
+});
+
+test('a collapsed card header announces itself and opens from the keyboard', () => {
+    assert.match(source, /hCell\.setAttribute\('role', 'button'\)/);
+    assert.match(source, /hCell\.setAttribute\('aria-expanded', String\(expanded\)\)/);
+    assert.match(source, /hCell\.tabIndex = 0/);
+    assert.match(source, /e\.key !== 'Enter' && e\.key !== ' '/);
+});
+
+test('the tab strip reports which tab is selected', () => {
+    assert.match(source, /btn\.setAttribute\('aria-selected', 'true'\)/);
+    assert.match(source, /btn\.setAttribute\('aria-selected', 'false'\)/);
+    const html = readFileSync(new URL('../src/profiles/profile_editor.html', import.meta.url), 'utf8');
+    assert.match(html, /role="tablist"/);
+    assert.strictEqual((html.match(/role="tab"/g) || []).length, 3);
+    assert.strictEqual((html.match(/role="tabpanel"/g) || []).length, 3);
+});
+
+// ── Degree symbol per view ──────────────────────────────────────────────────
+// CARDS and SETTINGS follow the rest of the app (celsius-label.js lowercases
+// °C across the settings pages, and the main page, numpad defaults, units.js
+// and steam-mode.js all hardcode it); the SCRIPT tab's prose keeps the capital.
+
+test('CARDS and SETTINGS read °c, SCRIPT keeps °C', () => {
+    assert.match(source, /profile\.tank_temperature \|\| 0, 1, '°c'/);
+    assert.match(source, /numpadConfig\('pe-temp', 'TEMPERATURE', '°c', TEMP_LIM\)/);
+    const script = source.slice(source.indexOf('function renderScriptLine'));
+    assert.match(script, /unit: '°C', fieldType: 'pe-temp'/);
+    assert.match(script, /format: scriptValueFormat\('°C'\)/);
+    const cards = source.slice(source.indexOf('function renderStepCards'), source.indexOf('function renderSettingsTab'));
+    assert.doesNotMatch(cards, /°C/);
+});
+
+// ── Editor lifecycle ────────────────────────────────────────────────────────
+// Every listener, timer and chart instance the editor creates has to be
+// released by cleanupProfileEditor: the router drops the markup but nothing
+// else, so a surviving ECharts instance or a pending 300ms spinner debounce
+// outlives the profile it was editing.
+
+test('cleanup releases the handlers, the spinner debounces and the SCRIPT chart', () => {
+    const cleanup = source.match(/export function cleanupProfileEditor\(\) \{[\s\S]*?\n\}/)?.[0];
+    assert.ok(cleanup, 'cleanupProfileEditor not found');
+    for (const call of ['removeOutsideClickHandler()', 'removeCardPagingScrollHandler()',
+        'clearSpinnerDebounces()', 'destroyScriptGraph()']) {
+        assert.ok(cleanup.includes(call), `cleanupProfileEditor must call ${call}`);
+    }
+    assert.match(source, /function destroyScriptGraph\(\) \{[\s\S]*?destroyChart\(_scriptGraphEl\);/);
+});
+
+test('SAVE cannot be re-entered while a write is on the wire', () => {
+    const save = source.match(/async function saveProfile\(\{ asNew = false \} = \{\}\) \{[\s\S]*?\n\}/)?.[0];
+    assert.ok(save, 'saveProfile not found');
+    assert.match(save, /if \(_savePending\) return;\s*\n\s*_savePending = true;/);
+    assert.match(save, /\} finally \{\s*\n\s*_savePending = false;\s*\n\s*\}/);
+    // The draft branch returns a promise out of the try, so it has to be
+    // awaited or the guard drops while that write is still in flight.
+    assert.match(save, /return await saveDraftEdit\(src\);/);
+});
+
 test('every step card reserves all three Maximum lines, so card height never depends on its limits', () => {
     assert.match(source, /const MAX_FIELD_COUNT = 3;/);
     assert.match(source, /mCell\.style\.height = `\$\{MAX_BLOCK_H\}px`;/);
@@ -299,9 +572,23 @@ test('flow calibration is handed to the plugin, with no per-profile multipliers 
     const csv = readFileSync(new URL('../src/ui/de1 gui translation - Sheet1.csv', import.meta.url), 'utf8');
     const rows = csv.split('\r\n');
     for (const key of ['Flow Multiplier', 'Open plugin settings', 'Install', 'Enable',
+        'The plugin could not do that',
         'Auto Flow Calibration keeps a flow multiplier for each profile.',
         'Flow calibration is managed automatically by the Auto Flow Calibration plugin.']) {
         assert.ok(rows.some(line => line.startsWith(`${key},`) || line.startsWith(`"${key}",`)),
             `missing translation row: ${key}`);
     }
+});
+
+test('a failed Enable says something a user can read, and logs the action it actually tried', () => {
+    // Decaid refuses /plugins/{id}/enable from a browser origin with a 403 that
+    // carries no CORS header, so fetch surfaces a bare TypeError: the toast read
+    // "Failed: Failed to fetch" and the log blamed an install that never ran.
+    const handler = source.match(/async function installOrEnable\(\) \{[\s\S]*?\n {4}\}/)?.[0];
+    assert.ok(handler, 'installOrEnable not found');
+    assert.match(handler, /could not be \$\{installing \? 'installed' : 'enabled'\}/);
+    assert.match(handler, /showToast\(getTranslation\('The plugin could not do that'\), 4000, 'error'\)/);
+    // No raw transport text in the toast — it goes to the log instead.
+    assert.doesNotMatch(handler, /showToast\([^)]*error\.message/);
+    assert.match(handler, /logger\.error\(/);
 });
