@@ -2669,6 +2669,9 @@ async function loadPresenceSettingsAsync() {
     try {
         const settings = await getPresenceSettings();
         const schedules = settings.schedules || [];
+        const keepAwakeRemaining = settings.userPresenceEnabled && settings.keepAwakeUntil
+            ? formatKeepAwakeDuration(Math.ceil((Date.parse(settings.keepAwakeUntil) - Date.now()) / 60000))
+            : '';
         const inputClass = 'p-3 rounded-lg border border-[var(--border-color)] bg-[var(--profile-button-background-color)] text-[var(--text-primary)] text-[24px] focus:outline-none focus:ring-2 focus:ring-[var(--mimoja-blue-v2)]';
         const primaryPill = 'bg-[var(--button-primary-bg)] h-[56px] px-[32px] rounded-[64px] text-white text-[24px] font-semibold inline-flex items-center justify-center flex-shrink-0';
         const outlinePill = 'border-2 border-[var(--button-primary-bg)] text-[var(--mimoja-blue-v2)] h-[56px] px-[28px] rounded-[64px] text-[24px] font-semibold inline-flex items-center justify-center flex-shrink-0';
@@ -2727,7 +2730,7 @@ async function loadPresenceSettingsAsync() {
                         </p>
                     </div>
 
-                    <div class="flex flex-col gap-[30px] w-full py-[60px] first:pt-0 last:pb-0">
+                    <div id="sleep-timeout-row" class="flex flex-col gap-[30px] w-full py-[60px] first:pt-0 last:pb-0 ${settings.userPresenceEnabled ? '' : 'opacity-50'}">
                         <div class="flex items-center justify-between gap-[24px] w-full">
                             <label for="sleep-timeout-input" class="${nameClass}">
                                 Sleep Timeout (minutes)
@@ -2738,6 +2741,7 @@ async function loadPresenceSettingsAsync() {
                                    value="${settings.sleepTimeoutMinutes ?? 30}"
                                    min="1"
                                    max="120"
+                                   ${settings.userPresenceEnabled ? '' : 'disabled'}
                                    onchange="this.value = Math.max(1, Math.min(120, this.value)); handleSleepTimeoutChange(this.value)">
                         </div>
                         <p class="${bodyClass}" data-i18n-key="Minutes of inactivity before auto-sleep">
@@ -2752,6 +2756,8 @@ async function loadPresenceSettingsAsync() {
                                 Add Schedule
                             </button>
                         </div>
+
+                        ${keepAwakeRemaining ? `<p id="keep-awake-remaining" class="${bodyClass}">${getTranslation('Keep Awake For')} ${keepAwakeRemaining}</p>` : ''}
 
                         <div class="flex flex-col gap-[12px] w-full">
                             ${schedules.length > 0 ? schedulesHtml : '<p class="text-[var(--text-secondary)] text-[24px] leading-[1.4]" data-i18n-key="No schedules configured">No schedules configured</p>'}
@@ -10237,6 +10243,10 @@ window.handleWakeProfileSelect = function(profileId) {
 window.handlePresenceToggle = async function(enabled) {
     try {
         await setPresenceSettings({ userPresenceEnabled: enabled });
+        document.getElementById('sleep-timeout-row')?.classList.toggle('opacity-50', !enabled);
+        const sleepTimeoutInput = document.getElementById('sleep-timeout-input');
+        if (sleepTimeoutInput) sleepTimeoutInput.disabled = !enabled;
+        if (!enabled) document.getElementById('keep-awake-remaining')?.remove();
         ui.showToast(`${getTranslation('Presence Detection')} ${enabled ? getTranslation('Enabled') : getTranslation('Disabled')}`, 3000, 'success');
     } catch (error) {
         console.error('Error toggling presence detection:', error);

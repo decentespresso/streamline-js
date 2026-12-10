@@ -1166,6 +1166,11 @@ function throttle(func, limit) {
 
 const throttledUpdateWeight = throttle(ui.updateWeight, 100); // 100ms throttle interval
 
+const throttledPresenceHeartbeat = throttle(() => {
+    if (isDe1Connected) api.signalHeartbeat().catch(() => {});
+}, 30000);
+document.addEventListener('pointerdown', throttledPresenceHeartbeat, { capture: true, passive: true });
+
 function handleScaleData(data) {
     // Any message at all on the scale's own snapshot socket proves one exists,
     // regardless of whether the devices feed has confirmed it yet — don't let
