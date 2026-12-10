@@ -610,6 +610,7 @@ function handleDeviceConnectionError(err) {
     // machineLink block below), and it is now dispatched ahead of errors, so a
     // real drop has already flipped this to false by the time we read it.
     if (err.kind === 'machineDisconnected' && machineLink.isConnected()) return;
+    if (err.kind === 'scaleConnectFailed' && !machineLink.isConnected() && !isConnectingScale) return;
     // Adapter-level nags (Bluetooth off / permission missing) are meaningless
     // while a machine is already connected -- connected over USB serial with BT
     // off is a fully valid state, so don't tell the user to turn BT on. If the
@@ -2564,6 +2565,16 @@ document.addEventListener('DOMContentLoaded', async () => {
         await initRouter();
         logger.info('App DOMContentLoaded: Router initialized.');
 
+        const settingsBtn = document.getElementById('settings-btn');
+        if (settingsBtn) {
+            settingsBtn.addEventListener('pointerdown', () => {
+                prefetchSettingsPage().catch(() => {});
+            }, { once: true });
+            settingsBtn.addEventListener('click', () => {
+                loadPage('src/settings/settings.html');
+            });
+        }
+
         // Run main-page init unless we booted on a sub-page; sub-page returns will
         // trigger it lazily via window.app.initMainPageOnce() from the router.
         const initialWorkflow = !isSubPage() ? await initMainPageOnce() : null;
@@ -2765,17 +2776,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 window.__pendingEditProfile = activeRecord;
                 loadPage('src/profiles/profile_editor.html');
-            });
-        }
-
-        // Add event listener for the settings button
-        const settingsBtn = document.getElementById('settings-btn');
-        if (settingsBtn) {
-            settingsBtn.addEventListener('pointerdown', () => {
-                prefetchSettingsPage().catch(() => {});
-            }, { once: true });
-            settingsBtn.addEventListener('click', () => {
-                loadPage('src/settings/settings.html');
             });
         }
 
