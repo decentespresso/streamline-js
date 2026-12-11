@@ -1,7 +1,7 @@
 // Check of the fit math in src/modules/scaling.js (mirrored here — the module
 // touches the DOM at import time). Run: node test/scaling-fit.test.mjs
 import assert from 'node:assert';
-import { KEYBOARD_GAP, SHRINK_ADOPT_MS, trackBaseline, keyboardLift, visibleBand } from '../src/modules/keyboard-fit.js';
+import { KEYBOARD_GAP, SHRINK_ADOPT_MS, trackBaseline, keyboardLift, visibleBand, isEditing } from '../src/modules/keyboard-fit.js';
 
 const DESIGN_W = 1920, DESIGN_H = 1200, MAX_STRETCH = 1.0;
 // Rigid part of the main page: 168 header + 150 profile/telemetry band +
@@ -274,5 +274,20 @@ assert.equal(keyboardLift(null, KB_VISIBLE, 0), 0);
 }
 assert.equal(visibleBand(0, 1, 0), null);
 assert.equal(visibleBand(440, 0, 0), null);
+
+// Typing in a plugin overlay leaves the skin's focus on the iframe: that is
+// editing, so the keyboard's shrink is never adopted as the window size.
+assert.equal(isEditing({ tagName: 'IFRAME' }), true);
+assert.equal(isEditing({ tagName: 'INPUT' }), true);
+assert.equal(isEditing({ tagName: 'DIV', isContentEditable: true }), true);
+assert.equal(isEditing({ tagName: 'BUTTON' }), false);
+assert.equal(isEditing(null), false);
+{
+    let s = { baselineHeight: 800, baselineWidth: 1280, shrunkSince: 0, keyboardLike: false, shrunk: false };
+    const shrink = { rawHeight: 440, rawWidth: 1280, visibleHeight: 440, editing: isEditing({ tagName: 'IFRAME' }) };
+    s = trackBaseline(s, { ...shrink, now: 0 });
+    s = trackBaseline(s, { ...shrink, now: SHRINK_ADOPT_MS * 4 });
+    assert.equal(s.baselineHeight, 800, 'iframe focus keeps the pre-keyboard canvas');
+}
 
 console.log('keyboard fit: ok');

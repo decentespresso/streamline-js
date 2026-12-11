@@ -75,6 +75,14 @@ export function trackBaseline(state, { rawHeight, rawWidth, visibleHeight, editi
     };
 }
 
+// Whether focus on `el` means the soft keyboard may be up. An iframe counts: a
+// field inside a plugin overlay leaves the skin's activeElement on the IFRAME,
+// and without this the keyboard's shrink was adopted as the window size after
+// SHRINK_ADOPT_MS, re-scaling the whole skin smaller while the user typed.
+export function isEditing(el) {
+    return !!el && (['INPUT', 'TEXTAREA', 'IFRAME'].includes(el.tagName) || !!el.isContentEditable);
+}
+
 // The total lift the canvas needs so `rect` (the focused field, in screen
 // coordinates) clears the keyboard. `applied` is the lift already in the
 // transform, which rect therefore already includes, so the answer is absolute

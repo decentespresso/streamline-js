@@ -1,4 +1,4 @@
-import { SHRINK_ADOPT_MS, trackBaseline, keyboardLift } from './keyboard-fit.js';
+import { SHRINK_ADOPT_MS, trackBaseline, keyboardLift, isEditing } from './keyboard-fit.js';
 
 let isInitialScaleDone = false; // module-level: only first initScaling call adds .scaled
 
@@ -121,8 +121,7 @@ export function initScaling() {
         // so both report the same "the screen got shorter".
         const visibleHeight = window.visualViewport ? window.visualViewport.height : rawHeight;
         const activeEl = document.activeElement;
-        const editing = !!activeEl &&
-            (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.isContentEditable);
+        const editing = isEditing(activeEl);
         // A full-screen overlay says so with data-keyboard-fit and fits itself to
         // what is left of the screen: lifting one only pushes its header off the
         // top while its lower half stays under the keyboard.
