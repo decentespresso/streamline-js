@@ -40,7 +40,8 @@ import { escapeHtml, pluginViewModel, pluginStatusLabel, pluginNavEntries,
          pluginManagementAllowed, pluginChangeBlockedByMachine,
          AUTO_FLOW_CAL_PLUGIN_ID, isFlowCalPluginManaging } from './plugin-view.js';
 import { createScaleInfoLifecycle, getScaleDeviceSetting, hasSkaleUsbSetting,
-         shouldInvalidateScaleInfoAfterWrite } from './scale-device-details.js';
+         shouldInvalidateScaleInfoAfterWrite, primaryConnectedScale, scalePowerModeOptions,
+         displayedScalePowerMode } from './scale-device-details.js';
 import { parseSkinAnswer } from '../modules/plugin-surfaces.js';
 import { FEEDBACK_AREAS, FEEDBACK_DEFAULT_AREA, buildFeedbackDescription } from './feedback-report.js';
 import { TOUCH_SOUND_KEY, isTouchSoundEnabled, playTouchSound } from '../modules/touch-sound.js';
@@ -10054,6 +10055,7 @@ function renderDeviceListFromCache() {
         settingsCache.rea?.preferredScaleId || '', 'preferredScaleId');
     const connectedScale = scales.find(device => device.state === 'connected' && device.available !== false);
     refreshScaleInfo(connectedScale?.id || null);
+    syncScalePowerModeGroup();
     syncScanButtons();
 }
 
@@ -10414,6 +10416,39 @@ function renderScalePopupToggle(title, description, enabled, inputAttributes) {
     `;
 }
 
+const SCALE_POWER_MODE_BUTTONS = [
+    { mode: 'disabled', label: 'Nothing' },
+    { mode: 'displayOff', label: 'Display Off' },
+    { mode: 'disconnect', label: 'Disconnect' },
+];
+
+function scalePowerModeView(devices, savedMode) {
+    const options = scalePowerModeOptions(primaryConnectedScale(devices));
+    return { options, selected: displayedScalePowerMode(savedMode ?? 'disabled', options) };
+}
+
+function scalePowerGroupClass(options) {
+    return `grid ${options.length === 2 ? 'grid-cols-2' : 'grid-cols-3'} w-full`;
+}
+
+function scalePowerButtonClass(selected, visible) {
+    return `h-[120px] w-full font-semibold text-[30px] -ml-px first:ml-0 ${visible ? 'flex' : 'hidden'} items-center justify-center cursor-pointer transition-colors duration-200 ${selected ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}`;
+}
+
+function syncScalePowerModeGroup() {
+    const group = document.getElementById('scale-power-mode-group');
+    if (!group) return;
+    const view = scalePowerModeView(deviceStateCache.devices, settingsCache.rea?.scalePowerMode);
+    const groupClass = scalePowerGroupClass(view.options);
+    if (group.className !== groupClass) group.className = groupClass;
+    group.querySelectorAll('[data-scale-power-mode]').forEach(button => {
+        const mode = button.dataset.scalePowerMode;
+        const buttonClass = scalePowerButtonClass(mode === view.selected, view.options.includes(mode));
+        if (button.className !== buttonClass) button.className = buttonClass;
+        button.setAttribute('aria-pressed', String(mode === view.selected));
+    });
+}
+
 // Render Bluetooth Scale settings
 export function renderBluetoothScaleSettings(settings) {
     // Render devices from WebSocket cache on initial render
@@ -10421,7 +10456,7 @@ export function renderBluetoothScaleSettings(settings) {
         renderDeviceListFromCache();
     }, 0);
 
-    const scalePowerMode = settings?.scalePowerMode ?? 'disabled';
+    const scalePowerView = scalePowerModeView(deviceStateCache.devices, settings?.scalePowerMode);
     const blockOnNoScale = settings?.blockOnNoScale ?? false;
 
     return `
@@ -10454,28 +10489,14 @@ export function renderBluetoothScaleSettings(settings) {
 
             <div class="flex flex-col gap-[30px] items-start relative w-full">
                 <p id="scale-power-management-label" class="font-semibold not-italic text-[var(--mimoja-blue-v2)] text-[30px] leading-[1.2]" data-i18n-key="Scale Power Mode">Scale Power Mode</p>
-                <div class="grid grid-cols-3 w-full" role="group" aria-labelledby="scale-power-management-label">
-                    <button class="h-[120px] w-full font-semibold text-[30px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
-                        ${scalePowerMode === 'disabled' ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
-                        aria-pressed="${scalePowerMode === 'disabled'}"
-                        type="button"
-                        onclick="window.updateReaSetting('scalePowerMode', 'disabled')" data-i18n-key="Nothing">
-                        Nothing
-                    </button>
-                    <button class="h-[120px] w-full font-semibold text-[30px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
-                        ${scalePowerMode === 'displayOff' ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
-                        aria-pressed="${scalePowerMode === 'displayOff'}"
-                        type="button"
-                        onclick="window.updateReaSetting('scalePowerMode', 'displayOff')" data-i18n-key="Display Off">
-                        Display Off
-                    </button>
-                    <button class="h-[120px] w-full font-semibold text-[30px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
-                        ${scalePowerMode === 'disconnect' ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
-                        aria-pressed="${scalePowerMode === 'disconnect'}"
-                        type="button"
-                        onclick="window.updateReaSetting('scalePowerMode', 'disconnect')" data-i18n-key="Disconnect">
-                        Disconnect
-                    </button>
+                <div id="scale-power-mode-group" class="${scalePowerGroupClass(scalePowerView.options)}" role="group" aria-labelledby="scale-power-management-label">
+                    ${SCALE_POWER_MODE_BUTTONS.map(({ mode, label }) => `
+                    <button class="${scalePowerButtonClass(mode === scalePowerView.selected, scalePowerView.options.includes(mode))}"
+                        aria-pressed="${mode === scalePowerView.selected}"
+                        type="button" data-scale-power-mode="${mode}"
+                        onclick="window.updateReaSetting('scalePowerMode', '${mode}')" data-i18n-key="${label}">
+                        ${label}
+                    </button>`).join('')}
                 </div>
                 <p class="font-normal leading-[1.4] not-italic text-[var(--text-primary)] text-[24px] w-full break-words" data-i18n-key="Controls scale behaviour when machine sleeps.">
                     Controls scale behaviour when machine sleeps.

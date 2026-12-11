@@ -2,8 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     createScaleInfoLifecycle,
+    displayedScalePowerMode,
     getScaleDeviceSetting,
     hasSkaleUsbSetting,
+    primaryConnectedScale,
+    scalePowerModeOptions,
+    scaleSupportsDisplayOff,
     shouldInvalidateScaleInfoAfterWrite,
 } from '../src/settings/scale-device-details.js';
 
@@ -146,4 +150,38 @@ test('accepted metadata rerenders only after the response still matches the conn
     await info.refreshScaleInfo('A');
     assert.equal(renders, 1);
     assert.deepEqual(info.scaleInfoByDeviceId.get('A'), { firmwareVersion: 'R029', batteryLevel: 77 });
+});
+
+test('display off is offered only for scales that can sleep their screen', () => {
+    for (const name of ['Decent Scale', 'Half Decent Scale (USB)', 'Half Decent Scale (WiFi)', 'Skale2', 'SKALE-1234', 'WeighMaster Scale']) {
+        assert.equal(scaleSupportsDisplayOff(name), true, name);
+    }
+    for (const name of ['Bengle scale', 'Acaia Lunar', 'Mock Scale', 'decent scale', '', undefined]) {
+        assert.equal(scaleSupportsDisplayOff(name), false, String(name));
+    }
+});
+
+test('power mode options keep all three without a scale and drop display off for others', () => {
+    assert.deepEqual(scalePowerModeOptions(null), ['disabled', 'displayOff', 'disconnect']);
+    assert.deepEqual(scalePowerModeOptions({ name: 'Decent Scale' }), ['disabled', 'displayOff', 'disconnect']);
+    assert.deepEqual(scalePowerModeOptions({ name: 'Bengle scale' }), ['disabled', 'disconnect']);
+});
+
+test('a hidden display off highlights disconnect without changing other modes', () => {
+    const withoutDisplayOff = ['disabled', 'disconnect'];
+    assert.equal(displayedScalePowerMode('displayOff', withoutDisplayOff), 'disconnect');
+    assert.equal(displayedScalePowerMode('disabled', withoutDisplayOff), 'disabled');
+    assert.equal(displayedScalePowerMode('displayOff', ['disabled', 'displayOff', 'disconnect']), 'displayOff');
+});
+
+test('primary connected scale ignores auxiliary, disconnected and unavailable scales', () => {
+    const auxiliary = { name: 'Acaia Lunar', type: 'scale', state: 'connected', connectionRole: 'auxiliary' };
+    const primary = { name: 'Decent Scale', type: 'scale', state: 'connected', connectionRole: 'primary' };
+    const unroled = { name: 'Skale2', type: 'scale', state: 'connected' };
+    assert.equal(primaryConnectedScale([auxiliary, unroled, primary]), primary);
+    assert.equal(primaryConnectedScale([auxiliary, unroled]), unroled);
+    assert.equal(primaryConnectedScale([auxiliary]), null);
+    assert.equal(primaryConnectedScale([{ ...primary, state: 'disconnected' }, { ...primary, available: false }]), null);
+    assert.equal(primaryConnectedScale([{ ...primary, type: 'machine' }]), null);
+    assert.equal(primaryConnectedScale(undefined), null);
 });

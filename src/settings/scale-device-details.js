@@ -16,6 +16,38 @@ export function hasSkaleUsbSetting(settings, device) {
         values !== null && typeof values === 'object' && !Array.isArray(values);
 }
 
+const DISPLAY_OFF_SCALE_NAMES = new Set([
+    'Decent Scale',
+    'Half Decent Scale (USB)',
+    'Half Decent Scale (WiFi)',
+    'Skale2',
+    'WeighMaster Scale',
+]);
+
+export const SCALE_POWER_MODES = ['disabled', 'displayOff', 'disconnect'];
+
+export function scaleSupportsDisplayOff(name) {
+    if (typeof name !== 'string') return false;
+    return DISPLAY_OFF_SCALE_NAMES.has(name) || name.toLowerCase().startsWith('skale');
+}
+
+export function primaryConnectedScale(devices) {
+    const connected = (Array.isArray(devices) ? devices : []).filter(device =>
+        device?.type === 'scale' && device.state === 'connected' &&
+        device.available !== false && device.connectionRole !== 'auxiliary');
+    return connected.find(device => device.connectionRole === 'primary') || connected[0] || null;
+}
+
+export function scalePowerModeOptions(scale) {
+    return !scale || scaleSupportsDisplayOff(scale.name)
+        ? SCALE_POWER_MODES
+        : SCALE_POWER_MODES.filter(mode => mode !== 'displayOff');
+}
+
+export function displayedScalePowerMode(savedMode, options) {
+    return savedMode === 'displayOff' && !options.includes('displayOff') ? 'disconnect' : savedMode;
+}
+
 export function shouldInvalidateScaleInfoAfterWrite({ reaSucceeded, usbPowerSettingsChanged }) {
     return reaSucceeded === true && usbPowerSettingsChanged === true;
 }
