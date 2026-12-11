@@ -413,36 +413,29 @@ function lift(module, patterns) {
 // single-writer rule), so a grind dialed in afterward is lost on the next
 // apply unless the user re-saves it onto the favourite itself. Long-press
 // deep-links to DYE2's own per-field editor for that exact favourite instead
-// of the generic list, via the same 'dye_editAutoFavId' key auto-favs.ts sets
-// before its own edit-pencil navigation.
+// of the generic list, naming the favourite in the URL (DYE2 is cross-origin).
 {
     const body = lift('dyeStrip.js', [
         /function editFavourite\(fav\) \{[\s\S]*?\r?\n\}/,
     ]);
 
     const build = () => {
-        const store = {};
         const opened = [];
-        const fn = new Function('sessionStorage', 'openPluginOverlay', `${body}\nreturn editFavourite;`);
-        const editFavourite = fn(
-            { setItem: (k, v) => { store[k] = v; } },
-            (page) => opened.push(page),
-        );
-        return { editFavourite, store, opened };
+        const fn = new Function('openPluginOverlay', `${body}\nreturn editFavourite;`);
+        const editFavourite = fn((...args) => opened.push(args));
+        return { editFavourite, opened };
     };
 
     test('deep-links straight to the favourite by its own id', () => {
-        const { editFavourite, store, opened } = build();
+        const { editFavourite, opened } = build();
         editFavourite({ id: 'fav-123' });
-        assert.equal(store.dye_editAutoFavId, 'fav-123');
-        assert.deepEqual(opened, ['auto-fav-edit']);
+        assert.deepEqual(opened, [['auto-fav-edit', { id: 'fav-123' }]]);
     });
 
     test('a favourite with no id falls back to the plain list, not a blank "new favourite" form', () => {
-        const { editFavourite, store, opened } = build();
+        const { editFavourite, opened } = build();
         editFavourite({});
-        assert.equal(store.dye_editAutoFavId, undefined);
-        assert.deepEqual(opened, ['auto-favs']);
+        assert.deepEqual(opened, [['auto-favs']]);
     });
 }
 

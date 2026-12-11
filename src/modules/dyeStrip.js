@@ -951,13 +951,12 @@ function editRecipe(recipe) {
 // applying a favourite only ever pushes its captured grind onto the workflow,
 // it never updates the favourite (see KV_CONTRACT.md's single-writer rule and
 // applyFavLegacy above). Favourites are keyed by their own id, not a fixed
-// slot, hence 'dye_editAutoFavId' (a string) rather than recipe's numeric idx.
-// No id ⇒ fall back to the plain favourites list rather than opening a blank
-// "new favourite" form.
+// slot. The id goes in the URL: DYE2 is on another origin and cannot read our
+// sessionStorage. No id ⇒ fall back to the plain favourites list rather than
+// opening a blank "new favourite" form.
 function editFavourite(fav) {
     if (fav.id == null) { openPluginOverlay('auto-favs'); return; }
-    try { sessionStorage.setItem('dye_editAutoFavId', String(fav.id)); } catch (e) { /* private mode */ }
-    openPluginOverlay('auto-fav-edit');
+    openPluginOverlay('auto-fav-edit', { id: fav.id });
 }
 
 // Where the Grind label goes while DYE2 is on, which is wherever the grinder is
