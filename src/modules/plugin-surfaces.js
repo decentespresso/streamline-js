@@ -133,6 +133,9 @@ function parseOpen(action) {
         // `closeOnShot`: the page opts in to being closed when an espresso starts, so it never
         // covers the shot. Only an overlay is covering anything.
         ...(presentation === 'overlay' && action.closeOnShot === true && { closeOnShot: true }),
+        // `closeButton: false`: the page draws its own way out, or a tap outside is enough,
+        // so the skin does not draw its × over the page. Only an overlay has that button.
+        ...(presentation === 'overlay' && action.closeButton === false && { closeButton: false }),
     };
 }
 

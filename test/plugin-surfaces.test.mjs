@@ -164,6 +164,11 @@ test('open: presentation is a hint, unknown values fall back to page', () => {
     assert.equal(open({ view: 'main', presentation: 'overlay', size: 'huge' }).size, undefined);
     assert.equal(open({ view: 'main', presentation: 'page', size: 'full' }).size, undefined);
     assert.equal(open({ view: 'main', presentation: 'overlay', size: 'full', fit: true }).fit, undefined);
+    // closeButton: an overlay can drop the skin's × for its own way out, only for exactly false
+    assert.equal(open({ view: 'main', presentation: 'overlay', closeButton: false }).closeButton, false);
+    assert.equal(open({ view: 'main', presentation: 'overlay', closeButton: 0 }).closeButton, undefined);
+    assert.equal(open({ view: 'main', presentation: 'overlay', closeButton: true }).closeButton, undefined);
+    assert.equal(open({ view: 'main', presentation: 'page', closeButton: false }).closeButton, undefined);
 });
 
 test('step moves a steppable tile field by a bounded non-zero amount', () => {

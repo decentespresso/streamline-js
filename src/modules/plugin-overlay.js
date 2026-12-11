@@ -99,7 +99,9 @@ function showOverlay(src, pageUrl, {
     closeButton.textContent = '×';
     closeButton.setAttribute('aria-label', getTranslation('Close'));
     closeButton.style.cssText = 'position:absolute;top:8px;right:8px;width:44px;height:44px;border-radius:22px;border:0;font-size:28px;line-height:1;cursor:pointer;background:rgba(0,0,0,.55);color:#fff;z-index:1;';
-    dialog.appendChild(closeButton);
+    // A page that draws its own way out (or where a tap outside is enough) can opt out,
+    // so the × does not sit over its top-right corner. Backdrop tap and Escape still close.
+    if (action.closeButton !== false) dialog.appendChild(closeButton);
 
     // `fit`: the dialog is transparent, with the frame and close button hidden, until the
     // page reports its size; a page that is ready but sends none gets the default window.
@@ -108,13 +110,13 @@ function showOverlay(src, pageUrl, {
     if (action.fit) {
         dialog.style.background = 'transparent';
         frame.style.visibility = 'hidden';
-        closeButton.style.visibility = 'hidden';
+        if (action.closeButton !== false) closeButton.style.visibility = 'hidden';
     }
     const reveal = () => {
         revealed = true;
         clearTimeout(graceTimer);
         frame.style.visibility = '';
-        closeButton.style.visibility = '';
+        if (action.closeButton !== false) closeButton.style.visibility = '';
     };
 
     let timer = null;

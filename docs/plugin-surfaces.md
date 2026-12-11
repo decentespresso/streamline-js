@@ -48,12 +48,12 @@ that does not validate is dropped, and the rest still shows.
 - **The Open button in Settings > Extensions.** Add `"settingsOpen"` at the top level of the answer, a whole `open`
   action, to have that button show your `ui` page in a dialog over Settings instead of navigating away from it:
   `{"version":1,"surfaces":[],"settingsOpen":{"type":"open","view":"main","presentation":"overlay","fit":true}}`.
-  Only `presentation: "overlay"` does anything; `view`, `fit`, `size: "full"` and `closeOnShot` work as they do in
-  any `open` action, and the page gets the same messages and the same 3 s `streamline:ready` deadline as an overlay
-  on the dashboard. Without it, or on a plugin that declares no `skin` endpoint, the button keeps navigating to your
-  page with `returnTo`, exactly as before. The answer is read when the button is tapped, so a slow or failing read
-  just navigates. This is the only surface that works without a tile: a plugin whose page is its whole interface can
-  answer with empty `surfaces` and only `settingsOpen`.
+  Only `presentation: "overlay"` does anything; `view`, `fit`, `size: "full"`, `closeOnShot` and `closeButton`
+  work as they do in any `open` action, and the page gets the same messages and the same 3 s `streamline:ready`
+  deadline as an overlay on the dashboard. Without it, or on a plugin that declares no `skin` endpoint, the button
+  keeps navigating to your page with `returnTo`, exactly as before. The answer is read when the button is tapped, so
+  a slow or failing read just navigates. This is the only surface that works without a tile: a plugin whose page is
+  its whole interface can answer with empty `surfaces` and only `settingsOpen`.
 - Tile surfaces are placed from the label's measured size, so they are only drawn while the dashboard is visible;
   a read that finishes while it is hidden is drawn on the next refresh.
 
@@ -351,8 +351,8 @@ A `menu-item` adds an entry to one of the skin's long-press menus, below a divid
 | `favourite` | long-press on a top favourite button | `slot` (1-based), and `profileId` when the slot has a profile |
 | `profile` | long-press on a profile in the profile selector | `profileId` |
 
-- **`open`** works as everywhere else (`page` or `overlay`, `fit`, `closeOnShot`). The context is added to the page's
-  URL as query parameters (`?shotId=...`, `?slot=2&profileId=...`).
+- **`open`** works as everywhere else (`page` or `overlay`, `fit`, `closeOnShot`, `closeButton`). The context is added
+  to the page's URL as query parameters (`?shotId=...`, `?slot=2&profileId=...`).
 - **`call`** POSTs the context as a JSON object (`{"shotId":"..."}`) to the plugin's own http endpoint; the endpoint
   must be declared in the manifest, and `skin` and Decaid's own plugin routes are refused. After a successful call the
   skin re-reads `skin`; a failed one shows a short error toast. An entry whose endpoint (or `ui` page) the plugin does
@@ -448,8 +448,9 @@ An invalid action drops the action only; the surface still shows, inert.
 
   - post `window.parent.postMessage({ type: 'streamline:ready' }, '*')` once loaded. If the skin has not seen
     it within 3 seconds it closes the dialog and opens the page instead, the same as `page`;
-  - post `{ type: 'streamline:close' }` when it is done. The skin also draws a close button (×), closes on a tap
-    outside the dialog and on Escape, then re-reads `skin` and the workflow.
+  - post `{ type: 'streamline:close' }` when it is done. The skin also draws a close button (×) unless the action
+    sets `closeButton: false`, closes on a tap outside the dialog and on Escape, then re-reads `skin` and the
+    workflow.
 
   The frame is sandboxed (`allow-scripts allow-same-origin allow-forms`): it cannot navigate the skin and has no
   popups.
@@ -497,6 +498,9 @@ An invalid action drops the action only; the surface still shows, inert.
     `{ type: 'streamline:espresso-start' }` to your page and closes the dialog when an espresso starts, so the page
     never covers the shot. Use it for pages that are only useful before a shot (choosing the next coffee). Without
     it the dialog stays open, as today. After it closes the skin re-reads `skin` and the workflow, as for any close.
+  - **No close button.** Add `"closeButton": false` to an overlay `open` when your page draws its own way out, or
+    when a tap outside is enough, so the skin does not draw its × over the page's top-right corner. The dialog still
+    closes on a tap outside it and on Escape. Ignored on `presentation: "page"`.
 - **`step`**: `{ "type": "step", "field": "targetDoseWeight", "by": -0.5 }` on tile kinds only. Moves the
   tile's current value by `by` (a non-zero number, at most 100 either way) and goes through the same setter as
   `set`, so the result is clamped to the same range and the profile remembers it. `field` is `targetDoseWeight`,
