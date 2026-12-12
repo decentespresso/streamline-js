@@ -1,0 +1,234 @@
+import { logger } from './logger.js';
+import { loadQrCodeGen } from './vendor-loader.js';
+import { copyToClipboard } from './qrShare.js';
+import { getTranslation } from './i18n.js';
+import { showToast } from './ui.js';
+import { API_BASE_URL } from './api.js';
+import {
+    buildShotShareUrl,
+    decentShareSupportedFromStatus,
+    findDecentShotTs,
+    shotMachineSerial,
+    shotPulledAtSeconds,
+    wasUploadedToDecent,
+} from './shot-share-link.js';
+
+// Long-press a shot -> QR code the phone scans to reach share.html on this
+// tablet. Nothing leaves the local network: the page the phone opens is served
+// by decaid from this same skin folder, and it reads the shot from the same
+// API this skin uses.
+
+const DIALOG_ID = 'shot-share-qr-modal';
+const QR_QUIET_ZONE = 4;
+const QR_MODULE_PX = 8;
+const QR_DISPLAY_PX = 420;
+const DECENT_PAGE_SIZE = 1000;
+const LOG_TAG = '[shot-share]';
+
+const OPEN_IN_BROWSER_ICON = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>';
+
+let currentShareUrl = null;
+let decentShareSupport = null;
+
+function renderQrToCanvas(qr, canvas) {
+    const modules = qr.size + QR_QUIET_ZONE * 2;
+    canvas.width = modules * QR_MODULE_PX;
+    canvas.height = modules * QR_MODULE_PX;
+    canvas.style.width = `${QR_DISPLAY_PX}px`;
+    canvas.style.height = `${QR_DISPLAY_PX}px`;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#000';
+    for (let y = 0; y < qr.size; y++) {
+        for (let x = 0; x < qr.size; x++) {
+            if (!qr.getModule(x, y)) continue;
+            ctx.fillRect((x + QR_QUIET_ZONE) * QR_MODULE_PX, (y + QR_QUIET_ZONE) * QR_MODULE_PX, QR_MODULE_PX, QR_MODULE_PX);
+        }
+    }
+}
+
+// Built here rather than in index.html: the shot-history panel is the only
+// caller, and the profile selector's own QR modal lives in its injected page.
+function ensureDialog() {
+    const existing = document.getElementById(DIALOG_ID);
+    if (existing) return existing;
+    const dialog = document.createElement('dialog');
+    dialog.id = DIALOG_ID;
+    dialog.className = 'modal';
+    dialog.innerHTML = `
+        <div class="modal-box bg-[var(--box-color)] max-w-[680px] rounded-[20px] p-8 flex flex-col items-center gap-4">
+            <h3 id="shot-share-qr-title" class="font-bold text-[26px] text-[var(--text-primary)]"></h3>
+            <canvas id="shot-share-qr-canvas" class="bg-white rounded-[8px]" style="image-rendering:pixelated;"></canvas>
+            <p id="shot-share-qr-hint" style="font-size:16px; color:var(--low-contrast-white); text-align:center; margin:0"></p>
+            <p id="shot-share-qr-url" style="font-size:16px; color:var(--text-primary); text-align:center; margin:0; word-break:break-all"></p>
+            <div class="flex items-center gap-3">
+                <button id="shot-share-qr-copy" type="button" style="font-size:18px; font-weight:700; color:var(--text-primary); background:transparent; border:1px solid var(--profile-button-outline-color); border-radius:999px; padding:8px 24px">Copy</button>
+                <button id="shot-share-qr-open" type="button" style="display:flex; align-items:center; justify-content:center; color:var(--text-primary); background:transparent; border:1px solid var(--profile-button-outline-color); border-radius:999px; width:46px; height:46px">
+                    ${OPEN_IN_BROWSER_ICON}
+                </button>
+            </div>
+        </div>
+        <form method="dialog" class="modal-backdrop"><button>close</button></form>`;
+    document.body.append(dialog);
+    // Same-frame navigation: in the WebView the host hands the link to the OS
+    // browser, so the tablet can open the page itself instead of scanning it.
+    for (const id of ['#shot-share-qr-canvas', '#shot-share-qr-hint']) {
+        const target = dialog.querySelector(id);
+        target.style.cursor = 'pointer';
+        target.addEventListener('click', () => {
+            if (currentShareUrl) window.location.assign(currentShareUrl);
+        });
+    }
+    const openBtn = dialog.querySelector('#shot-share-qr-open');
+    openBtn.title = getTranslation('Tap here to open the shot in the system browser');
+    openBtn.setAttribute('aria-label', openBtn.title);
+    openBtn.addEventListener('click', () => {
+        if (currentShareUrl) window.location.assign(currentShareUrl);
+    });
+    const copyBtn = dialog.querySelector('#shot-share-qr-copy');
+    copyBtn.addEventListener('click', async () => {
+        if (!currentShareUrl) return;
+        const original = copyBtn.textContent;
+        try {
+            await copyToClipboard(currentShareUrl);
+            copyBtn.textContent = 'Copied';
+        } catch (error) {
+            logger.warn('Clipboard copy failed:', error);
+            copyBtn.textContent = 'Copy failed';
+        }
+        setTimeout(() => { copyBtn.textContent = original; }, 2000);
+    });
+    return dialog;
+}
+
+// The wifi address decaid reports for itself. localhost would QR-code a link
+// that only works on the tablet, which is the whole point of the code.
+async function fetchLocalIp() {
+    const response = await fetch(`${API_BASE_URL}/info`);
+    if (!response.ok) throw new Error(`info -> HTTP ${response.status}`);
+    const info = await response.json();
+    const ip = (info?.localIp || '').trim();
+    if (!ip) throw new Error('decaid reports no wifi address');
+    return ip;
+}
+
+// The public page at decentespresso.com/shot/<serial>/<second> is addressed by
+// the second the server recorded, so the second is read back from the account
+// rather than guessed from the local record. Nothing here is worth failing the
+// QR code over: no account, no consent, or an older shot outside the window
+// just means the phone page shows no Decent row.
+// Each way out is logged: the row is missing from the phone page for one of
+// half a dozen reasons, and only the trail says which.
+async function decentShareIsSupported(token) {
+    if (decentShareSupport !== null) return decentShareSupport;
+    try {
+        const response = await fetch(`${API_BASE_URL}/account/proxy/support/api/shot_share?action=share`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        decentShareSupport = decentShareSupportedFromStatus(response.status);
+        logger.audit(`${LOG_TAG} decent share capability: HTTP ${response.status} -> ${decentShareSupport ? 'supported' : 'not supported by this decaid'}`);
+    } catch (error) {
+        decentShareSupport = false;
+        logger.warn('Could not check whether decaid can share a shot:', error);
+    }
+    return decentShareSupport;
+}
+
+async function resolveDecentShot(shot) {
+    try {
+        if (!wasUploadedToDecent(shot)) {
+            logger.audit(`${LOG_TAG} no decent link: shot ${shot.id} is not marked uploaded`);
+            return null;
+        }
+        const serial = shotMachineSerial(shot);
+        const pulledAt = shotPulledAtSeconds(shot);
+        const token = window.__REA_PROXY_TOKEN__;
+        if (!serial) {
+            logger.audit(`${LOG_TAG} no decent link: shot ${shot.id} has no usable machine serial`);
+            return null;
+        }
+        if (!token) {
+            logger.audit(`${LOG_TAG} no decent link: no skin proxy token (skin not served by decaid?)`);
+            return null;
+        }
+        // Newest-first page, no time window: the server's `ts` is its own, and
+        // a window built from the local clock missed every row on a tablet
+        // east of UTC (#217). Matching by shot id needs no clock at all.
+        const query = new URLSearchParams({
+            sn: serial,
+            limit: String(DECENT_PAGE_SIZE),
+            preview: '0',
+        });
+        logger.audit(`${LOG_TAG} decent lookup: sn ${serial}, newest ${DECENT_PAGE_SIZE}`);
+        const response = await fetch(`${API_BASE_URL}/account/proxy/support/api/shots?${query}`, {
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) {
+            logger.audit(`${LOG_TAG} no decent link: proxy answered HTTP ${response.status}`);
+            return null;
+        }
+        const body = await response.json();
+        const rows = Array.isArray(body?.shots) ? body.shots : [];
+        const ts = findDecentShotTs(rows, shot.id);
+        if (!Number.isInteger(ts)) {
+            // What the account holds decides what to tell the user: nothing at
+            // all means the upload never landed, while a newest row with a
+            // different id means this shot in particular is missing.
+            const newest = rows[0];
+            logger.audit(`${LOG_TAG} no decent link: id ${shot.id} not among the newest ${rows.length} of ${body?.total ?? '?'} shot(s) for this machine` +
+                (newest ? ` (newest is ${newest.id} at ts ${newest.ts}, local createdAt ${pulledAt})` : ''));
+            return null;
+        }
+        if (!await decentShareIsSupported(token)) {
+            logger.audit(`${LOG_TAG} no decent link: this decaid cannot share a shot yet`);
+            return null;
+        }
+        logger.audit(`${LOG_TAG} decent link: shot ${shot.id} is ${serial}/${ts}`);
+        return { serial, ts };
+    } catch (error) {
+        logger.warn('Could not resolve the Decent share link for this shot:', error);
+        return null;
+    }
+}
+
+export async function openShotShareQr(shot) {
+    const shotId = shot?.id;
+    if (!shotId) {
+        logger.audit(`${LOG_TAG} nothing to share: the selected shot has no id`);
+        return;
+    }
+    logger.audit(`${LOG_TAG} sharing shot ${shotId}, uploaded=${wasUploadedToDecent(shot)}, serial=${shotMachineSerial(shot) ?? 'none'}`);
+    let url = null;
+    try {
+        const [host, decent] = await Promise.all([fetchLocalIp(), resolveDecentShot(shot)]);
+        // ponytail: the port the skin itself was served on. Loaded from a dev
+        // server on another machine this points at that machine's port, which
+        // is a developer's problem, not a user's.
+        url = buildShotShareUrl({ host, port: window.location.port, shotId, decent });
+    } catch (error) {
+        logger.warn('Could not build the shot share link:', error);
+        showToast(getTranslation('No Wifi network'), 2400, 'error');
+        return;
+    }
+    currentShareUrl = url;
+    logger.audit(`${LOG_TAG} share link: ${url}`);
+
+    const dialog = ensureDialog();
+    dialog.querySelector('#shot-share-qr-title').textContent = getTranslation('Download this shot');
+    dialog.querySelector('#shot-share-qr-hint').textContent =
+        getTranslation('Scan QR or tap here to open the shot in the system browser');
+    dialog.querySelector('#shot-share-qr-url').textContent = url;
+
+    const canvas = dialog.querySelector('#shot-share-qr-canvas');
+    try {
+        const qrcodegen = await loadQrCodeGen();
+        renderQrToCanvas(qrcodegen.QrCode.encodeText(url, qrcodegen.QrCode.Ecc.LOW), canvas);
+        canvas.style.display = '';
+    } catch (error) {
+        logger.error('Could not draw the QR code:', error);
+        canvas.style.display = 'none';
+    }
+    dialog.showModal();
+}

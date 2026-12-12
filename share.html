@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Streamline Share</title>
+    <style>
+        :root {
+            color-scheme: dark;
+            --bg: #0f1116;
+            --box: #181b23;
+            --text: #e7e9ee;
+            --muted: #868d99;
+            --line: #2a2e3a;
+            --accent: #17c29a;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            padding: 16px;
+            background: var(--bg);
+            color: var(--text);
+            font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        .wrap { max-width: 560px; margin: 0 auto; }
+        h1 { font-size: 24px; margin: 0 0 2px; }
+        .sub { color: var(--muted); font-size: 14px; margin: 0 0 18px; }
+        .stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+        .stat {
+            background: var(--box); border: 1px solid var(--line); border-radius: 10px;
+            padding: 8px 12px; min-width: 88px;
+        }
+        .stat .k { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+        .stat .v { font-size: 20px; font-weight: 600; }
+        #chart { width: 100%; height: 300px; background: var(--box); border: 1px solid var(--line); border-radius: 12px; }
+        .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+        button, a.btn {
+            display: block; width: 100%; text-align: center; text-decoration: none;
+            font-size: 17px; font-weight: 600; color: var(--text);
+            background: var(--box); border: 1px solid var(--line);
+            border-radius: 12px; padding: 15px 16px; cursor: pointer;
+        }
+        button:active, a.btn:active { border-color: var(--accent); }
+        .decent { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+        .decent h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 10px; }
+        .note { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+        details { margin-top: 24px; color: var(--muted); font-size: 13px; }
+        details summary { cursor: pointer; padding: 6px 0; }
+        #log { margin: 8px 0 0; padding: 12px; background: var(--box); border: 1px solid var(--line);
+               border-radius: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+               font-size: 12px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; }
+        .err { color: #ff97a1; }
+        [hidden] { display: none !important; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <h1 id="title">Loading…</h1>
+    <p class="sub" id="subtitle"></p>
+    <p class="err" id="error" hidden></p>
+
+    <div class="stats" id="stats"></div>
+    <div id="chart"></div>
+
+    <div class="actions">
+        <button type="button" id="download-shot">Download shot JSON</button>
+        <button type="button" id="download-png">Save graph as PNG</button>
+        <button type="button" id="download-profile">Download profile JSON</button>
+    </div>
+
+    <div class="decent" id="decent" hidden>
+        <h2>Decent account</h2>
+        <a class="btn" id="decent-page" href="#">Open this shot on decentespresso.com</a>
+        <a class="btn" id="decent-png" href="#" style="margin-top:10px">Graph PNG from decentespresso.com</a>
+        <p class="note">Works once this shot is shared from your Decent account.</p>
+    </div>
+
+    <details>
+        <summary>Diagnostics</summary>
+        <pre id="log"></pre>
+    </details>
+</div>
+
+<script type="module">
+import { echarts } from './src/modules/echarts-streamline.min.js';
+import {
+    decentShotUrls,
+    shotProfileDocument,
+    shotShareFilenameStem,
+} from './src/modules/shot-share-link.js';
+
+// Phone-facing page, served by decaid from the same folder as the skin. The
+// shot is read from the Decaid API on this same device, so the link in the QR
+// code is all the phone needs -- no account, no upload, no internet.
+const REA_PORT = 8080;
+const API_BASE_URL = `http://${location.hostname}:${REA_PORT}/api/v1`;
+
+const POUR_SUBSTATES = new Set(['preinfusion', 'pouring']);
+const params = new URLSearchParams(location.search);
+const shotId = params.get('shot');
+
+const el = (id) => document.getElementById(id);
+
+// A phone has no console worth reaching, so the trail is on the page, behind
+// a fold. Same lines also go to console.log for a desktop or an attached CDP.
+function log(message) {
+    console.log(`[share] ${message}`);
+    el('log').textContent += `${message}\n`;
+}
+
+function fail(message) {
+    log(`FAILED: ${message}`);
+    el('title').textContent = 'Nothing to share';
+    el('subtitle').textContent = '';
+    el('error').textContent = message;
+    el('error').hidden = false;
+    el('chart').hidden = true;
+    for (const id of ['download-shot', 'download-png', 'download-profile']) el(id).disabled = true;
+}
+
+function save(filename, blob) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+function saveJson(filename, value) {
+    save(filename, new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
+}
+
+function stat(key, value) {
+    if (value == null) return '';
+    return `<div class="stat"><span class="k">${key}</span><span class="v">${value}</span></div>`;
+}
+
+// ponytail: pour frames only, no phase tracker. The skin's chart carries one
+// because it reconciles live scale frames mid-shot; a finished shot replayed
+// here just needs the samples the machine recorded while it was pouring.
+function seriesFrom(measurements) {
+    const start = measurements.find(point => POUR_SUBSTATES.has(point?.machine?.state?.substate))
+        ?? measurements[0];
+    const startedAt = Date.parse(start?.machine?.timestamp ?? start?.scale?.timestamp);
+    const out = { pressure: [], flow: [], gflow: [], temperature: [] };
+    let yieldWeight = null;
+    let duration = 0;
+    for (const point of measurements) {
+        const machine = point?.machine;
+        if (!machine || !POUR_SUBSTATES.has(machine.state?.substate)) continue;
+        const seconds = (Date.parse(machine.timestamp) - startedAt) / 1000;
+        if (!Number.isFinite(seconds) || seconds < 0) continue;
+        duration = seconds;
+        out.pressure.push([seconds, machine.pressure]);
+        out.flow.push([seconds, machine.flow]);
+        const gflow = Number.isFinite(machine.weightFlow) ? machine.weightFlow : point?.scale?.weightFlow;
+        if (Number.isFinite(gflow)) out.gflow.push([seconds, gflow]);
+        if (Number.isFinite(machine.groupTemperature)) out.temperature.push([seconds, machine.groupTemperature / 10]);
+        if (Number.isFinite(point?.scale?.weight)) yieldWeight = point.scale.weight;
+    }
+    return { ...out, duration, yieldWeight };
+}
+
+function line(name, color, data, dash = false) {
+    return {
+        name, type: 'line', data, showSymbol: false,
+        lineStyle: { color, width: 2.5, type: dash ? 'dashed' : 'solid' },
+        itemStyle: { color },
+    };
+}
+
+function drawChart(series) {
+    const chart = echarts.init(el('chart'), null, { renderer: 'canvas' });
+    chart.setOption({
+        backgroundColor: 'transparent',
+        animation: false,
+        grid: { left: 40, right: 16, top: 34, bottom: 34 },
+        legend: { top: 4, textStyle: { color: '#868d99', fontSize: 11 }, itemHeight: 8, itemWidth: 14 },
+        xAxis: {
+            type: 'value', min: 0, max: Math.ceil(series.duration) || 1,
+            axisLabel: { color: '#868d99' },
+            axisLine: { lineStyle: { color: '#2a2e3a' } },
+            splitLine: { lineStyle: { color: '#1E202B' } },
+        },
+        yAxis: {
+            type: 'value', min: 0,
+            axisLabel: { color: '#868d99' },
+            axisLine: { lineStyle: { color: '#2a2e3a' } },
+            splitLine: { lineStyle: { color: '#1E202B' } },
+        },
+        series: [
+            line('Pressure (bar)', '#17c29a', series.pressure),
+            line('Flow (ml/s)', '#0358cf', series.flow),
+            line('Weight flow (g/s)', '#e9d3c3', series.gflow),
+            line('Temp ÷10 (°C)', '#ff97a1', series.temperature, true),
+        ],
+    });
+    addEventListener('resize', () => chart.resize());
+    return chart;
+}
+
+function showDecentRow() {
+    const serial = params.get('sn');
+    const ts = Number(params.get('dts'));
+    if (!serial || !params.get('dts')) {
+        log('decent row: hidden, the link carries no sn/dts (the tablet could not resolve this shot)');
+        return;
+    }
+    const urls = decentShotUrls(serial, Number.isInteger(ts) ? ts : null);
+    if (!urls) {
+        log(`decent row: hidden, unusable sn="${serial}" dts="${params.get('dts')}"`);
+        return;
+    }
+    el('decent-page').href = urls.page;
+    el('decent-png').href = urls.png;
+    el('decent').hidden = false;
+    log(`decent row: ${urls.page}`);
+}
+
+async function main() {
+    log(`page ${location.href}`);
+    log(`api ${API_BASE_URL}`);
+    if (!shotId) {
+        fail('This link carries no shot id. Long-press the shot history on the tablet and scan the code again.');
+        return;
+    }
+    let shot;
+    try {
+        const response = await fetch(`${API_BASE_URL}/shots/${encodeURIComponent(shotId)}`);
+        log(`GET /shots/${shotId} -> HTTP ${response.status}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        shot = await response.json();
+    } catch (error) {
+        fail(`Could not reach this machine at ${location.hostname}. Stay on the same wifi as the tablet and reload. (${error.message})`);
+        return;
+    }
+
+    const profile = shotProfileDocument(shot);
+    const measurements = Array.isArray(shot.measurements) ? shot.measurements : [];
+    const series = seriesFrom(measurements);
+    const context = shot.workflow?.context ?? {};
+    const pulled = shot.timestamp || shot.createdAt;
+
+    el('title').textContent = profile?.title || shot.workflow?.name || 'Espresso shot';
+    el('subtitle').textContent = pulled ? new Date(pulled).toLocaleString() : '';
+    const dose = context.targetDoseWeight;
+    const poured = series.yieldWeight ?? context.targetYield;
+    el('stats').innerHTML = [
+        stat('dose', Number.isFinite(dose) ? `${dose.toFixed(1)} g` : null),
+        stat('yield', Number.isFinite(poured) ? `${poured.toFixed(1)} g` : null),
+        stat('ratio', Number.isFinite(dose) && Number.isFinite(poured) && dose > 0 ? (poured / dose).toFixed(1) : null),
+        stat('time', series.duration ? `${series.duration.toFixed(1)} s` : null),
+    ].join('');
+
+    log(`shot ${shot.id}: ${measurements.length} measurement(s), ${series.pressure.length} pour frame(s), profile "${profile?.title ?? 'none'}"`);
+    log(`createdAt ${shot.createdAt ?? 'none'}, timestamp ${shot.timestamp ?? 'none'}, uploaded_to_decent ${shot.annotations?.extras?.uploaded_to_decent ?? 'no'}, serial ${shot.workflow?.machine?.serialNumber ?? 'none'}`);
+
+    let chart = null;
+    if (measurements.length) {
+        chart = drawChart(series);
+    } else {
+        el('chart').hidden = true;
+        el('download-png').disabled = true;
+        log('chart: hidden, this record carries no measurements');
+    }
+
+    const stem = shotShareFilenameStem(shot);
+    el('download-shot').addEventListener('click', () => {
+        log(`download ${stem}.json`);
+        saveJson(`${stem}.json`, shot);
+    });
+    el('download-profile').addEventListener('click', () => {
+        if (!profile) {
+            el('download-profile').textContent = 'This shot kept no profile';
+            log('download profile: this record carries no profile');
+            return;
+        }
+        log(`download ${stem}-profile.json`);
+        saveJson(`${stem}-profile.json`, profile);
+    });
+    el('download-png').addEventListener('click', () => {
+        if (!chart) return;
+        const dataUrl = chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#0f1116' });
+        const bytes = Uint8Array.from(atob(dataUrl.split(',')[1]), char => char.charCodeAt(0));
+        log(`download ${stem}.png (${Math.round(bytes.length / 1024)} KB)`);
+        save(`${stem}.png`, new Blob([bytes], { type: 'image/png' }));
+    });
+
+    showDecentRow();
+}
+
+main();
+</script>
+</body>
+</html>
