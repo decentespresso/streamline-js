@@ -693,12 +693,29 @@ function applyPumpCycleState(step, state) {
     return step;
 }
 
-function savedRecordIsExisting(record, avoidId, knownIds) {
-    if (!record?.id) return true;
-    if (avoidId && record.id === avoidId) return true;
-    if (knownIds.has(record.id)) return true;
-    if (record.isDefault === true) return true;
-    return record.visibility !== undefined && record.visibility !== 'visible';
+// What POST /profiles actually handed back. A record's id IS its content hash
+// (ProfileController.create), and the lookup ignores visibility, so a save that
+// lands on a hash the store already holds gets that record back — which is
+// three different situations, not one failure:
+//
+//  'new'       — a record nothing else holds: the save minted it.
+//  'revive'    — a hidden or soft-deleted record: almost always a snapshot THIS
+//                editor retired on an earlier save (or a retired bundled
+//                default). Re-saving those values is exactly the versioning
+//                Decaid's lineage exists for, so bring it back rather than
+//                refusing the save.
+//  'source'    — the very record being edited: our execution diff spans a wider
+//                field set than the server's hash, so the content is unchanged
+//                as far as the store is concerned. A metadata PUT is the save.
+//  'duplicate' — another visible profile, or a visible default, already holds
+//                these values. Minting a second one is impossible; say so.
+//  'failed'    — no usable record came back; nothing to rebind to.
+function classifySavedRecord(record, sourceId, knownIds) {
+    if (!record?.id) return 'failed';
+    if (sourceId && record.id === sourceId) return 'source';
+    if (record.visibility !== undefined && record.visibility !== 'visible') return 'revive';
+    if (knownIds.has(record.id) || record.isDefault === true) return 'duplicate';
+    return 'new';
 }
 
 function editingStepAfterRemoval(editing, removed) {
@@ -2880,11 +2897,14 @@ async function saveDraftEdit(draftRecord) {
 
         // Real content change — promote out of the draft bucket into a real,
         // server-backed profile.
-        const { uploadProfileWithParent } = await import('./api.js');
+        const { uploadProfileWithParent, updateProfileVisibility } = await import('./api.js');
         const { availableProfiles, remapFavorite, deleteProfileDraft } = await import('./profileManager.js');
         const knownProfileIds = new Set(Object.keys(availableProfiles));
-        const saved = await uploadProfileWithParent(editorState.profile, draftRecord.parentId);
-        if (savedRecordIsExisting(saved, draftRecord.parentId ?? null, knownProfileIds)) {
+        let saved = await uploadProfileWithParent(editorState.profile, draftRecord.parentId);
+        const outcome = classifySavedRecord(saved, draftRecord.parentId ?? null, knownProfileIds);
+        if (outcome === 'revive') {
+            saved = await updateProfileVisibility(saved.id, 'visible');
+        } else if (outcome !== 'new') {
             showToast(getTranslation('This change matches an existing profile — nothing new was saved'), 4000, 'info');
             return;
         }
@@ -3167,7 +3187,7 @@ async function saveProfile({ asNew = false } = {}) {
         //
         // The tell is the id, never the title: titles are not unique
         // (AI_PROFILES_NOTES), so a same-titled stranger read as our new record.
-        const forkDeduped = (record, avoidId) => savedRecordIsExisting(record, avoidId, knownProfileIds);
+        const classifySaved = (record, sourceId) => classifySavedRecord(record, sourceId, knownProfileIds);
 
         // Save routing (REA versioning model):
         //  - default + execution change → POST fork (PUT would be rejected); the
@@ -3193,7 +3213,13 @@ async function saveProfile({ asNew = false } = {}) {
             // (getProfileLineage) but the source's visibility is never
             // touched — Save As New leaves the original completely untouched.
             saved = await uploadProfileWithParent(editorState.profile, src?.id ?? null);
-            if (forkDeduped(saved, src?.id ?? null)) {
+            const outcome = classifySaved(saved, src?.id ?? null);
+            if (outcome === 'revive') {
+                // These values already exist as a retired snapshot. Save As New
+                // leaves the source alone, so bringing the snapshot back IS the
+                // new record the user asked for.
+                saved = await updateProfileVisibility(saved.id, 'visible');
+            } else if (outcome !== 'new') {
                 showToast(getTranslation('This change matches an existing profile — nothing new was saved'), 4000, 'info');
                 return;
             }
@@ -3214,18 +3240,31 @@ async function saveProfile({ asNew = false } = {}) {
             // it (see AI_PROFILES_NOTES).
             retiredSource = true;
             saved = await uploadProfileWithParent(editorState.profile, src.id);
-            // A dedup here would return src itself — flipping it visible then
-            // straight back to hidden a few lines down and erasing the user's
-            // only copy of the profile they thought they were editing. Bail
-            // before either visibility call runs.
-            if (forkDeduped(saved, src.id)) {
+            const outcome = classifySaved(saved, src.id);
+            if (outcome === 'source' && !src.isDefault) {
+                // The store says these values are the ones src already holds,
+                // so there is nothing to retire — flipping src hidden here
+                // would erase the user's only copy of what they just saved.
+                // A PUT carries whatever metadata did change.
+                retiredSource = false;
+                saved = await updateProfile(src.id, editorState.profile);
+            } else if (outcome !== 'new' && outcome !== 'revive') {
+                // 'duplicate', 'failed', or 'source' on a default — Decaid
+                // refuses content PUTs on a default, so there is no save to
+                // make here.
+                retiredSource = false;
                 showToast(getTranslation('This change matches an existing profile — nothing new was saved'), 4000, 'info');
                 return;
+            } else {
+                // 'new' or 'revive' — a revived snapshot is this profile's own
+                // earlier version coming back (going back to values you saved
+                // before is a save, not a collision), so it takes over from src
+                // exactly as a freshly minted record does.
+                if (saved.visibility !== 'visible') {
+                    saved = await updateProfileVisibility(saved.id, 'visible');
+                }
+                try { await updateProfileVisibility(src.id, 'hidden'); } catch (_) {}
             }
-            if (saved.visibility !== 'visible') {
-                saved = await updateProfileVisibility(saved.id, 'visible');
-            }
-            try { await updateProfileVisibility(src.id, 'hidden'); } catch (_) {}
         }
 
         const oldId = editorState.sourceProfileId;
