@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { resolveStatusStateKey, isActionTailSubstate, offerRefillRetry } from '../src/modules/machine-status-policy.js';
+import { resolveStatusStateKey, isActionTailSubstate, offerRefillRetry, hotWaterStopsAtWeight } from '../src/modules/machine-status-policy.js';
 
 // Recorded [status, substate] frames. app.js builds the status from the MachineState
 // and never appends the filler `idle` substate, so the substate arrives separately.
@@ -85,4 +85,11 @@ test('the retry element id is written once and used by both halves', () => {
     // The retry must send the state decaid turns into the firmware's Refill
     // request; any other state would do something else entirely.
     assert.match(uiSource, /setMachineState\(MachineState\.NEEDS_WATER\)/);
+});
+
+test('hot water stops at weight only with the setting on, a scale and no full gateway', () => {
+    assert.equal(hotWaterStopsAtWeight({}, true), true);
+    assert.equal(hotWaterStopsAtWeight({ stopHotWaterAtWeight: false }, true), false);
+    assert.equal(hotWaterStopsAtWeight({ gatewayMode: 'full' }, true), false);
+    assert.equal(hotWaterStopsAtWeight({}, false), false);
 });

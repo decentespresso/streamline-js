@@ -1,5 +1,5 @@
 import { getValueFromStore, setValueInStore, getShots } from './api.js';
-import { flashElement } from './ui.js';
+import { flashElement, hotWaterAmountUnit } from './ui.js';
 import { getTranslation } from './i18n.js';
 import { getTempUnit, boundToDisplay } from './units.js';
 import { shouldUseNumpad } from './numpad-policy.js';
@@ -109,7 +109,7 @@ window.testNumpadModal = function(force = true) {
                                             type === 'steam-duration' ? `${newVal}s` :
                                             type === 'steam-flow' ? newVal :
                                             type === 'flush' ? `${newVal}s` :
-                                            type === 'hot-water-vol' ? `${newVal}ml` :
+                                            type === 'hot-water-vol' ? `${newVal}${hotWaterAmountUnit()}` :
                                             type === 'hot-water-temp' ? `${newVal}°c` :
                                             `${newVal}g`;
                         }
@@ -391,6 +391,9 @@ async function openModal(inputElement, options = {}) {
             defaultValue: String(boundToDisplay(Number(config.defaultValue))),
             label: `Input value between ${boundToDisplay(70)}–${boundToDisplay(110)}`,
         };
+    }
+    if (currentFieldType === 'hot-water-vol' && hotWaterAmountUnit() === 'g') {
+        config = { ...config, title: 'Hot Water', unit: 'g' };
     }
     currentConfig = config;
     const decimalKey = document.querySelector('.numpad-modal-numpad-btn[data-action="decimal"]');

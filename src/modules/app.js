@@ -5,6 +5,7 @@ import * as ui from './ui.js';
 import { paintShotStrip } from './plugin-shot-strip.js';
 import { initI18n, getTranslation, fitTelemetry } from './i18n.js';
 import { settingsReady } from './settingsSync.js';
+import { hotWaterStopsAtWeight } from './machine-status-policy.js';
 import { initUnits, formatTemp, fromDisplayTemp } from './units.js';
 import * as history from './history.js';
 import { shouldReloadForLatestShot } from './history-pager.js';
@@ -176,7 +177,7 @@ function initMobileValueInputs({ openModal, shouldUseNumpad }) {
                                         type === 'steam-duration' ? window.app.ui.formatSteamDuration((newVal === '' || isNaN(parseFloat(newVal))) ? 0 : parseFloat(newVal)) :
                                         type === 'steam-flow' ? newVal :
                                         type === 'flush' ? `${newVal}s` :
-                                        type === 'hot-water-vol' ? `${newVal}ml` :
+                                        type === 'hot-water-vol' ? `${newVal}${ui.hotWaterAmountUnit()}` :
                                         type === 'hot-water-temp' ? formatTemp(tempC, 0) :
                                         `${newVal}g`;
 
@@ -568,7 +569,7 @@ function onScaleReconnect() {
     isScaleKnown = true;
     if (!isScaleConnected) {
         isScaleConnected = true;
-        window.onScaleConnectionChange?.(true);
+        notifyScaleConnection(true);
     }
     clearScaleAutoRetry();
     const info = document.getElementById('scale-info-container');
@@ -579,7 +580,7 @@ function onScaleDisconnect() {
     logger.warn('Scale has disconnected.');
     isScaleConnected = false;
     api.clearLatestScaleReading(); // a plugin's "use the scale" tap must not get the last weight
-    window.onScaleConnectionChange?.(false);
+    notifyScaleConnection(false);
     renderScaleDisconnectedText();
     clearScaleAutoRetry();
     scaleAutoRetryTimer = setTimeout(attemptScaleAutoRetry, SCALE_AUTO_RETRY_INTERVAL_MS);
@@ -1200,7 +1201,7 @@ function handleScaleData(data) {
         if (!isScaleConnected) {
             logger.info('Scale reconnected.');
             isScaleConnected = true;
-            window.onScaleConnectionChange?.(true);
+            notifyScaleConnection(true);
             clearScaleAutoRetry();
             if (scaleInfoContainer) {
                 scaleInfoContainer.style.display = '';
@@ -2422,6 +2423,22 @@ window.app.isShotActive = () => shotStartTime !== null;
 // this the profile-selector's last-plotted profile curve stays visible on
 // the shared element for the duration of that repaint.
 window.app.clearChart = () => chart.clearChart();
+
+async function refreshHotWaterStopMode() {
+    try {
+        const reaSettings = await getReaSettings();
+        ui.setHotWaterByWeight(hotWaterStopsAtWeight(reaSettings, isScaleConnected));
+    } catch (error) {
+        logger.warn('Hot water stop mode refresh failed:', error);
+    }
+}
+
+function notifyScaleConnection(connected) {
+    window.onScaleConnectionChange?.(connected);
+    refreshHotWaterStopMode();
+}
+
+window.addEventListener('streamline:reasettingschange', refreshHotWaterStopMode);
 
 async function prefetchSettingsToIDB(workflow = null) {
     try {

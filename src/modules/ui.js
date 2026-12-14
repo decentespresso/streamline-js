@@ -1,7 +1,7 @@
 import { autoSteamPitcherDisabled, autoSteamPitcherLabel, compactAutoSteamTargetLabel, shouldKeepAutoSteamMode, steamAdjustmentControls } from './auto-steam-flow.js';
 import { manualSteamMode, steamModeCycle } from './auto-steam-capability.js';
 
-import { getProfile, getWorkflow, updateWorkflow, setMachineState, setTargetHotWaterVolume, setTargetHotWaterTemp, setTargetHotWaterDuration, setDe1Settings, setTargetSteamFlow, setTargetSteamDuration, setSteamHeaterEnabled, setStopAtTemperature, resyncSteamFromStore, MachineState, persistSharedValue, FLUSH_DURATION_LAST_VALUE_KEY, isBlackScreenSaver, getSaverBrightness, getReaSettings } from './api.js';
+import { getProfile, getWorkflow, updateWorkflow, setMachineState, setTargetHotWaterVolume, getScaleReading, setTargetHotWaterTemp, setTargetHotWaterDuration, setDe1Settings, setTargetSteamFlow, setTargetSteamDuration, setSteamHeaterEnabled, setStopAtTemperature, resyncSteamFromStore, MachineState, persistSharedValue, FLUSH_DURATION_LAST_VALUE_KEY, isBlackScreenSaver, getSaverBrightness, getReaSettings } from './api.js';
 import { DECAID_THEME_KEY, resolveTheme } from './theme-policy.js';
 import { resolveStatusStateKey, isActionTailSubstate, offerRefillRetry } from './machine-status-policy.js';
 import { createSteamTimer, foldSteamFrame, steamElapsedSeconds, steamAuditFrame } from './steam-timer.js';
@@ -670,6 +670,28 @@ function showActiveValue(activeEl, otherEl) {
     if (stack) stack.style.flexDirection = activeEl === stack.firstElementChild ? 'column' : 'column-reverse';
 }
 
+let hotWaterByWeight = false;
+let hotWaterTared = false;
+
+export function hotWaterAmountUnit() {
+    return hotWaterByWeight ? 'g' : 'ml';
+}
+
+export function setHotWaterByWeight(byWeight) {
+    if (byWeight === hotWaterByWeight) return;
+    hotWaterByWeight = byWeight;
+    updateHotWaterDisplay({});
+    updateHotWaterPresetDisplay();
+    if (lastMachineStatusData) updateMachineStatus(lastMachineStatusData);
+}
+
+function hotWaterProgressText(targetText) {
+    if (!hotWaterByWeight) return targetText;
+    const { weight } = getScaleReading();
+    if (weight !== null && weight <= 3) hotWaterTared = true;
+    return `${(hotWaterTared ? Math.max(0, weight ?? 0) : 0).toFixed(1)}g`;
+}
+
 export function updateHotWaterDisplay(data) {
     const volEl = document.getElementById('hot-water-vol-value');
     const tempEl = document.getElementById('hot-water-temp-value');
@@ -683,11 +705,14 @@ export function updateHotWaterDisplay(data) {
         currentHotWaterTemp = data.targetHotWaterTemp;
     }
 
-    volEl.textContent = `${currentHotWaterVolume}ml`;
+    const amountKey = hotWaterByWeight ? 'Weight' : 'Vol';
+    modeVolEl.setAttribute('data-i18n-key', amountKey);
+    modeVolEl.textContent = getTranslation(amountKey);
+    volEl.textContent = `${currentHotWaterVolume}${hotWaterAmountUnit()}`;
     tempEl.textContent = formatTemp(currentHotWaterTemp, 0);
 
     const hwTarget = hotWaterMode === 'volume'
-        ? `${currentHotWaterVolume}ml`
+        ? `${currentHotWaterVolume}${hotWaterAmountUnit()}`
         : formatTemp(currentHotWaterTemp, 0);
     syncPresetHighlight(document.getElementById('hotwater-presets'), t => t === hwTarget);
 
@@ -753,7 +778,7 @@ function updateHotWaterPresetDisplay() {
         if (presets[index] !== undefined) {
             button.textContent = hotWaterMode === 'temperature'
                 ? formatTemp(presets[index], 0)
-                : `${presets[index]}ml`;
+                : `${presets[index]}${hotWaterAmountUnit()}`;
         }
     });
 }
@@ -2583,7 +2608,7 @@ export function initUI(callbacks) {
                 const currentValue = isTempMode ? fromDisplayTemp(parseFloat(valueEl.textContent)) : parseFloat(valueEl.textContent);
                 const presetValue = (isTempMode ? hotWaterTempPresets : hotWaterVolPresets)[index];
                 const defaultValue = (isTempMode ? DEFAULT_HOT_WATER_TEMP_PRESETS : DEFAULT_HOT_WATER_VOL_PRESETS)[index];
-                const unit = isTempMode ? '' : 'ml';
+                const unit = isTempMode ? '' : hotWaterAmountUnit();
                 const fieldType = isTempMode ? 'hot-water-temp' : 'hot-water-vol';
                 const fmt = (v) => isTempMode ? formatTemp(v, 0) : `${v}${unit}`;
                 openContextMenu(button, [
@@ -3391,6 +3416,7 @@ export function updateMachineStatus(data) {
     const isCurrentlyFlushState = isFlushState && !isPouringDone;
     const isCurrentlySteamState = isSteamState && !isPouringDone;
     const isCurrentlyHotWaterState = isHotWaterState && !isPouringDone;
+    if (!isHotWaterState) hotWaterTared = false;
 
     // When we're in a steam, hot water, or flush state, we must NOT treat it as
     // preinfusion/pouring, otherwise the shot timer interval will keep
@@ -3446,7 +3472,7 @@ export function updateMachineStatus(data) {
             const mlText = (hotWaterVolValueEl && hotWaterVolValueEl.textContent)
                 ? hotWaterVolValueEl.textContent.trim()
                 : '';
-            setMachineStatusContent(machineStatusEl, `<span class="text-[var(--status-green-color)]">${pouringText}:</span> <span class="text-[var(--status-clickable-color)]">${mlText}</span>`);
+            setMachineStatusContent(machineStatusEl, `<span class="text-[var(--status-green-color)]">${pouringText}:</span> <span class="text-[var(--status-clickable-color)]">${hotWaterProgressText(mlText)}</span>`);
         }
         return;
     }
@@ -3574,7 +3600,7 @@ export function updateMachineStatus(data) {
                         ? hotWaterVolValueEl.textContent.trim()
                         : '';
 
-                    setMachineStatusContent(machineStatusEl, `<span class="text-[var(--status-green-color)]">${pouringText}:</span> <span class="text-[var(--status-clickable-color)]">${mlText}</span>`);
+                    setMachineStatusContent(machineStatusEl, `<span class="text-[var(--status-green-color)]">${pouringText}:</span> <span class="text-[var(--status-clickable-color)]">${hotWaterProgressText(mlText)}</span>`);
                     logger.info(`DEBUG: Hot Water state - Set machine status to: ${machineStatusEl.innerHTML}`);
                 } else {
                     // Determine message and class based on status and substate using a mapping approach

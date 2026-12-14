@@ -56,3 +56,9 @@ export function isActionTailSubstate(substate) {
 export function offerRefillRetry(state, refillKitPresent) {
     return state === 'needsWater' && refillKitPresent === true;
 }
+
+export function hotWaterStopsAtWeight(reaSettings, scaleConnected) {
+    return !!scaleConnected
+        && (reaSettings?.stopHotWaterAtWeight ?? true)
+        && reaSettings?.gatewayMode !== 'full';
+}

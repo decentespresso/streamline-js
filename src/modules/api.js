@@ -2572,6 +2572,7 @@ export async function setReaSettings(settings) {
         }
         reatsettingscache.generation += 1;
         reatsettingscache.timestamp = null;
+        globalThis.dispatchEvent?.(new Event('streamline:reasettingschange'));
         logger.info('REA settings updated successfully:', settings);
     } catch (error) {
         logger.error('Error setting REA settings:', error);
