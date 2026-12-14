@@ -14,6 +14,7 @@ import { languageTag } from './i18n-parser.js';
 import { parseSkinAnswer, skinPlugins, callableEndpoint, liveEndpoint, pushWants, createPushCoalescer,
     nextStepSize, resolveStepSize, formatStepSize, STEPSIZE_MAX, fitNumpadValue, SURFACE_SIZES, SYNC_TILES, scaleDoseFor, pickScreensaverPanel } from './plugin-surfaces.js';
 import { openPluginOverlay, withContext } from './plugin-overlay.js';
+import { isDye2Enabled } from './dye2-enabled.js';
 import { setShotStrip } from './plugin-shot-strip.js';
 import { setMenuEntries, setMenuRunner } from './plugin-menu-items.js';
 import { planTileModes, createCallQueue, tileHasBuiltinOption } from './plugin-modes.js';
@@ -795,7 +796,7 @@ export async function refreshPluginSurfaces() {
     running = true;
     lastRun = Date.now();
     try {
-        const plugins = skinPlugins(await getPlugins());
+        const plugins = skinPlugins(await getPlugins()).filter(p => p.id !== 'dye2.reaplugin' || isDye2Enabled());
         const entries = [];
         const live = new Map(); // plugin id -> websocket endpoint it pushes "changed" on
         for (const plugin of plugins) {

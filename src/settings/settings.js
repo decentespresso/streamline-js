@@ -27,7 +27,7 @@ import { compareVersions, skinUpdateFailureText, switchSkinNatively, skinUpdateO
 import { openNotesModal } from '../modules/notes-modal.js';
 import { openDB, getSetting, setSetting, addEmails, getAllEmails, getLatestEmailTimestamp } from '../modules/idb.js';
 import { openModal, shouldUseNumpad, initializeNumpadModal } from '../modules/numpad-modal.js';
-import { ensureDye2PluginReady, getDye2VersionInfo, installDye2Plugin, offerDye2Update } from '../modules/dyeStrip.js';
+import { ensureDye2PluginReady, getDye2VersionInfo, installDye2Plugin, offerDye2Update, clearDye2ContextOnDisable } from '../modules/dyeStrip.js';
 import { pluginKeywords, pluginListKeywords, subcategoryMatches, textFromHtml, isPlaceholderRender, tokenPattern, HIGHLIGHT_CLASS } from '../modules/settings-search.js';
 import { haYamlBlocks } from '../modules/home-assistant.js';
 import { loadIro } from '../modules/vendor-loader.js';
@@ -6553,7 +6553,8 @@ function setupDye2Extra(cardEl, refreshVersion) {
             if (!ready) { this.checked = false; return; }
         }
         try { localStorage.setItem(KEY, on ? 'true' : 'false'); } catch (e) { /* private mode */ }
-        if (typeof window.applyDye2Enabled === 'function') window.applyDye2Enabled(on);
+        const applied = typeof window.applyDye2Enabled === 'function' ? window.applyDye2Enabled(on) : null;
+        if (!on) Promise.resolve(applied).then(clearDye2ContextOnDisable);
         try { ui.showToast(`DYE2 ${on ? 'enabled' : 'disabled'}`, 1500, 'success'); } catch (e) { /* ui not ready */ }
         // Switching on is the moment the user cares whether the plugin is
         // current. Deliberately not awaited before the toggle is saved: an

@@ -1405,6 +1405,7 @@ export async function enableDye2Ui() {
     syncStripBounds();
     observeControls();
     wireOnce();
+    refreshPluginSurfaces().catch(e => logger.warn('dyeStrip: surface refresh failed', e));
     try { await loadDyeStripData(); } catch (e) { logger.error('dyeStrip load failed', e); }
     if (!dye2PluginLoaded) { turnOffUnloadedDye2(); return; }
     let saved = 'P';
@@ -1424,13 +1425,15 @@ export function disableDye2Ui() {
     dye2UiOn = false;
     applySeq++; // drop any arm still retrying in the background
     clearActiveItem();
+    let release = Promise.resolve();
     // DYE2 keeps recording against what it has armed whatever the header shows, so a
     // switched-off strip must release it, or later dial-in edits land on that recipe.
     if (dye2Armed || dye2RecordsDialIn) {
         dye2Armed = false;
-        postSelection('', null).catch(() => {});
+        release = postSelection('', null).catch(() => {});
     }
     forgetParkedSelection(); // a trip made while DYE2 was on must not re-arm later
+    refreshPluginSurfaces().catch(e => logger.warn('dyeStrip: surface refresh failed', e));
     const profileNav = document.getElementById('profile-fav-nav');
     const toggle = document.getElementById('dye-strip-toggle');
     const dyeBtn = document.getElementById('dye-open-btn');
@@ -1444,6 +1447,7 @@ export function disableDye2Ui() {
         profileNav.classList.add('left-[37.5px]');
     }
     clearStripBounds();
+    return release;
 }
 
 // ─── Workflow context hygiene ──────────────────────────────────────────────────
@@ -1773,7 +1777,7 @@ export async function initDyeStrip() {
     // Bridge for the Extensions-settings toggle to flip the header live (the header
     // stays in the DOM behind the settings overlay); if it isn't present the flag
     // still applies on the next dashboard load.
-    window.applyDye2Enabled = (on) => { on ? enableDye2Ui() : disableDye2Ui(); };
+    window.applyDye2Enabled = (on) => (on ? enableDye2Ui() : disableDye2Ui());
 
     if (!workflowListenerRegistered) {
         workflowListenerRegistered = true;
