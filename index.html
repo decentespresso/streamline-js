@@ -293,6 +293,7 @@
                                      let it give way first when the GHC column narrows the band.
                                      textContent is unaffected, so the title-matching lookups in
                                      profileManager/profile_selector still see the full name. -->
+                                <h1 id="steam-title" class="max-w-[556px] min-w-0 shrink truncate py-[6px] -my-[6px] justify-start text-[var(--mimoja-blue-v2)] text-nowrap text-[30px] font-bold font-['Inter'] leading-8 tracking-wide no-select" data-i18n-key="Steam">Steam</h1>
                                 <h1 id="profile-name" class="max-w-[556px] min-w-0 shrink truncate py-[6px] -my-[6px] justify-start text-[var(--mimoja-blue-v2)] text-nowrap text-[30px] font-bold font-['Inter'] leading-8 tracking-wide no-select" aria-live="polite">
                                     Current Profile
                                 </h1>
@@ -313,6 +314,11 @@
                             <!-- min-w-full so Weight's ml-auto has room to push right, while the row
                                  still grows past it for a long-language line — i18n.fitTelemetry
                                  watches the row's own box to decide when to scale it down. -->
+                            <div id="steam-row" class="h-9 pt-10 inline-flex min-w-full justify-start items-center gap-[22px] whitespace-nowrap" aria-label="Steam readings">
+                                <p><span class="text-[var(--data-card-title-text-color)] text-[22.5px] font-semibold font-['Inter'] leading-6" data-i18n-key="Temp">Temp</span>&nbsp;&nbsp;<span id="steam-row-temp" class="text-[var(--text-primary)] text-[22.5px] font-semibold font-['NotoSansMono'] leading-6">-</span></p>
+                                <p><span class="text-[var(--data-card-title-text-color)] text-[22.5px] font-semibold font-['Inter'] leading-6" data-i18n-key="Pressure">Pressure</span>&nbsp;&nbsp;<span id="steam-row-pressure" class="text-[var(--text-primary)] text-[22.5px] font-semibold font-['NotoSansMono'] leading-6">-</span> <span class="text-[var(--text-primary)] text-[22.5px] font-semibold font-['NotoSansMono'] leading-6" data-i18n-key="bar">bar</span></p>
+                                <p><span class="text-[var(--data-card-title-text-color)] text-[22.5px] font-semibold font-['Inter'] leading-6" data-i18n-key="Flow">Flow</span>&nbsp;&nbsp;<span id="steam-row-flow" class="text-[var(--text-primary)] text-[22.5px] font-semibold font-['NotoSansMono'] leading-6">-</span> <span class="text-[var(--text-primary)] text-[22.5px] font-semibold font-['NotoSansMono'] leading-6" data-i18n-key="ml/s">ml/s</span></p>
+                            </div>
                             <div id="telemetry-row" class="h-9 pt-10 inline-flex min-w-full justify-start items-center gap-[22px] whitespace-nowrap" aria-label="Machine Telemetry">
                                 <p id="mix-info-container"><span class="tele-label-plain text-[var(--data-card-title-text-color)] text-[22.5px] font-semibold font-['Inter'] leading-6" data-i18n-key="Water">Water</span><span class="tele-label-zoomed text-[var(--data-card-title-text-color)] text-[22.5px] font-semibold font-['Inter'] leading-6" data-i18n-key="Mix">Mix</span>&nbsp;&nbsp;<span id="data-mix-temp" class="text-[var(--text-primary)] text-[22.5px] font-semibold font-['NotoSansMono'] leading-6">°c</span></p>
                                 <!-- Group-head temperature, labelled "Puck": only meaningful while a shot

@@ -3347,6 +3347,7 @@ export function updateMachineStatus(data) {
         lastSteamAuditKey = steamAudit.nextKey;
         logger.audit('steam', steamAudit.line);
     }
+    document.getElementById('main-page')?.classList.toggle('steaming', state === MachineState.STEAM);
     // Puck (group-head) temperature only means anything while a shot is pulling,
     // so it joins the telemetry row for espresso and leaves again afterwards.
     const puckVisible = state === MachineState.ESPRESSO;
@@ -3800,6 +3801,17 @@ export function updateWeight(weight, classUpdates = {}) {
             }
         }
     }
+}
+
+export function updateSteamReadings({ temp, pressure, flow }) {
+    const set = (id, text) => {
+        const el = document.getElementById(id);
+        if (el && el.textContent !== text) el.textContent = text;
+    };
+    const oneDecimal = n => (Number.isFinite(n) ? n.toFixed(1) : '-');
+    set('steam-row-temp', formatTemp(temp, 0));
+    set('steam-row-pressure', oneDecimal(pressure));
+    set('steam-row-flow', oneDecimal(flow));
 }
 
 export function updateProfileName(name) {

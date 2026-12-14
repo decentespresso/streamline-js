@@ -7495,6 +7495,9 @@ function renderAppUpdateBlock(state) {
             ${action}
         </div>
         ${progressBar}
+        ${needsUpdate && state?.installable && settingsCache.appUpdateNeedsApproval
+            ? `<p class="text-[20px] text-[var(--text-secondary)] mt-2" data-i18n-key="Allow “Install unknown apps” for Decaid in Android Settings.">${getTranslation('Allow “Install unknown apps” for Decaid in Android Settings.')}</p>`
+            : ''}
     `;
 }
 
@@ -7511,17 +7514,28 @@ function initAppUpdateSection() {
             ui.showToast(error.message, 5000, 'error');
         }
     };
-    window.installAppUpdate = () => send('install');
+    window.installAppUpdate = () => {
+        settingsCache.appUpdateNeedsApproval = false;
+        send('install');
+    };
+    const repaint = () => {
+        const section = document.getElementById('app-update-section');
+        if (section) section.innerHTML = renderAppUpdateBlock(settingsCache.appUpdateState);
+    };
 
     connectUpdateWebSocket((data) => {
         // Command-level errors arrive as a direct {error[, url]} reply.
         if (data && data.error && !data.phase) {
+            if (data.reason === 'local_approval_required') {
+                settingsCache.appUpdateNeedsApproval = true;
+                repaint();
+                return;
+            }
             ui.showToast(data.url ? `${data.error} — ${data.url}` : data.error, 5000, 'error');
             return;
         }
         settingsCache.appUpdateState = data;
-        const section = document.getElementById('app-update-section');
-        if (section) section.innerHTML = renderAppUpdateBlock(data);
+        repaint();
     }, () => send('check'));
 }
 

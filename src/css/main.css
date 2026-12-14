@@ -1084,7 +1084,22 @@ textarea,
 /* The row below needs real air, not just a box boundary: its own box used to
    start exactly where the strip's ended, which put the readings' ascenders up
    against the dial-in descenders. */
+#steam-title,
+#steam-row,
+#main-page.steaming #profile-name,
+#main-page.steaming #telemetry-row,
+#main-page.steaming #shot-strip {
+    display: none !important;
+}
+#main-page.steaming #steam-title {
+    display: block !important;
+}
+#main-page.steaming #steam-row {
+    display: inline-flex !important;
+}
+
 #main-page.chart-zoomed #telemetry-row,
+#main-page.chart-zoomed #steam-row,
 #main-page.chart-zoomed #shot-strip {
     padding-top: 12px;
 }

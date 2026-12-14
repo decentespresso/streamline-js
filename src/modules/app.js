@@ -1092,6 +1092,7 @@ function handleData(data) {
     if (mainPageShown) measure('strip', () => paintMainPageStrip(lastMainPageFrame));
     measure('sleepButton', () => ui.updateSleepButton(state));
     if (mainPageShown) measure('temps', () => ui.updateTemperatures({ mix: data.mixTemperature, group: data.groupTemperature, steam: data.steamTemperature }));
+    if (mainPageShown) ui.updateSteamReadings({ temp: data.steamTemperature, pressure: data.pressure, flow: data.flow });
     updateMilkProbeFromSnapshot(currentMilkProbeReading());
 
     // Update Chart and Shot Data Table
