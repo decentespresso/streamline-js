@@ -688,7 +688,7 @@ export function setHotWaterByWeight(byWeight) {
 function hotWaterProgressText(targetText) {
     if (!hotWaterByWeight) return targetText;
     const { weight } = getScaleReading();
-    if (weight !== null && weight <= 3) hotWaterTared = true;
+    if (!currentHotWaterVolume || (weight !== null && weight <= 3)) hotWaterTared = true;
     return `${(hotWaterTared ? Math.max(0, weight ?? 0) : 0).toFixed(1)}g`;
 }
 
@@ -699,7 +699,7 @@ export function updateHotWaterDisplay(data) {
     const modeVolEl = document.getElementById('hot-water-mode-vol');
     if (!volEl || !tempEl || !modeTempEl || !modeVolEl) return;
     if (data.targetHotWaterVolume !== undefined) {
-        currentHotWaterVolume = data.targetHotWaterVolume;
+        currentHotWaterVolume = Math.min(255, data.targetHotWaterVolume);
     }
     if (data.targetHotWaterTemp !== undefined) {
         currentHotWaterTemp = data.targetHotWaterTemp;
@@ -2996,7 +2996,7 @@ export function initUI(callbacks) {
         makeEditable(hotWaterVolValueEl, (newValue) => {
             let value = newValue;
             if (value > 255) {
-                alert('Hot water volume is limited to 255 ml.');
+                alert(`Hot water volume is limited to 255 ${hotWaterAmountUnit()}.`);
                 value = 255;
             }
             if (value < 0) {

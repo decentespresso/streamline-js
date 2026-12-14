@@ -1972,7 +1972,7 @@ async function pushRemembered(key, value, send) {
 }
 
 export async function setTargetHotWaterVolume(volume) {
-    const value = parseFloat(volume);
+    const value = Math.min(255, parseFloat(volume));
     return pushRemembered(HOT_WATER_VOLUME_LAST_VALUE_KEY, value, () => updateWorkflow({ hotWaterData: { volume: value } }, 'api.hotWater'));
 }
 
