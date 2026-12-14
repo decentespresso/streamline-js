@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
     STEAM_FLOW_PRESETS_BY_MODEL,
     MILK_STOP_PRESETS,
@@ -662,4 +663,59 @@ test('steamOnPatch: the re-arm can never land back on off', () => {
         assert.ok(patch.targetTemperature >= 135, JSON.stringify(source));
         assert.ok(patch.duration >= 1, JSON.stringify(source));
     }
+});
+
+// ── Steam time presets read 0 as Off, same as the tile value ────────────────
+// A preset slot holding 0 is the heater off (numpad: "0 = steam off"), so the
+// slot must say Off rather than "0s", which reads as a very short steam time.
+// ui.js touches the DOM at import, so the formatter and its call sites are
+// pinned from source.
+const uiSource = readFileSync(new URL('../src/modules/ui.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+
+test('formatSteamDuration: 0 is Off, everything else keeps its seconds', () => {
+    const src = uiSource.match(/export function formatSteamDuration\(v\) \{[\s\S]*?\n\}/)?.[0];
+    assert.ok(src, 'formatSteamDuration must exist in ui.js');
+    const format = new Function('getTranslation', `${src.replace('export ', '')}\nreturn formatSteamDuration;`)(t => t);
+    assert.equal(format(0), 'Off');
+    assert.equal(format(15), '15s');
+    assert.equal(format(0.5), '0.5s');
+});
+
+test('every steam time preset surface goes through formatSteamDuration', () => {
+    const timeBranch = uiSource.slice(uiSource.indexOf('} else { // time mode'),
+        uiSource.indexOf('// Preset edits are user intent'));
+    assert.ok(/button\.textContent = formatSteamDuration\(presets\[index\]\)/.test(timeBranch),
+        'the preset buttons must be labelled through the formatter');
+    assert.ok(/const timeTarget = formatSteamDuration\(currentSteamDuration\)/.test(timeBranch),
+        'the highlight target must match the label the buttons carry');
+    assert.ok(!/`\$\{presets\[index\]\}s`|`\$\{currentSteamDuration\}s`/.test(uiSource),
+        'no steam time surface may build its own "Ns" label — an Off preset would never highlight');
+    for (const site of ["replace('{value}', formatSteamDuration(presetValue))",
+                        "replace('{value}', formatSteamDuration(defaultValue))",
+                        'Preset saved as ${formatSteamDuration(num)}',
+                        'Preset reverted to ${formatSteamDuration(defaultValue)}']) {
+        assert.ok(uiSource.includes(site), `preset context-menu/toast text must use the formatter: ${site}`);
+    }
+});
+
+test('parseSteamDurationLabel: the tile\'s Off reads back as 0, not NaN', () => {
+    const src = uiSource.match(/export function parseSteamDurationLabel\(text\) \{[\s\S]*?\n\}/)?.[0];
+    assert.ok(src, 'parseSteamDurationLabel must exist in ui.js');
+    const parse = new Function('getTranslation', `${src.replace('export ', '')}\nreturn parseSteamDurationLabel;`)(
+        t => (t === 'Off' ? 'Aus' : t));
+    assert.equal(parse('Aus'), 0, 'the translated label the tile actually shows');
+    assert.equal(parse('Off'), 0, 'and the English one, for a tile painted before translations loaded');
+    assert.equal(parse(' 15s '), 15);
+    assert.equal(parse('67s'), 67);
+    assert.ok(Number.isNaN(parse('')), 'an empty tile stays unsaveable');
+    assert.ok(Number.isNaN(parse(null)));
+});
+
+test('saving the current steam time into a preset goes through that parse', () => {
+    const longPress = uiSource.slice(uiSource.indexOf('const presetValue = steamTimePresets[index];'));
+    assert.ok(/const currentValue = parseSteamDurationLabel\(valueEl\.textContent\)/.test(
+        uiSource.slice(uiSource.indexOf("const valueEl = document.getElementById('steam-duration-value');"))),
+        'Save current must read the tile label, Off included, not parseFloat it');
+    assert.ok(/disabled: isNaN\(currentValue\)/.test(longPress),
+        'and stay disabled only when the tile holds no value at all');
 });

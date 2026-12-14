@@ -1036,6 +1036,16 @@ export function formatSteamDuration(v) {
     return v === 0 ? getTranslation('Off') : `${v}s`;
 }
 
+// Inverse of the above, for reading the tile's own text back ("save what the
+// tile shows into this preset"). Off is a value the tile can hold, so it has
+// to come back as 0 rather than the NaN a bare parseFloat gives.
+export function parseSteamDurationLabel(text) {
+    const trimmed = (text ?? '').trim();
+    if (!trimmed) return NaN;
+    if (trimmed === getTranslation('Off') || trimmed === 'Off') return 0;
+    return parseFloat(trimmed);
+}
+
 export function updateSteamDisplay(data) {
     const durationEl = document.getElementById('steam-duration-value');
     const flowEl = document.getElementById('steam-flow-value');
@@ -1214,7 +1224,7 @@ function syncSteamPresets() {
     if (steamMode === 'temperature') {
         syncPresetHighlight(document.getElementById('steam-milk-presets'), t => t === formatTemp(currentMilkStop, 0));
     } else if (steamMode === 'time') {
-        syncPresetHighlight(document.getElementById('steam-presets'), t => t === `${currentSteamDuration}s`);
+        syncPresetHighlight(document.getElementById('steam-presets'), t => t === formatSteamDuration(currentSteamDuration));
     } else {
         highlightSteamFlowPreset(steamFlowHighlightIndex(steamFlowPresets, currentSteamFlow));
     }
@@ -1369,13 +1379,12 @@ function updateSteamPresetDisplay() {
         timePresetContainer.classList.remove('hidden');
         flowPresetContainer.classList.add('hidden');
         const presets = steamTimePresets;
-        const unit = 's';
         Array.from(timePresetContainer.children).forEach((button, index) => {
             if (presets[index] !== undefined) {
-                button.textContent = `${presets[index]}${unit}`;
+                button.textContent = formatSteamDuration(presets[index]);
             }
         });
-        const timeTarget = `${currentSteamDuration}s`;
+        const timeTarget = formatSteamDuration(currentSteamDuration);
         syncPresetHighlight(timePresetContainer, t => t === timeTarget);
     }
 }
@@ -2638,11 +2647,11 @@ export function initUI(callbacks) {
 
             const longPressCallback = () => {
                 const valueEl = document.getElementById('steam-duration-value');
-                const currentValue = parseFloat(valueEl.textContent);
+                const currentValue = parseSteamDurationLabel(valueEl.textContent);
                 const presetValue = steamTimePresets[index];
                 const defaultValue = DEFAULT_STEAM_TIME_PRESETS[index];
                 openContextMenu(button, [
-                    { label: getTranslation('Apply {value}').replace('{value}', `${presetValue}s`), onSelect: clickCallback },
+                    { label: getTranslation('Apply {value}').replace('{value}', formatSteamDuration(presetValue)), onSelect: clickCallback },
                     { label: getTranslation('Enter value'), onSelect: () => {
                         openNumpadModal(makeNumpadMockInput(presetValue), {
                             fieldType: 'steam-duration',
@@ -2653,7 +2662,7 @@ export function initUI(callbacks) {
                                 updateSteamPresetDisplay();
                                 persistSteamTimePresets();
                                 flashElement(button);
-                                showToast(`Preset saved as ${num}s`, 2000, 'success');
+                                showToast(`Preset saved as ${formatSteamDuration(num)}`, 2000, 'success');
                             },
                         });
                     } },
@@ -2664,12 +2673,12 @@ export function initUI(callbacks) {
                         flashElement(button);
                         flashElement(valueEl);
                     } },
-                    { label: getTranslation('Revert to {value}').replace('{value}', `${defaultValue}s`), danger: true, onSelect: () => {
+                    { label: getTranslation('Revert to {value}').replace('{value}', formatSteamDuration(defaultValue)), danger: true, onSelect: () => {
                         steamTimePresets[index] = defaultValue;
                         updateSteamPresetDisplay();
                         persistSteamTimePresets();
                         flashElement(button);
-                        showToast(`Preset reverted to ${defaultValue}s`, 2000, 'info');
+                        showToast(`Preset reverted to ${formatSteamDuration(defaultValue)}`, 2000, 'info');
                     } },
                 ]);
             };
