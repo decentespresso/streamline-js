@@ -1084,7 +1084,8 @@ textarea,
 /* The row below needs real air, not just a box boundary: its own box used to
    start exactly where the strip's ended, which put the readings' ascenders up
    against the dial-in descenders. */
-#main-page.chart-zoomed #telemetry-row {
+#main-page.chart-zoomed #telemetry-row,
+#main-page.chart-zoomed #shot-strip {
     padding-top: 12px;
 }
 

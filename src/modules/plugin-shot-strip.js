@@ -59,8 +59,9 @@ function buildCell(cell, index) {
     const token = cell.color || TRACE_COLOR[cell.cell] || 'muted';
     // In a row, labels are the stock row's grey unless the plugin picked a colour.
     const labelColor = isRow() && !cell.color ? 'var(--data-card-title-text-color)' : color(token);
+    const name = cell.label || LABELS[cell.cell];
     const label = el('span', `font-family:Inter;font-size:22.5px;font-weight:600;line-height:24px;color:${labelColor};`,
-        cell.label || (LABELS[cell.cell] ? getTranslation(LABELS[cell.cell]) : ''));
+        name ? getTranslation(name) : '');
     inner.append(label, document.createTextNode('  '));
     const value = el('span', 'font-family:NotoSansMono;font-size:22.5px;font-weight:600;line-height:24px;color:var(--text-primary);',
         cell.text || '');
@@ -85,6 +86,9 @@ function buildCell(cell, index) {
         wrap.setAttribute('role', 'button');
         wrap.setAttribute('tabindex', '0');
         bindCell(wrap, { kind: 'shot-strip', id: `${strip.id}#${index}`, action: cell.action });
+    } else if (cell.cell === 'weight') {
+        wrap.style.cursor = 'pointer';
+        wrap.addEventListener('click', () => window.handleWeightClick());
     }
     refs.wrap = wrap;
     return refs;
