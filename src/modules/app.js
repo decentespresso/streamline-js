@@ -35,6 +35,7 @@ import { initEcoSteam, noteEcoSteamActivity } from './eco-steam.js';
 import { loadStyle } from './vendor-loader.js';
 import { loadECharts } from './echarts-loader.js';
 import { initHelpLauncher } from './help-launcher.js';
+import { PURGE_DEFAULT_KEY, TWO_TAP_STOP, purgeDefaultMarker, shouldWriteTwoTapStop } from './steam-purge-default.js';
 import { noteClearContext } from './workflow-note.js';
 import { sleepProfileMark, shouldApplyWakeProfile, createSleepMarkStore, sleepTransition } from './wake-profile.js';
 import { legacyKeysToPurge, LEGACY_VISUALIZER_PURGED_FLAG } from './legacy-credentials-purge.js';
@@ -1639,8 +1640,30 @@ async function handleShotSettingsData(data) {
     resyncDriftedShotSettings(data);
 }
 
+let twoTapStopDefaultRunning = false;
+
+async function applyTwoTapStopDefault() {
+    if (twoTapStopDefaultRunning) return;
+    twoTapStopDefaultRunning = true;
+    try {
+        await settingsReady;
+        if (localStorage.getItem(PURGE_DEFAULT_KEY) !== 'pending') return;
+        const { steamPurgeMode } = await getDe1Settings();
+        if (shouldWriteTwoTapStop('pending', steamPurgeMode)) {
+            await api.setDe1Settings({ steamPurgeMode: TWO_TAP_STOP });
+            logger.info('Steam purge mode set to Two Tap Stop for a first launch.');
+        }
+        if (Number.isInteger(steamPurgeMode)) localStorage.setItem(PURGE_DEFAULT_KEY, 'done');
+    } catch (error) {
+        logger.warn('Steam purge default not applied yet:', error);
+    } finally {
+        twoTapStopDefaultRunning = false;
+    }
+}
+
 async function loadInitialData() {
     logger.debug("loadInitialData triggered.");
+    applyTwoTapStopDefault();
     try {
         if (document.readyState === 'loading') {
             await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve));
@@ -2535,6 +2558,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         // Preferences come back from Decaid's KV store before anything reads
         // them — WebView storage does not survive an app update.
         await settingsReady;
+        localStorage.setItem(PURGE_DEFAULT_KEY, purgeDefaultMarker(localStorage.getItem(PURGE_DEFAULT_KEY), localStorage.getItem('streamlineHelpLaunches')));
 
         // After settingsReady, so a 'theme' restored from KV wins; not awaited,
         // because a slow or absent Decaid must not hold up boot. Repaints only
