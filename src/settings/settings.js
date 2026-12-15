@@ -1454,7 +1454,7 @@ export function renderFlushSettingsForm(settings) {
                             <input type="text" inputmode="numeric" pattern="[0-9]*" id="flushTempInput" aria-labelledby="flush-temp-label" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
                                    value="${flushTemp !== undefined ? tempInputValue(flushTemp) : ''}"
                                    step="5" min="${tempInputValue(5)}" max="${tempInputValue(95)}"
-                                   onchange="window.updateRinseSetting('targetTemperature', window.tempInputToCelsius(this.value))">
+                                   onchange="window.commitFlushTemp(this)">
                             <span class="ml-2" aria-hidden="true">${tempUnitLabel()}</span>
                         </div>
                         <button id="flush-temp-plus" aria-label="Increase flush temperature" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
@@ -9436,10 +9436,15 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
             let newValue = parseFloat(input.value) + change;
             // Ensure value stays within bounds (5 to 95 °C, in the active display unit)
             newValue = Math.max(tempInputValue(5), Math.min(tempInputValue(95), newValue));
-            input.value = newValue.toFixed(1);
-            // Trigger the onchange event to update the setting
+            input.value = newValue;
             input.dispatchEvent(new Event('change'));
         }
+    };
+
+    window.commitFlushTemp = function(input) {
+        const celsius = Math.round(tempInputToCelsius(input.value));
+        input.value = tempInputValue(celsius);
+        updateRinseSetting('targetTemperature', celsius);
     };
 
     window.adjustFlushFlow = function(change) {
