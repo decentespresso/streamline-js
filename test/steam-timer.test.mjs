@@ -210,4 +210,8 @@ test('folding is pure', () => {
     assert.deepEqual(timer, createSteamTimer(), 'the input is untouched');
     assert.notDeepEqual(next, timer);
     assert.equal(steamElapsedSeconds(undefined, 1000), 0, 'an absent timer reads as zero');
+    const running = foldSteamFrame(undefined, { state: 'steam', substate: 'pouring', now: 0 });
+    assert.equal(steamElapsedSeconds(running, 10400, 6), 6, 'the pressure wind-down after the set duration is not counted');
+    assert.equal(steamElapsedSeconds(running, 4400, 6), 4, 'an early stop shows the real time');
+    assert.equal(steamElapsedSeconds(running, 10400, 0), 10, 'no set duration, no cap');
 });

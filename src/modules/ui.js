@@ -3461,7 +3461,8 @@ export function updateMachineStatus(data) {
             // had stuck rather than a steam that had finished. The fold above
             // already stopped the clock at the last delivered millisecond; this
             // drops the number from the line too and names the phase instead.
-            setMachineStatusContent(machineStatusEl, `<span class="text-[var(--status-ready-green)]">${getTranslation('Steam')}</span>`);
+            const tailText = substate === 'puffing' ? 'Steam done, tap stop to exit' : 'Cleaning';
+            setMachineStatusContent(machineStatusEl, `<span class="text-[var(--status-ready-green)]">${getTranslation(tailText)}</span>`);
         } else if (isFlushState) {
             const flushText = getTranslation('Flush');
             const frozenValue = typeof machineStatusEl.currentFlushValue === 'number'
@@ -3589,7 +3590,7 @@ export function updateMachineStatus(data) {
                     // second ticks over on its own, and a feed that stops leaves
                     // the last delivered value on screen rather than counting
                     // through a gap it cannot see.
-                    setMachineStatusContent(machineStatusEl, `<span class="text-[var(--status-ready-green)]">${steamText}:</span> <span class="text-[var(--status-clickable-color)]">${steamElapsedSeconds(steamTimer, Date.now())}s</span>`);
+                    setMachineStatusContent(machineStatusEl, `<span class="text-[var(--status-ready-green)]">${steamText}:</span> <span class="text-[var(--status-clickable-color)]">${steamElapsedSeconds(steamTimer, Date.now(), currentSteamDuration)}s</span>`);
                 }
             } else {
                 // Check if this is a hotwater state and apply special formatting

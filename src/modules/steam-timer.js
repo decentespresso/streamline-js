@@ -11,9 +11,7 @@
 // said steam and stopped when it stopped saying so, with a list of tail
 // substates excluded. That counts the tail of the session as steam, which is how
 // a 20 s steam read 38 s (#188), and an exclusion list is only ever as right as
-// it is complete. Counting delivery directly needs no list, and nothing has to
-// be capped at the configured duration afterwards: a steam that genuinely runs
-// long should say so.
+// it is complete. Counting delivery directly needs no list.
 //
 // A pause resumes rather than restarting -- `pausedSteam` is one session with a
 // gap in it, and a barista who pauses to reposition the pitcher has not started
@@ -38,8 +36,9 @@ export function steamElapsedMs(timer, now) {
 }
 
 /** What the status line shows. */
-export function steamElapsedSeconds(timer, now) {
-    return Math.floor(steamElapsedMs(timer, now) / 1000);
+export function steamElapsedSeconds(timer, now, targetSeconds = 0) {
+    const seconds = Math.floor(steamElapsedMs(timer, now) / 1000);
+    return targetSeconds > 0 ? Math.min(seconds, targetSeconds) : seconds;
 }
 
 /**
