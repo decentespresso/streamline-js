@@ -1336,9 +1336,13 @@ export function renderReaSettingsForm(settings) {
                             <option value="OFF" ${settings.logLevel === 'OFF' ? 'selected' : ''} data-i18n-key="OFF">OFF</option>
                         </select>
                     </div>
-                    <p class="font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] w-full max-w-full break-words" data-i18n-key="Sets the verbosity of application logging output">
-                        Sets the verbosity of application logging output
-                    </p>
+                    <div class="flex items-center justify-between gap-[30px] w-full">
+                        <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] break-words" data-i18n-key="Sets the verbosity of application logging output">
+                            Sets the verbosity of application logging output
+                        </p>
+                        <button type="button" class="flex-shrink-0 bg-[var(--button-primary-bg)] h-[62.88px] w-[250px] rounded-[2617.374px] text-white text-[24px] font-bold"
+                                onclick="window.exportLogFile()" data-i18n-key="Make a log file">Make a log file</button>
+                    </div>
                 </div>
             </div>
 
@@ -8218,6 +8222,20 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
     // declaration, so anything else 404s. Built off API_BASE_URL, not a literal
     // localhost, so it stays right when the bridge hostname is configured.
 
+
+    window.exportLogFile = async function() {
+        if (window.__DECENT_HOST__) {
+            window.location.assign(`http://127.0.0.1:${window.location.port}/src/export-log.html`);
+            return;
+        }
+        try {
+            const { downloadLogFiles } = await import('../modules/log-export.js');
+            await downloadLogFiles();
+        } catch (e) {
+            logger.error('Failed to export the log file', e);
+            ui.showToast(`${getTranslation('Failed')}: ${e.message || e}`, 4000, 'error');
+        }
+    };
 
     window.loadPluginPage = async function(pluginId) {
         const container = document.getElementById('plugin-page-container');

@@ -3536,6 +3536,19 @@ export async function updateSkins() {
     return body;
 }
 
+export async function getLogFiles() {
+    const read = async path => {
+        const res = await fetch(`${API_BASE_URL}/${path}`);
+        if (res.status === 404) return '';
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.text();
+    };
+    return Promise.all([
+        read('logs?kb=4096&order=asc'),
+        read('webview/logs?order=asc'),
+    ]);
+}
+
 // Decaid answers a refused or failed submission with a JSON body that says why
 // -- "Failed to create GitHub issue" when GitHub refused it, a connection
 // message when the tablet has no route to github.com, "You must be logged in to
