@@ -3254,6 +3254,55 @@ export function renderSteamSettings() {
 
 
             <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
+            <!-- Steam Duration, Milk Temp stop only: there it is the BACKSTOP under
+                 the probe -- the machine stops on whichever comes first, so a probe
+                 that never reaches target still has a cap -- and the main-page tile
+                 cannot reach it, because an armed milk stop takes the tile's small
+                 slot (steamSlotField) and its mode pair becomes Milk|Flow.
+                 Under a Time stop the tile DOES own the duration (Time mode's big
+                 number, and the small slot in Flow mode), so a copy here would be a
+                 second control for the same value. -->
+            ${stopMode === 'temperature' ? `
+            <div class="content-stretch flex flex-col items-start relative w-full">
+                <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
+                    <div class="content-stretch flex items-center justify-between relative w-full">
+                        <div class="flex items-baseline gap-[14px] font-semibold leading-[0] not-italic relative text-[var(--action-label)] text-[30px]">
+                            <p class="leading-[1.2]" data-i18n-key="Duration (seconds)">${getTranslation('Duration (seconds)')}</p>
+                            ${rangeHint(MIN_STEAM_DURATION_S, SETTINGS_NUMPAD_CONFIGS.steamDurationInput.max, 's', duration || undefined)}
+                        </div>
+                        <div class="flex gap-[20px] h-[72px] items-center">
+                            <button aria-label="Decrease steam duration" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
+                                    onclick="window.flashPlusMinusButton(this); window.adjustSteamDuration(-5);">
+                                <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M10.416 25H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </button>
+                            <div class="flex items-center justify-center" style="width: 130px;">
+                                ${duration === 0 ? `
+                                <!-- 0s is the heater off, the same state the toggle below shows.
+                                     The main page renders it the same way (ui.formatSteamDuration),
+                                     so neither place shows a bare "0" that reads as a short time. -->
+                                <input type="hidden" id="steamDurationInput" value="0">
+                                <p class="text-center text-[var(--text-primary)] text-[24px] font-bold w-full" data-i18n-key="Off">${getTranslation('Off')}</p>
+                                ` : `
+                                <input type="text" inputmode="numeric" pattern="[0-9]*" id="steamDurationInput" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
+                                       value="${duration}" step="5"
+                                       onchange="window.setSteamDurationFromInput(this.value)">
+                                <span class="ml-1 text-[var(--text-primary)] text-[24px] font-bold" aria-hidden="true">s</span>
+                                `}
+                            </div>
+                            <button aria-label="Increase steam duration" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
+                                    onclick="window.flashPlusMinusButton(this); window.adjustSteamDuration(5);">
+                                <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <path d="M24.9993 10.4165V39.5832M10.416 24.9998H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
+            ` : ''}
             <!-- Steam heater master switch -->
             ${steamHeaterToggleRow(steamHeaterOn)}
 
@@ -3364,56 +3413,6 @@ export function renderSteamSettings() {
                 </div>
             </div>
             ` : ''}
-            <!-- Steam Duration, Milk Temp stop only: there it is the BACKSTOP under
-                 the probe -- the machine stops on whichever comes first, so a probe
-                 that never reaches target still has a cap -- and the main-page tile
-                 cannot reach it, because an armed milk stop takes the tile's small
-                 slot (steamSlotField) and its mode pair becomes Milk|Flow.
-                 Under a Time stop the tile DOES own the duration (Time mode's big
-                 number, and the small slot in Flow mode), so a copy here would be a
-                 second control for the same value. -->
-            ${stopMode === 'temperature' ? `
-            <div class="content-stretch flex flex-col items-start relative w-full">
-                <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
-                    <div class="content-stretch flex items-center justify-between relative w-full">
-                        <div class="flex items-baseline gap-[14px] font-semibold leading-[0] not-italic relative text-[var(--action-label)] text-[30px]">
-                            <p class="leading-[1.2]" data-i18n-key="Duration (seconds)">${getTranslation('Duration (seconds)')}</p>
-                            ${rangeHint(MIN_STEAM_DURATION_S, SETTINGS_NUMPAD_CONFIGS.steamDurationInput.max, 's', duration || undefined)}
-                        </div>
-                        <div class="flex gap-[20px] h-[72px] items-center">
-                            <button aria-label="Decrease steam duration" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
-                                    onclick="window.flashPlusMinusButton(this); window.adjustSteamDuration(-5);">
-                                <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                    <path d="M10.416 25H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-                                </svg>
-                            </button>
-                            <div class="flex items-center justify-center" style="width: 130px;">
-                                ${duration === 0 ? `
-                                <!-- 0s is the heater off, the same state the toggle below shows.
-                                     The main page renders it the same way (ui.formatSteamDuration),
-                                     so neither place shows a bare "0" that reads as a short time. -->
-                                <input type="hidden" id="steamDurationInput" value="0">
-                                <p class="text-center text-[var(--text-primary)] text-[24px] font-bold w-full" data-i18n-key="Off">${getTranslation('Off')}</p>
-                                ` : `
-                                <input type="text" inputmode="numeric" pattern="[0-9]*" id="steamDurationInput" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
-                                       value="${duration}" step="5"
-                                       onchange="window.setSteamDurationFromInput(this.value)">
-                                <span class="ml-1 text-[var(--text-primary)] text-[24px] font-bold" aria-hidden="true">s</span>
-                                `}
-                            </div>
-                            <button aria-label="Increase steam duration" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
-                                    onclick="window.flashPlusMinusButton(this); window.adjustSteamDuration(5);">
-                                <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                    <path d="M24.9993 10.4165V39.5832M10.416 24.9998H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-                                </svg>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            ` : ''}
-
-
             <!-- Steam Purge Mode -->
             ${settingsCache.de1 ? `
             <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
