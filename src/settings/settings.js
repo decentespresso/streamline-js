@@ -1,7 +1,6 @@
 import { isEcoSteamEnabled, setEcoSteamEnabled } from '../modules/eco-steam.js';
 import {  getReaSettings, getDe1Settings, getDe1AdvancedSettings, setReaSettings, setDe1Settings, setDe1AdvancedSettings, resetDe1Settings, setMachineState, connectScaleDevice, connectDeviceWebSocket, sendDeviceCommand, awaitDeviceConnectResult, dimDisplay, restoreDisplay, isBlackScreenSaver, setBlackScreenSaver as apiSetBlackScreenSaver, rememberBrightness, getLastDisplayState, currentMachineState, signalHeartbeat, MachineState, getDeviceWebSocket, initDeviceWebSocketWithCallback, saveScaleDeviceId, getScaleDeviceId, connectDisplayWebSocket, sendDisplayCommand, connectUpdateWebSocket, sendUpdateCommand, enableWakeLock, disableWakeLock, isWakeLockEnabled, isWakeProfileEnabled, getWakeProfileId, getPresenceSettings, setPresenceSettings, getPresenceSchedules, createPresenceSchedule, updatePresenceSchedule, deletePresenceSchedule, getAppInfo, getMachineInfo, getWorkflow, updateWorkflow, getAllSkins, getDefaultSkin, updateSkins, uploadFirmware, applyFirmware, cancelFirmwareUpdate, getFirmwareCatalog, setWaterLevels, API_BASE_URL, listWifiScales, addWifiScale, removeWifiScale, forgetDevice, getLedStrip, setLedStrip, commitLedStrip, previewLedStrip, clearLedStripPreview, getCupWarmer, setCupWarmer, setCupWarmerPrewarm, calibrateScale, tareScale, getSensorCalibration, setSensorCalibration, getMachineCalibration, setMachineCalibration, getLastMachineSnapshot, ensureMachineSnapshotSocket, connectScaleWebSocket, setFirmwareFlashInFlight, persistSharedValue, readSharedValue, MILK_STOP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, getPlugins, getDecentAccountStatus, getPluginSettings, setPluginSettings, callPluginEndpoint, enablePlugin, getScaleInfo, getDevices } from '../modules/api.js';
-import { WATER_ALERT_LEVELS, snapWaterAlertLevel, displayWaterAlertLevel } from '../modules/water-alert.js';
-import { stepTankTemp } from '../modules/tank-temp.js';
+import { WATER_ALERT_LEVELS, snapWaterAlertLevel, displayWaterAlertLevel, stepTankTemp } from '../modules/water-tank.js';
 import { isCustomSaverBrightness, setCustomSaverBrightnessEnabled, getSaverBrightness, setSaverBrightness, SAVER_BRIGHTNESS_DEFAULT } from '../modules/api.js';
 import { disablePlugin, getMachineState, probePluginManagement } from '../modules/api.js';
 import * as ui from '../modules/ui.js';
@@ -4626,8 +4625,8 @@ export function renderWaterTankSettings() {
                             <input type="text" inputmode="numeric" pattern="[0-9]*" id="tankTempInput" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
                                    value="${settingsCache.de1.tankTemp === 0 ? getTranslation('Off') : tempInputValue(settingsCache.de1.tankTemp ?? 25)}"
                                    step="1" min="${tempInputValue(10)}" max="${tempInputValue(40)}"
-                                   onchange="window.updateDe1Setting('tankTemp', parseFloat(this.value) ? Math.round(window.tempInputToCelsius(this.value)) : 0)">
-                            ${settingsCache.de1.tankTemp === 0 ? '' : `<span class="ml-2 text-nowrap">${tempUnitLabel()}</span>`}
+                                   onchange="this.nextElementSibling.hidden = !parseFloat(this.value); window.updateDe1Setting('tankTemp', parseFloat(this.value) ? Math.round(window.tempInputToCelsius(this.value)) : 0)">
+                            <span class="ml-2 text-nowrap" ${settingsCache.de1.tankTemp === 0 ? 'hidden' : ''}>${tempUnitLabel()}</span>
                         </div>
                         <button id="tank-temp-plus" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
                                 onclick="window.flashPlusMinusButton(this); window.adjustTankTemp(1);">
@@ -9429,12 +9428,10 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
         });
     };
 
-    // Expose flush adjustment functions to global scope
     window.adjustFlushTemp = function(change) {
         const input = document.getElementById('flushTempInput');
         if (input) {
             let newValue = parseFloat(input.value) + change;
-            // Ensure value stays within bounds (5 to 95 °C, in the active display unit)
             newValue = Math.max(tempInputValue(5), Math.min(tempInputValue(95), newValue));
             input.value = newValue;
             input.dispatchEvent(new Event('change'));
@@ -9442,7 +9439,9 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
     };
 
     window.commitFlushTemp = function(input) {
-        const celsius = Math.round(tempInputToCelsius(input.value));
+        const typed = Math.round(tempInputToCelsius(input.value));
+        if (!Number.isFinite(typed)) return;
+        const celsius = Math.max(5, Math.min(95, typed));
         input.value = tempInputValue(celsius);
         updateRinseSetting('targetTemperature', celsius);
     };
@@ -9451,10 +9450,8 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
         const input = document.getElementById('flushFlowInput');
         if (input) {
             let newValue = parseFloat(input.value) + change;
-            // Ensure value stays within bounds (1 to 8 ml/s)
             newValue = Math.max(1, Math.min(8, newValue));
-            input.value = newValue.toFixed(1);
-            // Trigger the onchange event to update the setting
+            input.value = newValue;
             input.dispatchEvent(new Event('change'));
         }
     };
