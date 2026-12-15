@@ -3595,7 +3595,9 @@ export function updateMachineStatus(data) {
                     // second ticks over on its own, and a feed that stops leaves
                     // the last delivered value on screen rather than counting
                     // through a gap it cannot see.
-                    setMachineStatusContent(machineStatusEl, `<span class="text-[var(--status-ready-green)]">${steamText}:</span> <span class="text-[var(--status-clickable-color)]">${steamElapsedSeconds(steamTimer, Date.now(), milkModeSteamDuration(currentSteamDuration, milkStopArmed))}s</span>`);
+                    const milkTemp = milkStopArmed ? milkTelemetryValue(lastMilkTelemetry?.present, lastMilkTelemetry?.tempC) : null;
+                    const steamValue = milkTemp !== null ? formatTemp(milkTemp, 1) : `${steamElapsedSeconds(steamTimer, Date.now(), milkModeSteamDuration(currentSteamDuration, milkStopArmed))}s`;
+                    setMachineStatusContent(machineStatusEl, `<span class="text-[var(--status-ready-green)]">${steamText}:</span> <span class="text-[var(--status-clickable-color)]">${steamValue}</span>`);
                 }
             } else {
                 // Check if this is a hotwater state and apply special formatting
