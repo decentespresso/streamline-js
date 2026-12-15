@@ -719,3 +719,16 @@ test('saving the current steam time into a preset goes through that parse', () =
     assert.ok(/disabled: isNaN\(currentValue\)/.test(longPress),
         'and stay disabled only when the tile holds no value at all');
 });
+
+test('milk mode keeps the steam duration at 120 s or more and gives the time back on leaving', async () => {
+    const { milkModeSteamDuration, milkModeDurationPatch } = await import('../src/modules/steam-mode.js');
+    assert.equal(milkModeSteamDuration(6, true), 120);
+    assert.equal(milkModeSteamDuration(180, true), 180);
+    assert.equal(milkModeSteamDuration(6, false), 6);
+    assert.equal(milkModeSteamDuration(0, true), 0);
+    assert.deepEqual(milkModeDurationPatch({ stopAtTemperature: 65 }, { duration: 6, stopAtTemperature: 0 }), { stopAtTemperature: 65, duration: 120 });
+    assert.deepEqual(milkModeDurationPatch({ duration: 6 }, { duration: 120, stopAtTemperature: 65 }), { duration: 120 });
+    assert.deepEqual(milkModeDurationPatch({ stopAtTemperature: 0 }, { duration: 120, stopAtTemperature: 65 }, 6), { stopAtTemperature: 0, duration: 6 });
+    assert.deepEqual(milkModeDurationPatch({ stopAtTemperature: 0 }, { duration: 0, stopAtTemperature: 65 }, 6), { stopAtTemperature: 0 });
+    assert.deepEqual(milkModeDurationPatch({ duration: 6 }, { duration: 30, stopAtTemperature: 0 }), { duration: 6 });
+});

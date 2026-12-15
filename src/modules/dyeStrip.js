@@ -20,7 +20,7 @@
 // snapshot+copyMask / dashboardVariables.
 
 import { isSteamOff, recipeSteamPatch } from './steam-mode.js';
-import { API_BASE_URL, isAutoSteamActive, getWorkflow, updateWorkflow, getDye2KvArray, setDye2KvArray, getKVValue, DYE2_KV_NAMESPACE, onWorkflowUpdated, getPlugins, installPluginFromRelease, enablePlugin, checkPluginUpdates, approvePluginUpdate, persistSharedValue, readSharedValue, FLUSH_DURATION_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, MILK_STOP_LAST_VALUE_KEY, getProfiles, getGrinders } from './api.js';
+import { withMilkModeDuration, API_BASE_URL, isAutoSteamActive, getWorkflow, updateWorkflow, getDye2KvArray, setDye2KvArray, getKVValue, DYE2_KV_NAMESPACE, onWorkflowUpdated, getPlugins, installPluginFromRelease, enablePlugin, checkPluginUpdates, approvePluginUpdate, persistSharedValue, readSharedValue, FLUSH_DURATION_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, MILK_STOP_LAST_VALUE_KEY, getProfiles, getGrinders } from './api.js';
 import { applyWorkflowToMainPageUI } from './profileManager.js';
 import { recipeBrewTempPatch } from './brew-temp.js';
 import { logger } from './logger.js';
@@ -724,7 +724,7 @@ async function mergeRecipeLiveSettings(dv, live) {
         steam.stopAtTemperature = dv.steamStopAtTempC;
         if (dv.steamStopAtTempC > 0) await persistSharedValue(MILK_STOP_LAST_VALUE_KEY, dv.steamStopAtTempC);
     }
-    if (Object.keys(steam).length) patch.steamSettings = steam;
+    if (Object.keys(steam).length) patch.steamSettings = await withMilkModeDuration(steam);
 
     // Applied on presence, not on hotWaterMode: the mode only says which of the
     // pair the recipe editor showed, and gating on it dropped every other

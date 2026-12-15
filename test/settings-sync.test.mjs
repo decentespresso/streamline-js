@@ -64,7 +64,7 @@ const SHARED_VALUE_CACHE = [
         const pendingWrites = [];
         const api = new Function(
             'logger', 'persistSharedValue', 'persistLastValue', 'updateWorkflow', 'getValueFromStore', 'openDB', 'getSetting', 'decideResync',
-             `const isAutoSteamActive = () => false; ${body}\nreturn { setStopAtTemperature, resyncMilkStopIfDrifted, resyncIfDrifted };`,
+             `const isAutoSteamActive = () => false; const withMilkModeDuration = async patch => patch; ${body}\nreturn { setStopAtTemperature, resyncMilkStopIfDrifted, resyncIfDrifted };`,
         )(
             { warn() {}, error() {} },
             async (key, value) => { kvWrites.push([key, value]); },
@@ -200,7 +200,7 @@ const SHARED_VALUE_CACHE = [
             const reads = [];
             const api = new Function(
                 'logger', 'persistSharedValue', 'persistLastValue', 'updateWorkflow', 'getValueFromStore', 'openDB', 'getSetting', 'decideResync',
-                `const isAutoSteamActive = () => false; ${body}\nreturn { readSharedValue };`,
+                `const isAutoSteamActive = () => false; const withMilkModeDuration = async patch => patch; ${body}\nreturn { readSharedValue };`,
             )(
                 { warn() {}, error() {} },
                 async () => {}, async () => {}, async () => {},
@@ -263,7 +263,7 @@ const SHARED_VALUE_CACHE = [
             'logger', 'persistSharedValue', 'persistLastValue', 'updateWorkflow', 'getWorkflow', 'getValueFromStore', 'openDB', 'getSetting',
             'localStorage', 'getKVValue', 'getDye2KvArray', 'DYE2_KV_NAMESPACE', 'selectedRecipeSteam',
             'isSteamOff', 'steamOffPatch', 'steamOnPatch', 'steamDurationWrite', 'MIN_STEAM_DURATION_S',
-            `const isAutoSteamActive = () => false; ${body}\nreturn { setTargetSteamDuration, setSteamHeaterEnabled, setTargetSteamTemp };`,
+            `const isAutoSteamActive = () => false; const withMilkModeDuration = async patch => patch; ${body}\nreturn { setTargetSteamDuration, setSteamHeaterEnabled, setTargetSteamTemp };`,
         )(
             { warn() {}, error() {} },
             async (key, value) => { kvWrites.push([key, value]); },

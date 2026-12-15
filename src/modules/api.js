@@ -11,7 +11,7 @@ import { deriveDisplayAction, isScreensaverSuppressed } from './screensaver-poli
 import { parseSse } from './derek-stream.js';
 import { assertDeclaredFields, workflowPatchKeys } from './workflow-fields.js';
 import { selectedRecipeSteam } from './dye-selection.js';
-import { isSteamOff, steamOffPatch, steamOnPatch, steamDurationWrite, MIN_STEAM_DURATION_S } from './steam-mode.js';
+import { isSteamOff, steamOffPatch, steamOnPatch, steamDurationWrite, MIN_STEAM_DURATION_S, milkModeDurationPatch } from './steam-mode.js';
 import {
     SAVER_BRIGHTNESS_KEY, SAVER_BRIGHTNESS_CUSTOM_KEY,
     resolveSaverBrightness, parseSaverBrightnessSetting,
@@ -2076,11 +2076,18 @@ export async function setTargetSteamDuration(duration, { rearm = false } = {}) {
             // steamSettings.duration (workflow-fields.js).
             const patch = await steamHeaterFor(true);
             return pushRemembered(STEAM_DURATION_LAST_VALUE_KEY, value, async () =>
-                updateWorkflow({ steamSettings: { ...patch, duration: value } }, 'api.steamHeater'));
+                updateWorkflow({ steamSettings: await withMilkModeDuration({ ...patch, duration: value }) }, 'api.steamHeater'));
         }
         default:
-            return pushRemembered(STEAM_DURATION_LAST_VALUE_KEY, value, async () => updateWorkflow({ steamSettings: { duration: value } }, 'api.steamDuration'));
+            return pushRemembered(STEAM_DURATION_LAST_VALUE_KEY, value, async () => updateWorkflow({ steamSettings: await withMilkModeDuration({ duration: value }) }, 'api.steamDuration'));
     }
+}
+
+export async function withMilkModeDuration(steamPatch) {
+    const current = (await getWorkflow().catch(() => null))?.steamSettings ?? {};
+    const leaving = steamPatch.stopAtTemperature === 0 && current.stopAtTemperature > 0;
+    const remembered = leaving ? await readSharedValue(STEAM_DURATION_LAST_VALUE_KEY).catch(() => null) : null;
+    return milkModeDurationPatch(steamPatch, current, remembered);
 }
 
 export function isAutoSteamActive() {
@@ -2139,7 +2146,7 @@ export async function setStopAtTemperature(celsius) {
     // persisting it would erase the temperature they tuned; the armed/off
     // state itself is skin-local (streamline.steamStopMode), not a KV value.
     // KV first, machine second, for the same reason as setTargetSteamDuration.
-    const send = () => updateWorkflow({ steamSettings: { stopAtTemperature: value } }, 'api.steamStopAt');
+    const send = async () => updateWorkflow({ steamSettings: await withMilkModeDuration({ stopAtTemperature: value }) }, 'api.steamStopAt');
     return value > 0 ? pushRemembered(MILK_STOP_LAST_VALUE_KEY, value, send) : send();
 }
 

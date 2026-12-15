@@ -215,3 +215,11 @@ test('folding is pure', () => {
     assert.equal(steamElapsedSeconds(running, 4400, 6), 4, 'an early stop shows the real time');
     assert.equal(steamElapsedSeconds(running, 10400, 0), 10, 'no set duration, no cap');
 });
+
+test('steam stop reason: milk target, set time, or the user', async () => {
+    const { steamStopReason } = await import('../src/modules/steam-timer.js');
+    assert.equal(steamStopReason({ elapsedMs: 40000, durationS: 120, milkArmed: true, milkTarget: 65, milkTemp: 64.4 }), 'milk');
+    assert.equal(steamStopReason({ elapsedMs: 10400, durationS: 6, milkArmed: false, milkTarget: 65, milkTemp: 0 }), 'time');
+    assert.equal(steamStopReason({ elapsedMs: 4000, durationS: 6, milkArmed: false }), null);
+    assert.equal(steamStopReason({ elapsedMs: 40000, durationS: 120, milkArmed: true, milkTarget: 65, milkTemp: 50 }), null);
+});

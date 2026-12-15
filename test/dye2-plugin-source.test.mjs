@@ -574,7 +574,7 @@ function lift(module, patterns) {
     const mergeRecipeLiveSettings = new Function(
         'isSteamOff', 'isAutoSteamActive', 'persistSharedValue', 'STEAM_DURATION_LAST_VALUE_KEY', 'STEAM_FLOW_LAST_VALUE_KEY',
         'MILK_STOP_LAST_VALUE_KEY', 'HOT_WATER_VOLUME_LAST_VALUE_KEY', 'HOT_WATER_TEMP_LAST_VALUE_KEY',
-        'FLUSH_DURATION_LAST_VALUE_KEY', 'recipeSteamPatch', 'readSharedValue', 'STEAM_TEMP_LAST_VALUE_KEY',
+        'FLUSH_DURATION_LAST_VALUE_KEY', 'recipeSteamPatch', 'readSharedValue', 'STEAM_TEMP_LAST_VALUE_KEY', 'withMilkModeDuration',
         `${readFileSync(new URL('../src/modules/dyeStrip.js', import.meta.url), 'utf8')
             .match(/async function mergeRecipeLiveSettings\(dv, live\) \{[\s\S]*?\r?\n\}/)[0]}\nreturn mergeRecipeLiveSettings;`
     )(
@@ -584,6 +584,7 @@ function lift(module, patterns) {
         'last-steam-duration', 'last-steam-flow', 'last-milk-stop',
         'last-hot-water-volume', 'last-hot-water-temp', 'last-flush-duration',
         recipeSteamPatch, async (key) => (key === 'last-steam-temp' ? rememberedSteamTemp : null), 'last-steam-temp',
+        async patch => patch,
     );
 
     test('a time-mode recipe turns a heater that is off back on at the remembered temperature', async () => {

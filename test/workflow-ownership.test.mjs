@@ -87,7 +87,7 @@ const SNAPSHOT = {
     'api.steamDuration': 'steamSettings.duration',
     'api.steamFlow': 'steamSettings.flow',
     'api.steamHeater': 'steamSettings',
-    'api.steamStopAt': 'steamSettings.stopAtTemperature',
+    'api.steamStopAt': 'steamSettings.duration steamSettings.stopAtTemperature',
     'api.steamTemp': 'steamSettings.targetTemperature',
     'beans.select': 'context.beanBatchId context.coffeeName context.coffeeRoaster',
     'dye.applyFavourite': 'context.baristaName context.basket context.beanBatchId context.coffeeName context.coffeeRoaster context.drinkerName context.extras.basketId context.extras.basketName context.extras.dye context.extras.feedRate context.extras.note context.extras.rpm context.grinderId context.grinderModel context.grinderSetting context.roastDate context.targetDoseWeight context.targetYield profile',

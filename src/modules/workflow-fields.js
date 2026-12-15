@@ -116,7 +116,7 @@ export const WORKFLOW_WRITERS = {
     'api.steamTemp': ['steamSettings.targetTemperature'],
     'api.steamDuration': ['steamSettings.duration'],
     'api.steamFlow': ['steamSettings.flow'],
-    'api.steamStopAt': ['steamSettings.stopAtTemperature'],
+    'api.steamStopAt': ['steamSettings.stopAtTemperature', 'steamSettings.duration'],
     'api.hotWater': ['hotWaterData.targetTemperature', 'hotWaterData.volume', 'hotWaterData.duration', 'hotWaterData.flow'],
     // clampAutoSteamSettings returns duration/flow plus the two temperatures
     // when they were supplied (auto-steam-safety.js).

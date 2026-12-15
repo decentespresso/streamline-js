@@ -145,6 +145,27 @@ export const MIN_STEAM_DURATION_S = 1;
 /** The DE1's ceiling for TargetSteamLength -- a single wire byte. */
 export const MAX_STEAM_DURATION_S = 255;
 
+export const MILK_MODE_MIN_STEAM_DURATION_S = 120;
+
+export function milkModeSteamDuration(duration, milkArmed) {
+    return milkArmed && duration > 0 ? Math.max(duration, MILK_MODE_MIN_STEAM_DURATION_S) : duration;
+}
+
+export function milkModeDurationPatch(patch, current = {}, rememberedDuration = null) {
+    const armed = (patch.stopAtTemperature ?? current.stopAtTemperature) > 0;
+    const duration = patch.duration ?? current.duration;
+    if (armed) {
+        const floored = milkModeSteamDuration(duration, true);
+        return floored === duration ? patch : { ...patch, duration: floored };
+    }
+    const leavingMilkMode = patch.stopAtTemperature === 0 && patch.duration === undefined && current.stopAtTemperature > 0;
+    const remembered = parseFloat(rememberedDuration);
+    if (leavingMilkMode && current.duration > 0 && remembered > 0 && remembered !== current.duration) {
+        return { ...patch, duration: remembered };
+    }
+    return patch;
+}
+
 /** Lowest steam flow the machine accepts (settings steamFlowInput.min). */
 export const MIN_STEAM_FLOW = 0.4;
 

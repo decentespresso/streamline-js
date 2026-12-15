@@ -4,12 +4,12 @@ import { manualSteamMode, steamModeCycle } from './auto-steam-capability.js';
 import { getProfile, getWorkflow, updateWorkflow, setMachineState, setTargetHotWaterVolume, getScaleReading, setTargetHotWaterTemp, setTargetHotWaterDuration, setDe1Settings, setTargetSteamFlow, setTargetSteamDuration, setSteamHeaterEnabled, setStopAtTemperature, resyncSteamFromStore, MachineState, persistSharedValue, FLUSH_DURATION_LAST_VALUE_KEY, isBlackScreenSaver, getSaverBrightness, getReaSettings } from './api.js';
 import { DECAID_THEME_KEY, resolveTheme } from './theme-policy.js';
 import { resolveStatusStateKey, isActionTailSubstate, offerRefillRetry } from './machine-status-policy.js';
-import { createSteamTimer, foldSteamFrame, steamElapsedSeconds, steamAuditFrame } from './steam-timer.js';
+import { createSteamTimer, foldSteamFrame, steamElapsedSeconds, steamElapsedMs, steamAuditFrame, isSteamDelivering, steamStopReason } from './steam-timer.js';
 import { openDB, getSetting } from './idb.js';
 import { SCREENSAVER_CLOCK_FORMATS, SCREENSAVER_CLOCK_POSITIONS, SCREENSAVER_DATE_FORMATS, formatScreensaverClockDate, formatScreensaverClockTime, screensaverClockPositionStyle } from './screensaver-clock.js';
 import { deriveReturnWake, deriveSleepButtonAction, isWakePending, mayTapWakeMachine } from './screensaver-policy.js';
 import { isBengleMachine, isBengleModel, isRefillKitPresent } from './machine.js';
-import { MAX_STEAM_DURATION_S, MIN_STEAM_DURATION_S, STEAM_FLOW_PRESETS_BY_MODEL, MILK_STOP_PRESETS, resolveSteamFlowPresetsForModel, resolveSteamTileMode, steamSlotField as resolveSteamSlotField, milkTelemetryValue, steamFlowHighlightIndex, STEAM_SYNC_SYNCED, steamSyncField, foldSteamSyncState, shouldRetrySteamSync, steamSyncRetryDelay } from './steam-mode.js';
+import { MAX_STEAM_DURATION_S, MIN_STEAM_DURATION_S, STEAM_FLOW_PRESETS_BY_MODEL, MILK_STOP_PRESETS, resolveSteamFlowPresetsForModel, resolveSteamTileMode, milkModeSteamDuration, steamSlotField as resolveSteamSlotField, milkTelemetryValue, steamFlowHighlightIndex, STEAM_SYNC_SYNCED, steamSyncField, foldSteamSyncState, shouldRetrySteamSync, steamSyncRetryDelay } from './steam-mode.js';
 import { API_DEBOUNCE_MS } from './workflow-watch.js';
 import { shouldUseNumpad } from './numpad-policy.js';
 import { openContextMenu } from './context-menu.js';
@@ -3337,6 +3337,11 @@ export function updateMachineStatus(data) {
     // steam is running it only advances the clock that is running anyway.
     const steamNow = Date.now();
     steamTimer = foldSteamFrame(steamTimer, { state, substate, now: steamNow });
+    const delivering = isSteamDelivering(state, substate);
+    if (steamWasDelivering && !delivering && (state !== 'steam' || isActionTailSubstate(substate))) {
+        announceSteamStop(steamElapsedMs(steamTimer, steamNow));
+    }
+    steamWasDelivering = delivering;
     // Steam debug trail (issue #192): a counter that read wrong is reported as a
     // submitted log, and nothing in one shows the substates the count follows.
     // One audit line per substate change in steam, and one on the way out.
@@ -3590,7 +3595,7 @@ export function updateMachineStatus(data) {
                     // second ticks over on its own, and a feed that stops leaves
                     // the last delivered value on screen rather than counting
                     // through a gap it cannot see.
-                    setMachineStatusContent(machineStatusEl, `<span class="text-[var(--status-ready-green)]">${steamText}:</span> <span class="text-[var(--status-clickable-color)]">${steamElapsedSeconds(steamTimer, Date.now(), currentSteamDuration)}s</span>`);
+                    setMachineStatusContent(machineStatusEl, `<span class="text-[var(--status-ready-green)]">${steamText}:</span> <span class="text-[var(--status-clickable-color)]">${steamElapsedSeconds(steamTimer, Date.now(), milkModeSteamDuration(currentSteamDuration, milkStopArmed))}s</span>`);
                 }
             } else {
                 // Check if this is a hotwater state and apply special formatting
@@ -3724,6 +3729,16 @@ function createStepAdvanceHandler() {
 // instead of waiting for the next WebSocket frame.
 let lastTemperatures = null;
 let lastMilkTelemetry = null;
+let steamWasDelivering = false;
+
+function announceSteamStop(elapsedMs) {
+    const durationS = milkModeSteamDuration(currentSteamDuration, milkStopArmed);
+    const reason = steamStopReason({
+        elapsedMs, durationS, milkArmed: milkStopArmed, milkTarget: currentMilkStop, milkTemp: lastMilkTelemetry?.tempC,
+    });
+    if (reason === 'milk') showToast(`${getTranslation('Auto stop:')} ${formatTemp(currentMilkStop, 0)}`, 5000);
+    if (reason === 'time') showToast(`${getTranslation('Stopped by time:')} ${durationS}s`, 5000);
+}
 
 export function updateTemperatures({ mix, group, steam }) {
     lastTemperatures = { mix, group, steam };

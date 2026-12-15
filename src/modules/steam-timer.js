@@ -41,6 +41,12 @@ export function steamElapsedSeconds(timer, now, targetSeconds = 0) {
     return targetSeconds > 0 ? Math.min(seconds, targetSeconds) : seconds;
 }
 
+export function steamStopReason({ elapsedMs, durationS, milkArmed, milkTarget, milkTemp }) {
+    if (milkArmed && milkTemp >= milkTarget - 1) return 'milk';
+    if (durationS > 0 && elapsedMs >= durationS * 1000) return 'time';
+    return null;
+}
+
 /**
  * The steam debug trail (issue #192), as a decision rather than a log call.
  *
