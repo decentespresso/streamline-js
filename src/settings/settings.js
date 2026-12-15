@@ -1,5 +1,6 @@
 import { isEcoSteamEnabled, setEcoSteamEnabled } from '../modules/eco-steam.js';
 import {  getReaSettings, getDe1Settings, getDe1AdvancedSettings, setReaSettings, setDe1Settings, setDe1AdvancedSettings, resetDe1Settings, setMachineState, connectScaleDevice, connectDeviceWebSocket, sendDeviceCommand, awaitDeviceConnectResult, dimDisplay, restoreDisplay, isBlackScreenSaver, setBlackScreenSaver as apiSetBlackScreenSaver, rememberBrightness, getLastDisplayState, currentMachineState, signalHeartbeat, MachineState, getDeviceWebSocket, initDeviceWebSocketWithCallback, saveScaleDeviceId, getScaleDeviceId, connectDisplayWebSocket, sendDisplayCommand, connectUpdateWebSocket, sendUpdateCommand, enableWakeLock, disableWakeLock, isWakeLockEnabled, isWakeProfileEnabled, getWakeProfileId, getPresenceSettings, setPresenceSettings, getPresenceSchedules, createPresenceSchedule, updatePresenceSchedule, deletePresenceSchedule, getAppInfo, getMachineInfo, getWorkflow, updateWorkflow, getAllSkins, getDefaultSkin, updateSkins, uploadFirmware, applyFirmware, cancelFirmwareUpdate, getFirmwareCatalog, setWaterLevels, API_BASE_URL, listWifiScales, addWifiScale, removeWifiScale, forgetDevice, getLedStrip, setLedStrip, commitLedStrip, previewLedStrip, clearLedStripPreview, getCupWarmer, setCupWarmer, setCupWarmerPrewarm, calibrateScale, tareScale, getSensorCalibration, setSensorCalibration, getMachineCalibration, setMachineCalibration, getLastMachineSnapshot, ensureMachineSnapshotSocket, connectScaleWebSocket, setFirmwareFlashInFlight, persistSharedValue, readSharedValue, MILK_STOP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, getPlugins, getDecentAccountStatus, getPluginSettings, setPluginSettings, callPluginEndpoint, enablePlugin, getScaleInfo, getDevices } from '../modules/api.js';
+import { WATER_ALERT_LEVELS, snapWaterAlertLevel, displayWaterAlertLevel } from '../modules/water-alert.js';
 import { isCustomSaverBrightness, setCustomSaverBrightnessEnabled, getSaverBrightness, setSaverBrightness, SAVER_BRIGHTNESS_DEFAULT } from '../modules/api.js';
 import { disablePlugin, getMachineState, probePluginManagement } from '../modules/api.js';
 import * as ui from '../modules/ui.js';
@@ -4656,7 +4657,7 @@ export function renderWaterTankSettings() {
                              style="width: 130px;">
                             <input type="text" inputmode="numeric" pattern="[0-9]*" id="waterAlertInput" aria-label="Water alert level" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
                                    value="${getWaterAlertLevel()}"
-                                   step="5" min="0" max="30"
+                                   step="5" min="1" max="30"
                                    onchange="window.commitWaterAlert(parseInt(this.value))">
                             <span class="ml-2 text-nowrap" data-i18n-key="mm">mm</span>
                         </div>
@@ -4667,8 +4668,8 @@ export function renderWaterTankSettings() {
                             </svg>
                         </button>
                     </div>
-                    <p class="font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] w-full col-span-2" data-i18n-key="Alert when tank water level drops below this height (0, 5, 10, 15, 20, 25, 30 mm)">
-                        Alert when tank water level drops below this height (0, 5, 10, 15, 20, 25, 30 mm)
+                    <p class="font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] w-full col-span-2" data-i18n-key="Alert when tank water level drops below this height (1, 5, 10, 15, 20, 25, 30 mm)">
+                        Alert when tank water level drops below this height (1, 5, 10, 15, 20, 25, 30 mm)
                     </p>
                 </div>
 
@@ -4701,21 +4702,8 @@ export function renderWaterTankSettings() {
     `;
 }
 
-// Allowed refill levels (mm) — coarse 5mm steps from 0 to 30.
-const WATER_ALERT_LEVELS = [0, 5, 10, 15, 20, 25, 30];
-
-function snapWaterAlertLevel(value) {
-    if (isNaN(value)) return 15;
-    const clamped = Math.max(0, Math.min(30, value));
-    return WATER_ALERT_LEVELS.reduce((best, v) =>
-        Math.abs(v - clamped) < Math.abs(best - clamped) ? v : best,
-    WATER_ALERT_LEVELS[0]);
-}
-
-// Read persisted water alert refill level (mm). Default 15mm.
 function getWaterAlertLevel() {
-    const stored = parseInt(localStorage.getItem('waterRefillLevel'), 10);
-    return WATER_ALERT_LEVELS.includes(stored) ? stored : 15;
+    return displayWaterAlertLevel(localStorage.getItem('waterRefillLevel'));
 }
 
 // Read persisted water tank display unit ('mm' default, or 'ml').
