@@ -899,9 +899,7 @@ function handleData(data) {
     const heatingSeconds = isHeating ? heatingSecondsLeft(ttrHeating, Date.now()) : 0;
     let statusString;
 
-    // Drop a stale estimate as soon as the machine leaves any heating state, so a
-    // later heat-up can't briefly inherit the previous one.
-    if (wasHeating && !isHeating) {
+    if (wasHeating !== isHeating) {
         ttrHeating = null;
     }
 

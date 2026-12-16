@@ -28,25 +28,17 @@ export const TTR_OVERRUN_MS = 10000; // ponytail: fixed window, widen if estimat
 /** Never advertise more than 5 minutes: above that the estimate is noise. */
 export const TTR_CAP_S = 300;
 
-/**
- * Fold a time-to-ready frame into the stored estimate.
- *
- * A frame that carries no usable number is IGNORED, not treated as "no estimate":
- * the ttr socket mixes in non-heating / zero-remaining frames while the DE1
- * snapshot still says heating, and wiping the estimate on those is what made the
- * status swap between the countdown and a bare "Heating" about once a second.
- * Every frame refreshes the arrival time, so a live socket keeps the estimate
- * fresh and only a silent one expires (see TTR_STALE_MS). `not_heating` is the
- * exception: the machine has stopped climbing, so the held deadline is void.
- *
- * @param {{status?: string, remainingTimeMs?: number}} frame
- * @param {number} now epoch ms
- * @param {{deadline: number, at: number}|null} previous estimate held so far
- */
+export const TTR_RESET_MS = 8000;
+
 export function readTimeToReadyFrame(frame, now, previous = null) {
     if (frame?.status === 'not_heating') return null;
     if (frame?.status === 'heating' && frame.remainingTimeMs > 0) {
-        return { deadline: now + frame.remainingTimeMs, at: now };
+        const ms = frame.remainingTimeMs;
+        const deadline = now + ms;
+        if (previous && (previous.ms === ms || Math.abs(deadline - previous.deadline) <= TTR_RESET_MS)) {
+            return { ...previous, ms, at: now };
+        }
+        return { deadline, ms, at: now };
     }
     return previous ? { ...previous, at: now } : null;
 }

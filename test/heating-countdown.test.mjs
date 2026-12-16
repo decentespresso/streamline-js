@@ -13,7 +13,7 @@ const NOW = 1_700_000_000_000;
 test('a heating frame becomes an absolute deadline', () => {
     assert.deepEqual(
         readTimeToReadyFrame({ status: 'heating', remainingTimeMs: 42_000 }, NOW),
-        { deadline: NOW + 42_000, at: NOW },
+        { deadline: NOW + 42_000, ms: 42_000, at: NOW },
     );
 });
 
@@ -99,4 +99,18 @@ test('a just-passed deadline holds at 1s, an overrun one reads as 0 (plain "Heat
 
     held = alive(lastGood + 1, held);
     assert.equal(heatingSecondsLeft(held, NOW + lastGood + 1), 0);
+});
+
+test('repeated or nearby estimates keep the countdown running, a big change resets it', () => {
+    let held = null;
+    const secondsAt = (elapsed, remainingTimeMs) => {
+        held = readTimeToReadyFrame({ status: 'heating', remainingTimeMs }, NOW + elapsed, held);
+        return heatingSecondsLeft(held, NOW + elapsed);
+    };
+    assert.equal(secondsAt(0, 120_000), 120);
+    assert.equal(secondsAt(5_000, 120_000), 115);
+    assert.equal(secondsAt(12_000, 120_000), 108);
+    assert.equal(secondsAt(15_000, 110_000), 105);
+    assert.equal(secondsAt(20_000, 160_000), 160);
+    assert.equal(secondsAt(30_000, 60_000), 60);
 });
