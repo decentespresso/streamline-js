@@ -3352,7 +3352,10 @@ export function updateMachineStatus(data) {
         lastSteamAuditKey = steamAudit.nextKey;
         logger.audit('steam', steamAudit.line);
     }
-    document.getElementById('main-page')?.classList.toggle('steaming', state === MachineState.STEAM);
+    const mainPage = document.getElementById('main-page');
+    mainPage?.classList.toggle('steaming', state === MachineState.STEAM);
+    mainPage?.classList.toggle('pouring-water', state === MachineState.HOT_WATER);
+    mainPage?.classList.toggle('flushing', state === MachineState.FLUSH);
     // Puck (group-head) temperature only means anything while a shot is pulling,
     // so it joins the telemetry row for espresso and leaves again afterwards.
     const puckVisible = state === MachineState.ESPRESSO;
@@ -3765,10 +3768,15 @@ export function updateMilkTelemetry(present, tempC) {
     const container = document.getElementById('milk-info-container');
     if (!container) return;
     const value = milkTelemetryValue(present, tempC);
+    const steamRowMilk = document.getElementById('steam-row-milk');
     container.style.display = value === null ? 'none' : '';
+    if (steamRowMilk) steamRowMilk.style.display = value === null ? 'none' : '';
     if (value !== null) {
+        const text = formatTemp(value, 1);
         const el = document.getElementById('data-milk-temp');
-        if (el) el.textContent = formatTemp(value, 1);
+        if (el) el.textContent = text;
+        const steamRowEl = document.getElementById('steam-row-milk-temp');
+        if (steamRowEl) steamRowEl.textContent = text;
     }
 }
 
@@ -3830,6 +3838,16 @@ export function updateSteamReadings({ temp, pressure, flow }) {
     set('steam-row-temp', formatTemp(temp, 0));
     set('steam-row-pressure', oneDecimal(pressure));
     set('steam-row-flow', oneDecimal(flow));
+}
+
+export function updateWaterReadings({ temp, flow }) {
+    const set = (id, text) => {
+        const el = document.getElementById(id);
+        if (el && el.textContent !== text) el.textContent = text;
+    };
+    set('water-row-temp', formatTemp(temp, 1));
+    set('water-row-flow', Number.isFinite(flow) ? flow.toFixed(1) : '-');
+    set('water-row-volume', `${currentHotWaterVolume}${hotWaterAmountUnit()}`);
 }
 
 export function updateProfileName(name) {

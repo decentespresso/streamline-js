@@ -59,7 +59,7 @@ Rules:
 - Do not change an English/source key casually; it is an identifier across code and the CSV.
 - Keep temperature conversion in `src/modules/units.js`; machine/API values remain in their canonical units.
 - Translation caches include `APP_VERSION`, so release-version work can affect cache invalidation.
-- The release workflow may replace the committed CSV from a protected Google Sheets export. Do not expose or hardcode that URL.
+- The committed CSV is the main source the app runs on; nothing fetches translations at build or release time. A protected Google Sheet holds human translations as a reference, and its improvements are merged into the CSV by hand. Do not expose or hardcode the Sheet URL.
 
 Use `node scripts/i18n_audit.mjs` as an audit, not as an automatic rewrite. Review each candidate in context.
 

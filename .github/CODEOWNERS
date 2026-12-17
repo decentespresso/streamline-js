@@ -18,7 +18,7 @@
 /skin-manifest.json                 @allofmeng
 /RELEASE.md                         @allofmeng
 
-# Translation source is synced from Google Sheets by the release workflow.
+# The translation CSV here is the source the app runs on; the Google Sheet is a human-translation reference merged into it by hand.
 /src/ui/                            @allofmeng
 
 # Agent and contributor rules.

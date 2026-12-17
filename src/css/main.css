@@ -1098,6 +1098,19 @@ textarea,
     display: inline-flex !important;
 }
 
+.tele-water,
+.tele-hotwater,
+#main-page.pouring-water #telemetry-row .tele-idle,
+#main-page.flushing #telemetry-row .tele-idle,
+#main-page.flushing #scale-info-container {
+    display: none !important;
+}
+#main-page.pouring-water .tele-water,
+#main-page.pouring-water .tele-hotwater,
+#main-page.flushing .tele-water {
+    display: block !important;
+}
+
 #main-page.chart-zoomed #telemetry-row,
 #main-page.chart-zoomed #steam-row,
 #main-page.chart-zoomed #shot-strip {
