@@ -5676,10 +5676,6 @@ function sensorCalFlowCard() {
         ? `<p class="text-[24px] font-normal leading-[1.4] text-[var(--text-primary)]" data-i18n-key="Flow calibration is managed automatically by the Auto Flow Calibration plugin.">Flow calibration is managed automatically by the Auto Flow Calibration plugin.</p>
            <button class="${SENSOR_CAL_SMALL_BTN} bg-[var(--button-primary-bg)] text-white self-start mt-[4px]" data-settings-jump="${escapeHtml(pluginCategoryFor(AUTO_FLOW_CAL_PLUGIN_ID))}" data-i18n-key="Open plugin settings">Open plugin settings</button>`
         : '';
-    // Laid out like Quick Adjustments > Steam: a full-width row, label and its
-    // supporting lines on the left, the stepper on the right, a rule underneath.
-    // The old fixed 590px bordered card ignored the page's width and floated in
-    // the middle of it, which read as a stray box rather than a setting.
     return `
             <div class="content-stretch flex items-center justify-between gap-[24px] relative w-full">
                 <div class="flex flex-col gap-[10px] font-semibold justify-center leading-[0] not-italic relative text-[var(--action-label)] text-[30px]">
@@ -7906,7 +7902,7 @@ async function _preloadSettingsInternal() {
 function getCategoryTitle(category) {
     switch(category) {
         case 'rea': return 'Decaid Settings';
-        case 'quickadjustments': return 'Quick Adjustments';
+        case 'quickadjustments': return 'Machine';
         case 'flowmultiplier': return 'Shot control';
         case 'steam': return 'Steam Settings';
         case 'hotwater': return 'Hot Water Settings';

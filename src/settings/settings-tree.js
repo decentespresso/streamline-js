@@ -3,14 +3,19 @@
 // (settings-shell.js) that renders before the full module loads.
 export const SETTINGS_TREE = {
     'quickadjustments': {
-        name: 'Quick Adjustments',
+        name: 'Machine',
+        i18nKey: 'Machine',
         subcategories: [
-            { id: 'flowmultiplier', name: 'Shot control', settingsCategory: 'flowmultiplier', i18nKey: 'Shot control' },
             { id: 'steam', name: 'Steam', settingsCategory: 'steam' },
             { id: 'hotwater', name: 'Hot Water', settingsCategory: 'hotwater' },
-            { id: 'watertank', name: 'Water Tank', settingsCategory: 'watertank' },
             { id: 'flush', name: 'Flush', settingsCategory: 'flush' },
-            { id: 'machineadvancedsettings', name: 'Machine Advanced Settings', settingsCategory: 'de1advanced' }
+            { id: 'watertank', name: 'Water Tank', settingsCategory: 'watertank' },
+            { id: 'cupwarmer', name: 'Cup Warmer', settingsCategory: 'cupwarmer', i18nKey: 'Cup Warmer', bengleOnly: true },
+            { id: 'ledstrip', name: 'Lighting', settingsCategory: 'ledstrip', i18nKey: 'Lighting', bengleOnly: true },
+            { id: 'usbchargermode', name: 'Smart Charging', settingsCategory: 'usbchargermode' },
+            { id: 'machineadvancedsettings', name: 'Machine Advanced Settings', settingsCategory: 'de1advanced' },
+            { id: 'machineinfo', name: 'Machine Information', settingsCategory: 'machineinfo', i18nKey: 'Machine Info' },
+            { id: 'flowmultiplier', name: 'Shot control', settingsCategory: 'flowmultiplier', i18nKey: 'Shot control' }
         ]
     },
     'bluetooth': {
@@ -31,15 +36,6 @@ export const SETTINGS_TREE = {
             { id: 'fan',                 name: 'Fan',                   settingsCategory: 'calib_fan' },
             { id: 'sensors',             name: 'Sensor Calibration',    settingsCategory: 'calib_sensors' },
             { id: 'loadcell',            name: 'Load Cells',            settingsCategory: 'calib_loadcell', i18nKey: 'Load Cells', bengleOnly: true }
-        ]
-    },
-    'machine': {
-        name: 'Machine',
-        subcategories: [
-            { id: 'usbchargermode', name: 'Smart Charging', settingsCategory: 'usbchargermode' },
-            { id: 'cupwarmer', name: 'Cup Warmer', settingsCategory: 'cupwarmer', i18nKey: 'Cup Warmer', bengleOnly: true },
-            { id: 'ledstrip', name: 'Lighting', settingsCategory: 'ledstrip', i18nKey: 'Lighting', bengleOnly: true },
-            { id: 'machineinfo', name: 'Machine Information', settingsCategory: 'machineinfo', i18nKey: 'Machine Info' }
         ]
     },
     'maintenance': {
