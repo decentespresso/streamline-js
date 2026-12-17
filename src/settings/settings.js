@@ -650,6 +650,9 @@ function updateSettingsContentArea(category, nav = null) {
         if (category === 'talkdecent') {
             setTimeout(() => window.updateTalkToDecentUI?.(), 0);
         }
+        if (category === 'dcamp') {
+            setTimeout(initDcampLink, 0);
+        }
         if (category === 'firmware' || category === 'firmwareupdate') {
             setTimeout(initFirmwareCheck, 0);
         }
@@ -1093,6 +1096,8 @@ export function renderSettingsContent(category) {
             return renderTalkToDecentSettings();
         case 'quickstart':
             return renderQuickstartGuideSettings();
+        case 'dcamp':
+            return renderDcampSettings();
         case 'de1':
         case 'fanthreshold':
             return renderFanThresholdSettings(settingsCache.de1);
@@ -1973,6 +1978,30 @@ function initQuickstartGuideSettings() {
         if (toggle.checked) window.showHelpButton?.();
         else window.hideHelpButton?.();
     });
+}
+
+const DCAMP_WEBSITE_URL = 'https://decentespresso.com/dcamp';
+const DCAMP_PLUGIN_ID = 'dcamp.reaplugin';
+const DCAMP_FORUM_TEXT = 'Visit our owner forum : dcamp';
+
+export function renderDcampSettings() {
+    return `
+        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
+            ${renderPluginPageTitle('Dcamp')}
+            <div class="flex items-start justify-between gap-[24px] w-full py-[10px]">
+                <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="${DCAMP_FORUM_TEXT}">${escapeHtml(getTranslation(DCAMP_FORUM_TEXT))}</p>
+                <a id="dcamp-link" href="${DCAMP_WEBSITE_URL}" class="bg-[var(--button-primary-bg)] h-[56px] px-[32px] rounded-[64px] text-white text-[24px] font-bold inline-flex items-center justify-center flex-shrink-0" data-i18n-key="Browse">${getTranslation('Browse')}</a>
+            </div>
+        </div>
+    `;
+}
+
+async function initDcampLink() {
+    const plugins = await getPlugins().catch(() => null);
+    const link = document.getElementById('dcamp-link');
+    const plugin = plugins?.find(p => p?.id === DCAMP_PLUGIN_ID);
+    const pluginUrl = plugin?.loaded ? pluginUiUrl(plugin, API_BASE_URL, window.location.href) : null;
+    if (link && pluginUrl) link.href = pluginUrl;
 }
 
 export function renderTalkToDecentSettings() {

@@ -97,11 +97,12 @@ export const SETTINGS_TREE = {
         ]
     },
     'usermanual': {
-        name: 'User Manual',
+        name: 'Online Help',
         subcategories: [
             { id: 'quickstart', name: 'Quick Start Guide', settingsCategory: 'quickstart', i18nKey: 'Quickstart Guide' },
             { id: 'talkdecent', name: 'Talk to Decent', settingsCategory: 'talkdecent' },
-            { id: 'feedback', name: 'Send Feedback', settingsCategory: 'feedback' }
+            { id: 'feedback', name: 'Send Feedback', settingsCategory: 'feedback' },
+            { id: 'dcamp', name: 'Dcamp', settingsCategory: 'dcamp' }
         ]
     }
 };
