@@ -1,10 +1,22 @@
-import { readPlaceableSurfaces } from '../../modules/plugin-surfaces-ui.js';
-import { placementKey, placementOptions, normalizePlacement, slotOwners } from '../../modules/plugin-surfaces.js';
+import { readSurfaceOverview } from '../../modules/plugin-surfaces-ui.js';
+import { placementKey, placementOptions, normalizePlacement, slotOwners, isPlaceable, modeTiles } from '../../modules/plugin-surfaces.js';
 import { getTranslation, translatePage } from '../../modules/i18n.js';
 import { logger } from '../../modules/logger.js';
 
 const TILE_ORDER = ['grind', 'dose', 'drink', 'temperature'];
 const TILE_LABELS = { grind: 'Grind', dose: 'Dose', drink: 'Drink', temperature: 'Brew' };
+const MODE_TILE_LABELS = { ...TILE_LABELS, steam: 'Steam', hotwater: 'Hot Water', flush: 'Flush' };
+const OTHER_PLACES = {
+    'header-button': () => 'Header',
+    'menu-item': surface => ({ 'shot-history': 'Shot history menu', profile: 'Profile menu', favourite: 'Favourite menu' })[surface.menu],
+    'screensaver-button': () => 'Screen saver',
+    'screensaver-panel': () => 'Screen saver',
+    'shot-strip': () => 'Shot strip',
+    'ratio-action': () => 'Ratio',
+    'telemetry-label': () => 'Puck',
+    'tile-mode': surface => MODE_TILE_LABELS[surface.tile],
+    'tile-sync': surface => MODE_TILE_LABELS[surface.tile],
+};
 const SLOT_LABELS = { label: 'Under label', value: 'Under value' };
 const VALUE_IDS = { grind: 'grind-value', dose: 'dose-in-value', drink: 'drink-out-value', temperature: 'temp-value' };
 const BODY = 'font-normal leading-[1.4] not-italic text-[var(--text-primary)] text-[24px]';
@@ -21,6 +33,8 @@ const tileValue = tile => {
     const text = document.getElementById(VALUE_IDS[tile])?.textContent.trim() || '';
     return /\d/.test(text) ? text : '—';
 };
+
+const otherText = surface => surface.label || surface.text || surface.title || '';
 
 function whereShown(entry, owners) {
     if (storedPlacement(entry.plugin.id, entry.surface.id) === 'hidden') return 'Hidden';
@@ -42,9 +56,9 @@ function slotMark(slot, owner, lit, allowed) {
         class="flex items-center h-[36px] rounded-[8px] ${place} ${target}" style="${outline}">${mark}</button>`;
 }
 
-function sidebar(entries, selected, owners) {
+function sidebar(entries, selected, owners, blockedLabels) {
     const byKey = new Map(entries.map(entry => [keyOf(entry), entry]));
-    const allowed = new Set(placementOptions(selected.surface));
+    const allowed = new Set(placementOptions(selected.surface).filter(slot => !blockedLabels.has(slot)));
     const mark = slot => slotMark(slot, byKey.get(owners[slot]), owners[slot] === keyOf(selected), allowed.has(slot));
     const tiles = TILE_ORDER.map(tile => `<div class="flex flex-col gap-[2px] py-[18px]">
             <div class="flex items-center gap-[39px]">
@@ -79,13 +93,53 @@ function surfaceList(entries, selected, owners) {
         </div>`).join('');
 }
 
-function view(entries, selected) {
+function groupByPlugin(entries) {
+    const groups = new Map();
+    entries.forEach(entry => {
+        if (!groups.has(entry.plugin.id)) groups.set(entry.plugin.id, []);
+        groups.get(entry.plugin.id).push(entry);
+    });
+    return [...groups.values()];
+}
+
+function otherList(others, failed) {
+    const pluginName = plugin => `<p class="${HEADING} truncate">${esc(plugin.name || plugin.id)}</p>`;
+    const row = (text, place, right) => `<div class="flex items-center justify-between gap-[16px] w-full h-[72px] px-[24px] rounded-[18px] border-2 border-[var(--border-primary)]">
+            <span class="flex flex-col min-w-0">
+                <span class="text-[24px] font-semibold text-[var(--text-primary)] truncate">${text}</span>
+                ${place ? `<span class="text-[18px] text-[var(--low-contrast-white)] truncate" data-i18n-key="${place}">${place}</span>` : ''}
+            </span>${right}</div>`;
+    const toggle = entry => {
+        const hidden = storedPlacement(entry.plugin.id, entry.surface.id) === 'hidden';
+        const label = hidden ? 'Hidden' : 'Show';
+        return `<button type="button" data-toggle="${esc(keyOf(entry))}" aria-pressed="${!hidden}" class="shrink-0 w-[160px] h-[56px] rounded-[67.5px] border-2 text-[22px] font-bold ${hidden
+            ? 'border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)]'
+            : 'border-[var(--button-primary-bg)] bg-[var(--button-primary-bg)] text-white'}" data-i18n-key="${label}">${label}</button>`;
+    };
+    const groups = groupByPlugin(others).map(group => `<div class="flex flex-col gap-[16px] w-full">${pluginName(group[0].plugin)}
+            ${group.map(entry => {
+                const place = OTHER_PLACES[entry.surface.kind]?.(entry.surface) || '';
+                return row(esc(otherText(entry.surface)) || `<span data-i18n-key="${place}">${place}</span>`, otherText(entry.surface) ? place : '', toggle(entry));
+            }).join('')}</div>`);
+    const down = failed.map(plugin => `<div class="flex flex-col gap-[16px] w-full">${pluginName(plugin)}
+            ${row('', '', '<span class="text-[20px] text-[var(--low-contrast-white)]" data-i18n-key="Unavailable">Unavailable</span>')}</div>`);
+    return [...groups, ...down].join('');
+}
+
+function view(entries, failed, selected) {
     const title = `<p class="w-full text-center font-semibold not-italic text-[var(--text-primary)] text-[36px] leading-[1.2]" data-i18n-key="Plugin Surfaces">Plugin Surfaces</p>`;
-    if (!entries.length) {
+    const tiles = entries.filter(entry => isPlaceable(entry.surface));
+    const others = entries.filter(entry => !isPlaceable(entry.surface));
+    const rest = others.length || failed.length ? `${HR}
+        <p class="w-full font-semibold not-italic text-[var(--text-primary)] text-[30px] leading-[1.2]" data-i18n-key="Other surfaces">Other surfaces</p>
+        <div class="flex flex-col gap-[32px] w-full">${otherList(others, failed)}</div>` : '';
+    if (!tiles.length) {
         return `<div class="flex flex-col gap-[32px] items-start w-full">${title}${HR}
-            <p class="${BODY} opacity-60" data-i18n-key="No plugin shows anything on the tiles.">No plugin shows anything on the tiles.</p></div>`;
+            <p class="${BODY} opacity-60" data-i18n-key="No plugin shows anything on the tiles.">No plugin shows anything on the tiles.</p>${rest}</div>`;
     }
     const owners = slotOwners(entries, storedPlacement);
+    const visibleModes = modeTiles(entries.filter(entry => storedPlacement(entry.plugin.id, entry.surface.id) !== 'hidden'));
+    const blockedLabels = new Set([...visibleModes].map(tile => `${tile}:label`));
     const current = normalizePlacement(selected.surface, storedPlacement(selected.plugin.id, selected.surface.id));
     const pill = (value, label) => `<button type="button" data-place="${value}" aria-pressed="${current === value}" class="${PILL} ${current === value
         ? 'border-[var(--button-primary-bg)] bg-[var(--button-primary-bg)] text-white'
@@ -93,11 +147,11 @@ function view(entries, selected) {
     return `<div class="flex flex-col gap-[32px] items-start w-full">${title}${HR}
         <div class="flex gap-[40px] items-start w-full">
             <div class="flex flex-col gap-[32px] flex-1 min-w-0">
-                ${surfaceList(entries, selected, owners)}
+                ${surfaceList(tiles, selected, owners)}
                 <div class="flex gap-[16px] w-full">${pill('hidden', 'Hidden')}${pill('', 'Plugin default')}</div>
             </div>
-            ${sidebar(entries, selected, owners)}
-        </div>
+            ${sidebar(tiles, selected, owners, blockedLabels)}
+        </div>${rest}
     </div>`;
 }
 
@@ -105,9 +159,11 @@ async function mountPluginSurfaces(container) {
     container.innerHTML = '<div data-plugin-surfaces-page class="w-full"></div>';
     const root = container.firstElementChild;
     let entries = [];
+    let tiles = [];
+    let failed = [];
     let selected = null;
     const paint = () => {
-        root.innerHTML = view(entries, selected);
+        root.innerHTML = view(entries, failed, selected);
         translatePage();
     };
     const place = value => {
@@ -119,17 +175,22 @@ async function mountPluginSurfaces(container) {
     const onClick = event => {
         const button = event.target.closest('button');
         if (!button || button.disabled) return;
-        const { pick, slot, place: placement } = button.dataset;
-        if (pick !== undefined) { selected = entries[Number(pick)]; paint(); }
+        const { pick, slot, place: placement, toggle } = button.dataset;
+        if (toggle) {
+            if (localStorage.getItem(toggle) === 'hidden') localStorage.removeItem(toggle);
+            else localStorage.setItem(toggle, 'hidden');
+            paint();
+        } else if (pick !== undefined) { selected = tiles[Number(pick)]; paint(); }
         else if (slot && selected) place(slot);
         else if (placement !== undefined && selected) place(placement);
     };
     root.addEventListener('click', onClick);
-    entries = await readPlaceableSurfaces().catch(error => {
+    ({ entries, failed } = await readSurfaceOverview().catch(error => {
         logger.warn('Plugin surfaces list failed:', error);
-        return [];
-    });
-    selected = entries[0] || null;
+        return { entries: [], failed: [] };
+    }));
+    tiles = entries.filter(entry => isPlaceable(entry.surface));
+    selected = tiles[0] || null;
     if (root.isConnected) paint();
     return () => root.removeEventListener('click', onClick);
 }

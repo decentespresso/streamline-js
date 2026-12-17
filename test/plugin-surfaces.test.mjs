@@ -990,7 +990,6 @@ test('a user placement moves, hides or keeps a tile surface and claims the slot 
     assert.deepEqual(placed.map(e => [e.plugin.id, e.surface.id, e.surface.tile, e.surface.kind]), [
         ['b', 'gauge', 'grind', 'tile-line'],
         ['b', 'old', 'dose', 'tile-line'],
-        ['a', 'btn', undefined, 'header-button'],
         ['b', 'line', 'grind', 'tile-line'],
         ['b', 'step', 'dose', 'tile-hint'],
     ]);
@@ -1014,9 +1013,14 @@ test('each slot is owned by the first surface placed in it, user placements firs
         { plugin: a, surface: { id: 'cal', kind: 'tile-hint', tile: 'temperature', text: 'Cal' } },
         { plugin: b, surface: { id: 'flow', kind: 'tile-hint', tile: 'temperature', text: 'Flow', action: { type: 'open', view: 'v' } } },
         { plugin: b, surface: { id: 'gone', kind: 'tile-line', tile: 'grind', text: 'Gone' } },
+        { plugin: a, surface: { id: 'dial', kind: 'tile-line', tile: 'dose', text: 'Dial' } },
+        { plugin: b, surface: { id: 'mode', kind: 'tile-mode', tile: 'dose', label: '%' } },
+        { plugin: a, surface: { id: 'brew', kind: 'tile-line', tile: 'drink', text: 'Brew' } },
+        { plugin: b, surface: { id: 'off', kind: 'tile-mode', tile: 'drink', label: 'x' } },
     ];
-    const prefs = { [placementKey('b', 'flow')]: 'temperature:value', [placementKey('b', 'gone')]: 'hidden' };
+    const prefs = { [placementKey('b', 'flow')]: 'temperature:value', [placementKey('b', 'gone')]: 'hidden', [placementKey('b', 'off')]: 'hidden' };
     assert.deepEqual(slotOwners(entries, (p, s) => prefs[placementKey(p, s)] ?? null), {
         'temperature:value': placementKey('b', 'flow'),
+        'drink:label': placementKey('a', 'brew'),
     });
 });

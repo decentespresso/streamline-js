@@ -12,7 +12,7 @@ import { logger } from './logger.js';
 import { getTranslation, fitTelemetry, getCurrentLanguage } from './i18n.js';
 import { languageTag } from './i18n-parser.js';
 import { parseSkinAnswer, skinPlugins, callableEndpoint, liveEndpoint, pushWants, createPushCoalescer,
-    nextStepSize, resolveStepSize, formatStepSize, STEPSIZE_MAX, fitNumpadValue, SURFACE_SIZES, SYNC_TILES, scaleDoseFor, pickScreensaverPanel, applyPlacements, placementKey, isPlaceable } from './plugin-surfaces.js';
+    nextStepSize, resolveStepSize, formatStepSize, STEPSIZE_MAX, fitNumpadValue, SURFACE_SIZES, SYNC_TILES, scaleDoseFor, pickScreensaverPanel, applyPlacements, placementKey } from './plugin-surfaces.js';
 import { openPluginOverlay, withContext } from './plugin-overlay.js';
 import { isDye2Enabled } from './dye2-enabled.js';
 import { setShotStrip } from './plugin-shot-strip.js';
@@ -98,7 +98,7 @@ async function readSurfaces(plugin) {
         // only logged here, at debug. Either way the plugin is just hidden, so
         // one broken plugin cannot affect the others.
         logger.debug(`Plugin surfaces: ${plugin.id} skin not read:`, error?.message);
-        return { surfaces: [], live: null, settingsOpen: null };
+        return { surfaces: [], live: null, settingsOpen: null, failed: true };
     }
 }
 
@@ -795,18 +795,20 @@ async function readAllSurfaces() {
     const plugins = skinPlugins(await getPlugins()).filter(p => p.id !== 'dye2.reaplugin' || isDye2Enabled());
     const entries = [];
     const live = new Map();
+    const failed = [];
     for (const plugin of plugins) {
         const answer = await readSurfaces(plugin);
+        if (answer.failed) failed.push(plugin);
         for (const surface of answer.surfaces) entries.push({ plugin, surface });
         const endpoint = liveEndpoint(plugin, answer.live);
         if (endpoint) live.set(plugin.id, endpoint);
     }
-    return { entries, live };
+    return { entries, live, failed };
 }
 
-export async function readPlaceableSurfaces() {
-    const { entries } = await readAllSurfaces();
-    return entries.filter(e => isPlaceable(e.surface));
+export async function readSurfaceOverview() {
+    const { entries, failed } = await readAllSurfaces();
+    return { entries, failed };
 }
 
 export async function refreshPluginSurfaces() {

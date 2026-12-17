@@ -815,8 +815,8 @@ export function applyPlacements(entries, placementOf) {
     const placed = [];
     const rest = [];
     for (const entry of entries) {
-        if (!isPlaceable(entry.surface)) { rest.push(entry); continue; }
         const stored = placementOf(entry.plugin.id, entry.surface.id);
+        if (!isPlaceable(entry.surface)) { if (stored !== 'hidden') rest.push(entry); continue; }
         const surface = resolvePlacement(entry.surface, stored);
         if (!surface) continue;
         (normalizePlacement(entry.surface, stored) ? placed : rest).push(surface === entry.surface ? entry : { ...entry, surface });
@@ -824,10 +824,14 @@ export function applyPlacements(entries, placementOf) {
     return [...placed, ...rest];
 }
 
+export const modeTiles = entries => new Set(entries.filter(e => e.surface.kind === 'tile-mode').map(e => e.surface.tile));
+
 export function slotOwners(entries, placementOf) {
     const owners = {};
-    for (const { plugin, surface } of applyPlacements(entries, placementOf)) {
-        if (!isPlaceable(surface)) continue;
+    const applied = applyPlacements(entries, placementOf);
+    const withMode = modeTiles(applied);
+    for (const { plugin, surface } of applied) {
+        if (!isPlaceable(surface) || (surface.kind === 'tile-line' && withMode.has(surface.tile))) continue;
         const slot = `${surface.tile}:${surface.kind === 'tile-line' ? 'label' : 'value'}`;
         owners[slot] ??= placementKey(plugin.id, surface.id);
     }

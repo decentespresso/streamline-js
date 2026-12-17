@@ -27,7 +27,7 @@ that does not validate is dropped, and the rest still shows.
 - On dashboard load, every minute, and when the window regains focus or the dashboard becomes visible (at most once per 2 s).
 - A read that fails or takes longer than 2 s hides that plugin's surfaces; it never blocks the dashboard.
 - `header-button` is drawn before the system buttons. `tile-hint` and `tile-line` are drawn without moving the tile: a line under the label, a hint under the value.
-- The user can override where each `tile-hint` and `tile-line` is drawn (under the label, under the value, or hidden) in Settings > Skin > Plugin Surfaces. A surface with no action, or an `open` or `call` action, may also be moved to another tile; one with `set`, `step`, `stepsize` or `keepRatio` stays on its own tile. A placed surface claims its slot before any plugin's default.
+- The user can override where each `tile-hint` and `tile-line` is drawn (under the label, under the value, or hidden) in Settings > Skin > Plugin Surfaces. A surface with no action, or an `open` or `call` action, may also be moved to another tile; one with `set`, `step`, `stepsize` or `keepRatio` stays on its own tile. A placed surface claims its slot before any plugin's default. Every other surface can be hidden there too, and a line slot is not offered on a tile with a plugin mode.
 - A tile surface with an action is tappable; its touch area is larger than the pill or line it shows.
 - `active: true` on a hint or line draws it switched on (the skin's blue and bold, a ring on a hint), for a lock or
   a chosen option. It is only a look; whatever the surface does when tapped is its action.
