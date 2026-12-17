@@ -12,7 +12,7 @@ import { logger } from './logger.js';
 import { getTranslation, fitTelemetry, getCurrentLanguage } from './i18n.js';
 import { languageTag } from './i18n-parser.js';
 import { parseSkinAnswer, skinPlugins, callableEndpoint, liveEndpoint, pushWants, createPushCoalescer,
-    nextStepSize, resolveStepSize, formatStepSize, STEPSIZE_MAX, fitNumpadValue, SURFACE_SIZES, SYNC_TILES, scaleDoseFor, pickScreensaverPanel } from './plugin-surfaces.js';
+    nextStepSize, resolveStepSize, formatStepSize, STEPSIZE_MAX, fitNumpadValue, SURFACE_SIZES, SYNC_TILES, scaleDoseFor, pickScreensaverPanel, applyPlacements, placementKey, isPlaceable } from './plugin-surfaces.js';
 import { openPluginOverlay, withContext } from './plugin-overlay.js';
 import { isDye2Enabled } from './dye2-enabled.js';
 import { setShotStrip } from './plugin-shot-strip.js';
@@ -791,20 +791,31 @@ function applyTelemetryLabels(entries) {
     }
 }
 
+async function readAllSurfaces() {
+    const plugins = skinPlugins(await getPlugins()).filter(p => p.id !== 'dye2.reaplugin' || isDye2Enabled());
+    const entries = [];
+    const live = new Map();
+    for (const plugin of plugins) {
+        const answer = await readSurfaces(plugin);
+        for (const surface of answer.surfaces) entries.push({ plugin, surface });
+        const endpoint = liveEndpoint(plugin, answer.live);
+        if (endpoint) live.set(plugin.id, endpoint);
+    }
+    return { entries, live };
+}
+
+export async function readPlaceableSurfaces() {
+    const { entries } = await readAllSurfaces();
+    return entries.filter(e => isPlaceable(e.surface));
+}
+
 export async function refreshPluginSurfaces() {
     if (running) { refreshAgain = true; return; } // e.g. a mode call finished mid-read
     running = true;
     lastRun = Date.now();
     try {
-        const plugins = skinPlugins(await getPlugins()).filter(p => p.id !== 'dye2.reaplugin' || isDye2Enabled());
-        const entries = [];
-        const live = new Map(); // plugin id -> websocket endpoint it pushes "changed" on
-        for (const plugin of plugins) {
-            const answer = await readSurfaces(plugin);
-            for (const surface of answer.surfaces) entries.push({ plugin, surface });
-            const endpoint = liveEndpoint(plugin, answer.live);
-            if (endpoint) live.set(plugin.id, endpoint);
-        }
+        const { entries: answered, live } = await readAllSurfaces();
+        const entries = applyPlacements(answered, (pluginId, surfaceId) => localStorage.getItem(placementKey(pluginId, surfaceId)));
         syncLive(live);
         syncTiles(entries);
         applyTelemetryLabels(entries);

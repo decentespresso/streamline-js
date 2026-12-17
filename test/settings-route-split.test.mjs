@@ -60,7 +60,7 @@ test('the shell nav tree and the legacy nav tree share one source, so they canno
     // calib_sensors and the split Skin entries (theme + appearance) are the
     // exact spots that had drifted; assert they still round-trip.
     assert.ok(SETTINGS_TREE.calibration.subcategories.some(sub => sub.settingsCategory === 'calib_sensors'));
-    assert.deepEqual(SETTINGS_TREE.skin.subcategories.map(sub => sub.settingsCategory), ['theme', 'appearance']);
+    assert.deepEqual(SETTINGS_TREE.skin.subcategories.map(sub => sub.settingsCategory), ['theme', 'appearance', 'pluginsurfaces']);
 });
 
 // The legacy module owns nav clicks once it mounts, and its category switch

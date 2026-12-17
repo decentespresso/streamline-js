@@ -536,8 +536,8 @@ let maintenanceSequence = 0;
 async function mountMaintenanceCategory(category, container) {
     const sequence = ++maintenanceSequence;
     try {
-        const module = category === 'ble_grinder'
-            ? await import('./categories/connections.js')
+        const module = category === 'ble_grinder' ? await import('./categories/connections.js')
+            : category === 'pluginsurfaces' ? await import('./categories/skin.js')
             : await import('./categories/maintenance.js');
         // Guard a fast switch away: a late import must not paint over the page
         // the user is now looking at.
@@ -666,7 +666,7 @@ function updateSettingsContentArea(category, nav = null) {
         if (category === 'ledstrip') {
             setTimeout(initLedPicker, 0);
         }
-        if (MAINTENANCE_CATEGORIES.has(category) || category === 'ble_grinder') {
+        if (MAINTENANCE_CATEGORIES.has(category) || category === 'ble_grinder' || category === 'pluginsurfaces') {
             mountMaintenanceCategory(category, contentArea);
         }
         if (category === 'calib_sensors') {
@@ -1055,6 +1055,7 @@ export function renderSettingsContent(category) {
         case 'maint_descaling':
         case 'maint_airpurge':
         case 'ble_grinder':
+        case 'pluginsurfaces':
             // Mounted by the extracted category module, not rendered here.
             return '';
         case 'theme':

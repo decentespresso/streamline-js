@@ -785,6 +785,45 @@ export function parseSkinAnswer(raw) {
 }
 
 // Loaded plugins that declare an http endpoint named `skin`; the only ones asked.
+const SLOT_KINDS = { label: 'tile-line', value: 'tile-hint' };
+export const placementKey = (pluginId, surfaceId) => `plugin-surface-place:${pluginId}:${surfaceId}`;
+export const isPlaceable = surface => surface?.kind === 'tile-hint' || surface?.kind === 'tile-line';
+const PLACE_TILES = ['grind', 'dose', 'drink', 'temperature'];
+export const canChangeTile = surface => !surface.keepRatio && (!surface.action || ['open', 'call'].includes(surface.action.type));
+
+export function placementOptions(surface) {
+    const tiles = canChangeTile(surface) ? PLACE_TILES : [surface.tile];
+    return [...tiles.flatMap(tile => [`${tile}:label`, `${tile}:value`]), 'hidden'];
+}
+
+export function normalizePlacement(surface, stored) {
+    if (!stored) return '';
+    const value = SLOT_KINDS[stored] ? `${surface.tile}:${stored}` : stored;
+    return placementOptions(surface).includes(value) ? value : '';
+}
+
+export function resolvePlacement(surface, stored) {
+    const placement = normalizePlacement(surface, stored);
+    if (!placement) return surface;
+    if (placement === 'hidden') return null;
+    const [tile, slot] = placement.split(':');
+    if (tile === surface.tile && SLOT_KINDS[slot] === surface.kind) return surface;
+    return { ...surface, tile, kind: SLOT_KINDS[slot] };
+}
+
+export function applyPlacements(entries, placementOf) {
+    const placed = [];
+    const rest = [];
+    for (const entry of entries) {
+        if (!isPlaceable(entry.surface)) { rest.push(entry); continue; }
+        const stored = placementOf(entry.plugin.id, entry.surface.id);
+        const surface = resolvePlacement(entry.surface, stored);
+        if (!surface) continue;
+        (normalizePlacement(entry.surface, stored) ? placed : rest).push(surface === entry.surface ? entry : { ...entry, surface });
+    }
+    return [...placed, ...rest];
+}
+
 export function skinPlugins(plugins) {
     if (!Array.isArray(plugins)) return [];
     return plugins.filter(p => p?.loaded && typeof p.id === 'string'

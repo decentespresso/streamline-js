@@ -97,6 +97,7 @@ const synced = new Set(SYNCED_KEYS);
 export const SYNCED_PREFIXES = [
     'plugin-stepsize:',        // src/modules/ui.js, STEPSIZE_KEY(field)
     'plugin-mode-presets:',    // src/modules/plugin-tile-modes.js, editsKey()
+    'plugin-surface-place:',   // src/modules/plugin-surfaces.js, placementKey()
 ];
 
 export function isSynced(key) {

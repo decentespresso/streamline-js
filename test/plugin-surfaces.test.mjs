@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STRIP_BAR_MAX, stripLayout, STRIP_COLUMNS, stripReading, stripDotLevel, stripBarFraction, STRIP_MAX_CELLS, scaleDoseWeight, scaleDoseFor, fitOverlaySize, parseNumpadInput, fitNumpadValue, yieldForRatio, doseForRatio, parseSkinAnswer, skinPlugins, callableEndpoint, liveEndpoint, pushWants, createPushCoalescer, RESERVED_ENDPOINTS, MAX_SURFACES,
-    nextStepSize, resolveStepSize, formatStepSize, deviceSurfaceUrl, embeddedPageUrl, pickScreensaverPanel } from '../src/modules/plugin-surfaces.js';
+    nextStepSize, resolveStepSize, formatStepSize, deviceSurfaceUrl, embeddedPageUrl, pickScreensaverPanel, applyPlacements, placementKey, placementOptions } from '../src/modules/plugin-surfaces.js';
 
 const ok = surfaces => parseSkinAnswer({ version: 1, surfaces }).surfaces;
 
@@ -966,4 +966,43 @@ test('shot-strip: a cell takes an open or call action; anything else drops the a
         { type: 'call', endpoint: 'next', field: 'bean', value: 1 },
         undefined, undefined]);
     assert.equal(s.cells.length, 4);
+});
+
+test('a user placement moves, hides or keeps a tile surface and claims the slot first', () => {
+    const a = { id: 'a' };
+    const b = { id: 'b' };
+    const entries = [
+        { plugin: a, surface: { id: 'btn', kind: 'header-button', label: 'A' } },
+        { plugin: a, surface: { id: 'hint', kind: 'tile-hint', tile: 'temperature', text: 'Calibrated' } },
+        { plugin: b, surface: { id: 'gauge', kind: 'tile-hint', tile: 'temperature', text: 'Gauge', action: { type: 'open', view: 'g' } } },
+        { plugin: b, surface: { id: 'line', kind: 'tile-line', tile: 'grind', text: 'EG-1' } },
+        { plugin: b, surface: { id: 'old', kind: 'tile-hint', tile: 'dose', text: 'Old' } },
+        { plugin: b, surface: { id: 'step', kind: 'tile-hint', tile: 'dose', text: '+1', action: { type: 'step', field: 'doseIn', by: 1 } } },
+    ];
+    const prefs = {
+        [placementKey('b', 'gauge')]: 'grind:label',
+        [placementKey('a', 'hint')]: 'hidden',
+        [placementKey('a', 'btn')]: 'hidden',
+        [placementKey('b', 'old')]: 'label',
+        [placementKey('b', 'step')]: 'grind:value',
+    };
+    const placed = applyPlacements(entries, (p, s) => prefs[placementKey(p, s)] ?? null);
+    assert.deepEqual(placed.map(e => [e.plugin.id, e.surface.id, e.surface.tile, e.surface.kind]), [
+        ['b', 'gauge', 'grind', 'tile-line'],
+        ['b', 'old', 'dose', 'tile-line'],
+        ['a', 'btn', undefined, 'header-button'],
+        ['b', 'line', 'grind', 'tile-line'],
+        ['b', 'step', 'dose', 'tile-hint'],
+    ]);
+    assert.equal(entries[2].surface.kind, 'tile-hint');
+});
+
+test('only surfaces that do not act on their own tile may change tile', () => {
+    const tiles = surface => [...new Set(placementOptions(surface).filter(p => p !== 'hidden').map(p => p.split(':')[0]))];
+    assert.deepEqual(tiles({ tile: 'temperature' }), ['grind', 'dose', 'drink', 'temperature']);
+    assert.deepEqual(tiles({ tile: 'temperature', action: { type: 'call', endpoint: 'x', field: 'f', value: 1 } }).length, 4);
+    for (const action of [{ type: 'step' }, { type: 'stepsize' }, { type: 'set' }]) {
+        assert.deepEqual(tiles({ tile: 'dose', action }), ['dose']);
+    }
+    assert.deepEqual(tiles({ tile: 'drink', keepRatio: 2 }), ['drink']);
 });
