@@ -8,9 +8,9 @@ import { APP_VERSION, SKIN_ID } from '../src/version.js';
 const manifestPath = fileURLToPath(new URL('../skin-manifest.json', import.meta.url));
 const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
 
-test('skin id is "streamline.js" everywhere (reaprime keys the install dir on it)', () => {
-    assert.equal(SKIN_ID, 'streamline.js');
-    assert.equal(manifest.id, 'streamline.js');
+test('skin id is "streamline.js-decal" everywhere (reaprime keys the install dir on it)', () => {
+    assert.equal(SKIN_ID, 'streamline.js-decal');
+    assert.equal(manifest.id, 'streamline.js-decal');
 });
 
 test('baked APP_VERSION looks like a version string', () => {
