@@ -1,5 +1,6 @@
 import { isSteamOff } from '../modules/steam-mode.js';
 import { isTouchSoundEnabled } from '../modules/touch-sound.js';
+import { SETTINGS_TREE } from './settings-tree.js';
 
 const finite = (value) => typeof value === 'number' && Number.isFinite(value);
 
@@ -90,7 +91,19 @@ export function localToggles(wakeLockEnabled) {
 
 export const SUBNAV_MARKERS_HTML = '<span data-nav-summary class="pl-[12px] text-[20px] font-normal opacity-70 whitespace-nowrap tabular-nums"></span><span data-nav-staged hidden class="ml-[10px] w-[10px] h-[10px] shrink-0 rounded-full bg-current"></span>';
 
+export function stagedMainCategories(isStaged, tree = SETTINGS_TREE) {
+    return Object.keys(tree).filter(main => tree[main].subcategories.some(sub => isStaged(sub.settingsCategory)));
+}
+
+function applyMainNavMarkers(isStaged) {
+    const staged = stagedMainCategories(isStaged);
+    document.querySelectorAll('.settings-nav-btn').forEach(button => {
+        button.toggleAttribute('data-staged', staged.includes(button.id.replace(/-btn$/, '')));
+    });
+}
+
 export function applyNavMarkers(panel, { summaryFor = () => null, isStaged = () => false } = {}) {
+    applyMainNavMarkers(isStaged);
     panel?.querySelectorAll('.settings-subnav-btn[data-category]').forEach(button => {
         const category = button.dataset.category;
         const summary = button.querySelector('[data-nav-summary]');

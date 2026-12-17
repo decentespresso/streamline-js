@@ -343,3 +343,10 @@ test('an edited setting shows what it was, and nothing once it is back or untouc
     assert.equal(wasValueText(undefined, 5, options), null);
     assert.equal(wasValueText(5, NaN, options), null);
 });
+
+test('a main category counts as edited when any of its pages is', async () => {
+    const { stagedMainCategories } = await import('../src/settings/nav-markers.js');
+    const edited = new Set(['steam', 'watertank', 'calib_fan']);
+    assert.deepEqual(stagedMainCategories(category => edited.has(category)), ['quickadjustments', 'calibration']);
+    assert.deepEqual(stagedMainCategories(() => false), []);
+});

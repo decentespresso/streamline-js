@@ -1213,16 +1213,32 @@ textarea,
 }
 
 #settings-body .settings-nav-group {
-  padding: 8px 16px 0;
-  font-size: 18px;
-  line-height: 24px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
+  padding: 18px 16px 2px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--text-primary);
-  opacity: 0.7;
+  opacity: 0.6;
 }
 
 #settings-body .settings-nav-group:first-child {
-  padding-top: 0;
+  padding-top: 6px;
+}
+
+#settings-body .settings-nav-btn {
+  position: relative;
+}
+
+#settings-body .settings-nav-btn[data-staged]:not(.text-white)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background-color: currentColor;
 }

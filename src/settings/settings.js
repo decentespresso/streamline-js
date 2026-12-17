@@ -345,7 +345,7 @@ function refreshNavMarkers() {
             translate: getTranslation,
             tempUnit: getTempUnit()
         }),
-        isStaged: category => pendingPages.has(category)
+        isStaged: category => pendingPages.has(category) || (category === 'ledstrip' && hasUnsavedLighting())
     });
 }
 function hasUnsavedLighting() {
