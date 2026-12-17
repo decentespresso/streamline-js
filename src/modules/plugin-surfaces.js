@@ -824,6 +824,16 @@ export function applyPlacements(entries, placementOf) {
     return [...placed, ...rest];
 }
 
+export function slotOwners(entries, placementOf) {
+    const owners = {};
+    for (const { plugin, surface } of applyPlacements(entries, placementOf)) {
+        if (!isPlaceable(surface)) continue;
+        const slot = `${surface.tile}:${surface.kind === 'tile-line' ? 'label' : 'value'}`;
+        owners[slot] ??= placementKey(plugin.id, surface.id);
+    }
+    return owners;
+}
+
 export function skinPlugins(plugins) {
     if (!Array.isArray(plugins)) return [];
     return plugins.filter(p => p?.loaded && typeof p.id === 'string'

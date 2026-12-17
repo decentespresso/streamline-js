@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { STRIP_BAR_MAX, stripLayout, STRIP_COLUMNS, stripReading, stripDotLevel, stripBarFraction, STRIP_MAX_CELLS, scaleDoseWeight, scaleDoseFor, fitOverlaySize, parseNumpadInput, fitNumpadValue, yieldForRatio, doseForRatio, parseSkinAnswer, skinPlugins, callableEndpoint, liveEndpoint, pushWants, createPushCoalescer, RESERVED_ENDPOINTS, MAX_SURFACES,
-    nextStepSize, resolveStepSize, formatStepSize, deviceSurfaceUrl, embeddedPageUrl, pickScreensaverPanel, applyPlacements, placementKey, placementOptions } from '../src/modules/plugin-surfaces.js';
+    nextStepSize, resolveStepSize, formatStepSize, deviceSurfaceUrl, embeddedPageUrl, pickScreensaverPanel, applyPlacements, placementKey, placementOptions, slotOwners } from '../src/modules/plugin-surfaces.js';
 
 const ok = surfaces => parseSkinAnswer({ version: 1, surfaces }).surfaces;
 
@@ -1005,4 +1005,18 @@ test('only surfaces that do not act on their own tile may change tile', () => {
         assert.deepEqual(tiles({ tile: 'dose', action }), ['dose']);
     }
     assert.deepEqual(tiles({ tile: 'drink', keepRatio: 2 }), ['drink']);
+});
+
+test('each slot is owned by the first surface placed in it, user placements first', () => {
+    const a = { id: 'a' };
+    const b = { id: 'b' };
+    const entries = [
+        { plugin: a, surface: { id: 'cal', kind: 'tile-hint', tile: 'temperature', text: 'Cal' } },
+        { plugin: b, surface: { id: 'flow', kind: 'tile-hint', tile: 'temperature', text: 'Flow', action: { type: 'open', view: 'v' } } },
+        { plugin: b, surface: { id: 'gone', kind: 'tile-line', tile: 'grind', text: 'Gone' } },
+    ];
+    const prefs = { [placementKey('b', 'flow')]: 'temperature:value', [placementKey('b', 'gone')]: 'hidden' };
+    assert.deepEqual(slotOwners(entries, (p, s) => prefs[placementKey(p, s)] ?? null), {
+        'temperature:value': placementKey('b', 'flow'),
+    });
 });
