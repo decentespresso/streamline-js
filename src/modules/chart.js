@@ -7,6 +7,7 @@ import { loadECharts } from './echarts-loader.js';
 import { createChartCadence, DEFAULT_CHART_INTERVAL_MS } from './chart-live-policy.js';
 import { destroyChart, hasChart, renderChart, resizeChart } from './echarts-renderer.js';
 import { measure } from './perf-probe.js';
+import { carryShotLayout } from './chart-theme.js';
 import { startZoomDialIn, stopZoomDialIn } from './zoom-dialin.js';
 
 // Maps internal trace key → i18n key used for the chart label.
@@ -1624,10 +1625,12 @@ export async function cleanupSubpageChart(root) {
 }
 
 export function setTheme(theme) {
+    const previousLayout = currentTheme === 'dark' ? darkLayout : lightLayout;
     currentTheme = theme;
-    updateChartColors(theme); // Apply theme-specific colors
+    updateChartColors(theme);
 
     const layoutUpdate = theme === 'dark' ? darkLayout : lightLayout;
+    if (previousLayout !== layoutUpdate) carryShotLayout(previousLayout, layoutUpdate, STEP_MARKER_COLORS[theme]);
     applyLabelLayout(layoutUpdate);
     const data = chartTraces;
     const element = getChartElement();
