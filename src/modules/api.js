@@ -662,8 +662,12 @@ const addressedScaleSocketSlot = createSocketSlot('addressed scale snapshot');
 
 /** Stream raw snapshots for one explicitly selected scale (primary or auxiliary). */
 export function connectAddressedScaleWebSocket(deviceId, onData, onReconnect, onDisconnect) {
+    return openAddressedScaleSocket(addressedScaleSocketSlot, deviceId, onData, onReconnect, onDisconnect);
+}
+
+function openAddressedScaleSocket(slot, deviceId, onData, onReconnect, onDisconnect) {
     if (!String(deviceId || '').trim()) throw new Error('Invalid scale selection');
-    const socket = addressedScaleSocketSlot.replace(() => new ReconnectingWebSocket(
+    const socket = slot.replace(() => new ReconnectingWebSocket(
         `${WS_PROTOCOL}//${reaHostname}:${REA_PORT}/ws/v1/scales/${encodeURIComponent(String(deviceId))}/snapshot`,
         [],
         { ...RECONNECT_POLICY.standard },
@@ -687,6 +691,25 @@ export function connectAddressedScaleWebSocket(deviceId, onData, onReconnect, on
 
 export function closeAddressedScaleWebSocket() {
     addressedScaleSocketSlot.close();
+}
+
+const scaleBatterySocketSlots = new Map();
+
+export function syncScaleBatteryWebSockets(deviceIds, onBattery) {
+    const wanted = new Set(deviceIds.map(String).filter(id => id.trim()));
+    for (const [id, slot] of scaleBatterySocketSlots) {
+        if (wanted.has(id)) continue;
+        slot.close();
+        scaleBatterySocketSlots.delete(id);
+    }
+    for (const id of wanted) {
+        if (scaleBatterySocketSlots.has(id)) continue;
+        const slot = createSocketSlot(`scale ${id} battery`);
+        scaleBatterySocketSlots.set(id, slot);
+        openAddressedScaleSocket(slot, id, data => {
+            if (Number.isFinite(data?.batteryLevel)) onBattery(id, data.batteryLevel);
+        });
+    }
 }
 
 export function connectScaleWebSocket(onData, onReconnect, onDisconnect) {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     createScaleInfoLifecycle,
+    displayedScaleBattery,
     displayedScalePowerMode,
     getScaleDeviceSetting,
     hasSkaleUsbSetting,
@@ -184,4 +185,13 @@ test('primary connected scale ignores auxiliary, disconnected and unavailable sc
     assert.equal(primaryConnectedScale([{ ...primary, state: 'disconnected' }, { ...primary, available: false }]), null);
     assert.equal(primaryConnectedScale([{ ...primary, type: 'machine' }]), null);
     assert.equal(primaryConnectedScale(undefined), null);
+});
+
+test('each scale card shows its own battery, never the primary stream for an auxiliary scale', () => {
+    assert.equal(displayedScaleBattery({ addressedLevel: 41, isPrimary: false, primaryLiveLevel: 90 }), 41);
+    assert.equal(displayedScaleBattery({ isPrimary: false, primaryLiveLevel: 90, infoLevel: undefined }), null);
+    assert.equal(displayedScaleBattery({ isPrimary: true, primaryLiveLevel: 90, infoLevel: 70 }), 90);
+    assert.equal(displayedScaleBattery({ isPrimary: true, primaryLiveLevel: null, infoLevel: 70 }), 70);
+    assert.equal(displayedScaleBattery({ addressedLevel: 0, isPrimary: true, primaryLiveLevel: 0, infoLevel: 0 }), null);
+    assert.equal(displayedScaleBattery({ usbPowered: true, addressedLevel: 41, isPrimary: true, primaryLiveLevel: 90 }), null);
 });

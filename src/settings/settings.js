@@ -1,5 +1,5 @@
 import { isEcoSteamEnabled, setEcoSteamEnabled } from '../modules/eco-steam.js';
-import {  getReaSettings, getDe1Settings, getDe1AdvancedSettings, setReaSettings, setDe1Settings, setDe1AdvancedSettings, resetDe1Settings, setMachineState, connectScaleDevice, connectDeviceWebSocket, sendDeviceCommand, awaitDeviceConnectResult, dimDisplay, restoreDisplay, isBlackScreenSaver, setBlackScreenSaver as apiSetBlackScreenSaver, rememberBrightness, getLastDisplayState, currentMachineState, signalHeartbeat, MachineState, getDeviceWebSocket, initDeviceWebSocketWithCallback, saveScaleDeviceId, getScaleDeviceId, connectDisplayWebSocket, sendDisplayCommand, connectUpdateWebSocket, sendUpdateCommand, enableWakeLock, disableWakeLock, isWakeLockEnabled, isWakeProfileEnabled, getWakeProfileId, getPresenceSettings, setPresenceSettings, getPresenceSchedules, createPresenceSchedule, updatePresenceSchedule, deletePresenceSchedule, getAppInfo, getMachineInfo, getWorkflow, updateWorkflow, getAllSkins, getDefaultSkin, updateSkins, uploadFirmware, applyFirmware, cancelFirmwareUpdate, getFirmwareCatalog, setWaterLevels, API_BASE_URL, listWifiScales, addWifiScale, removeWifiScale, forgetDevice, getLedStrip, setLedStrip, commitLedStrip, previewLedStrip, clearLedStripPreview, getCupWarmer, setCupWarmer, setCupWarmerPrewarm, calibrateScale, tareScale, getSensorCalibration, setSensorCalibration, getMachineCalibration, setMachineCalibration, getLastMachineSnapshot, ensureMachineSnapshotSocket, connectScaleWebSocket, setFirmwareFlashInFlight, persistSharedValue, readSharedValue, MILK_STOP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, getPlugins, getDecentAccountStatus, getPluginSettings, setPluginSettings, callPluginEndpoint, enablePlugin, getScaleInfo, getDevices } from '../modules/api.js';
+import {  getReaSettings, getDe1Settings, getDe1AdvancedSettings, setReaSettings, setDe1Settings, setDe1AdvancedSettings, resetDe1Settings, setMachineState, connectScaleDevice, connectDeviceWebSocket, sendDeviceCommand, awaitDeviceConnectResult, dimDisplay, restoreDisplay, isBlackScreenSaver, setBlackScreenSaver as apiSetBlackScreenSaver, rememberBrightness, getLastDisplayState, currentMachineState, signalHeartbeat, MachineState, getDeviceWebSocket, initDeviceWebSocketWithCallback, saveScaleDeviceId, getScaleDeviceId, connectDisplayWebSocket, sendDisplayCommand, connectUpdateWebSocket, sendUpdateCommand, enableWakeLock, disableWakeLock, isWakeLockEnabled, isWakeProfileEnabled, getWakeProfileId, getPresenceSettings, setPresenceSettings, getPresenceSchedules, createPresenceSchedule, updatePresenceSchedule, deletePresenceSchedule, getAppInfo, getMachineInfo, getWorkflow, updateWorkflow, getAllSkins, getDefaultSkin, updateSkins, uploadFirmware, applyFirmware, cancelFirmwareUpdate, getFirmwareCatalog, setWaterLevels, API_BASE_URL, listWifiScales, addWifiScale, removeWifiScale, forgetDevice, getLedStrip, setLedStrip, commitLedStrip, previewLedStrip, clearLedStripPreview, getCupWarmer, setCupWarmer, setCupWarmerPrewarm, calibrateScale, tareScale, getSensorCalibration, setSensorCalibration, getMachineCalibration, setMachineCalibration, getLastMachineSnapshot, ensureMachineSnapshotSocket, connectScaleWebSocket, setFirmwareFlashInFlight, persistSharedValue, readSharedValue, MILK_STOP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, getPlugins, getDecentAccountStatus, getPluginSettings, setPluginSettings, callPluginEndpoint, enablePlugin, getScaleInfo, getDevices, syncScaleBatteryWebSockets } from '../modules/api.js';
 import { WATER_ALERT_LEVELS, snapWaterAlertLevel, displayWaterAlertLevel, stepTankTemp } from '../modules/water-tank.js';
 import { isCustomSaverBrightness, setCustomSaverBrightnessEnabled, getSaverBrightness, setSaverBrightness, SAVER_BRIGHTNESS_DEFAULT } from '../modules/api.js';
 import { disablePlugin, getMachineState, probePluginManagement, withMilkModeDuration } from '../modules/api.js';
@@ -42,7 +42,7 @@ import { escapeHtml, pluginViewModel, pluginStatusLabel, pluginNavEntries,
          AUTO_FLOW_CAL_PLUGIN_ID, isFlowCalPluginManaging } from './plugin-view.js';
 import { createScaleInfoLifecycle, getScaleDeviceSetting, hasSkaleUsbSetting,
          shouldInvalidateScaleInfoAfterWrite, primaryConnectedScale, scalePowerModeOptions,
-         displayedScalePowerMode } from './scale-device-details.js';
+         displayedScalePowerMode, displayedScaleBattery } from './scale-device-details.js';
 import { parseSkinAnswer } from '../modules/plugin-surfaces.js';
 import { FEEDBACK_AREAS, FEEDBACK_DEFAULT_AREA, buildFeedbackDescription } from './feedback-report.js';
 import { TOUCH_SOUND_KEY, isTouchSoundEnabled, playTouchSound } from '../modules/touch-sound.js';
@@ -385,6 +385,28 @@ const scaleInfoLifecycle = createScaleInfoLifecycle({
 });
 const { refreshScaleInfo, scaleInfoByDeviceId } = scaleInfoLifecycle;
 const invalidateScaleInfo = () => scaleInfoLifecycle.invalidate();
+const scaleBatteryByDeviceId = new Map();
+
+function syncScaleBatteries(scales) {
+    const watchedIds = document.getElementById('bluetooth-scale-devices-container')
+        ? scales.filter(device => device.state === 'connected' && device.available !== false).map(device => device.id)
+        : [];
+    for (const id of scaleBatteryByDeviceId.keys()) {
+        if (!watchedIds.includes(id)) scaleBatteryByDeviceId.delete(id);
+    }
+    syncScaleBatteryWebSockets(watchedIds, handleScaleBattery);
+}
+
+function handleScaleBattery(deviceId, level) {
+    if (scaleBatteryByDeviceId.get(deviceId) === level) return;
+    scaleBatteryByDeviceId.set(deviceId, level);
+    renderDeviceListFromCache();
+}
+
+function stopScaleBatteries() {
+    scaleBatteryByDeviceId.clear();
+    syncScaleBatteryWebSockets([], handleScaleBattery);
+}
 
 // Render generic loading state
 function renderLoadingState(title) {
@@ -561,6 +583,7 @@ function updateSettingsContentArea(category, nav = null) {
     maintenanceSequence += 1;
     maintenanceCleanup?.();
     maintenanceCleanup = null;
+    stopScaleBatteries();
     // Leaving the Lighting page → stop previewing, so the strip shows the
     // stored palette again. An unsaved edit is NOT written here: only the
     // page's Save and the header Save persist (ledSaveOnExit).
@@ -9990,6 +10013,7 @@ export function cleanupSettings() {
     maintenanceSequence += 1;
     maintenanceCleanup?.();
     maintenanceCleanup = null;
+    stopScaleBatteries();
 }
 
 /**
@@ -10095,6 +10119,7 @@ window.renderDeviceListFromCache = function() { renderDeviceListFromCache(); };
 function renderDeviceListFromCache() {
     const machines = deviceStateCache.devices.filter(device => device.type === 'machine');
     const scales = deviceStateCache.devices.filter(device => device.type === 'scale');
+    syncScaleBatteries(scales);
 
     renderDeviceList('bluetooth-machine-devices-container', machines, 'Machine',
         settingsCache.rea?.preferredMachineId || '', 'preferredMachineId');
@@ -10712,14 +10737,16 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
         const firmware = deviceInfo.firmwareVersion
             ? `<span class="text-[20px] text-[var(--text-primary)] opacity-60"><span data-i18n-key="Firmware">${getTranslation('Firmware')}</span> ${escapeHtml(deviceInfo.firmwareVersion)}</span>`
             : '';
-        const liveBattery = type === 'Scale' && isConnected &&
-            typeof window.getLatestScaleBattery === 'function'
-            ? window.getLatestScaleBattery()
-            : undefined;
-        const batteryLevel = !usbPowered && Number.isFinite(liveBattery)
-            ? liveBattery
-            : (!usbPowered && Number.isFinite(deviceInfo.batteryLevel) ? deviceInfo.batteryLevel : null);
-        const batteryBadge = batteryLevel !== null && batteryLevel !== undefined
+        const batteryLevel = type === 'Scale' && isConnected
+            ? displayedScaleBattery({
+                usbPowered,
+                addressedLevel: scaleBatteryByDeviceId.get(device.id),
+                isPrimary: device.connectionRole !== 'auxiliary',
+                primaryLiveLevel: window.getLatestScaleBattery?.(),
+                infoLevel: deviceInfo.batteryLevel,
+            })
+            : null;
+        const batteryBadge = batteryLevel !== null
             ? renderBatteryBadge(batteryLevel)
             : '';
         const usbBadge = usbPowered

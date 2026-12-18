@@ -128,3 +128,9 @@ export function createScaleInfoLifecycle({
         get generation() { return generation; },
     };
 }
+
+export function displayedScaleBattery({ usbPowered, addressedLevel, isPrimary, primaryLiveLevel, infoLevel }) {
+    if (usbPowered) return null;
+    const isReported = level => Number.isFinite(level) && level > 0;
+    return [addressedLevel, isPrimary ? primaryLiveLevel : undefined, infoLevel].find(isReported) ?? null;
+}
