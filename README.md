@@ -675,7 +675,7 @@ the DE1 estimates flow rather than measuring it, and this scales that estimate. 
 a shot doesn't match what is in the cup, this is the setting to adjust, not the Look-ahead settings.
 
 ### 4. Machine
-Sub-pages for **Smart Charging**, **Presence Detection**, **Machine Info**, and — on Bengle machines only — **Cup
+Sub-pages for **Smart Charging**, **Presence Detection**, **Wake Schedules**, **Machine Info**, and — on Bengle machines only — **Cup
 Warmer** and **Lighting** (LED strip).
 
 **Smart Charging** offers a night-mode schedule and live charging status. The machine serial number

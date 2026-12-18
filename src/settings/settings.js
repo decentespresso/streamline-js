@@ -1102,7 +1102,8 @@ export function renderSettingsContent(category) {
         case 'sounds':
             return renderSoundSettings();
         case 'presence':
-            return renderPresenceSettings();
+        case 'wakeschedules':
+            return renderPresenceSettings(category);
         case 'unitssettings':
             return renderUnitsSettings();
         case 'fontsize':
@@ -2686,10 +2687,8 @@ function renderWakeProfileOptions(wakeProfileId) {
         .join('');
 }
 
-// Render Presence Detection settings (async — populates container after fetch)
-export function renderPresenceSettings() {
-    // Return a loading placeholder synchronously, then populate async
-    loadPresenceSettingsAsync();
+export function renderPresenceSettings(page = 'presence') {
+    loadPresenceSettingsAsync(page);
     return `
         <div id="presence-settings-container">
             <div class="flex items-center justify-center p-8">
@@ -2717,8 +2716,7 @@ function formatKeepAwakeDuration(minutes) {
     return `${mins} min`;
 }
 
-// Async loader for presence settings content
-async function loadPresenceSettingsAsync() {
+async function loadPresenceSettingsAsync(page) {
     // Small delay to ensure the placeholder DOM is rendered first
     await new Promise(resolve => setTimeout(resolve, 50));
 
@@ -2767,18 +2765,8 @@ async function loadPresenceSettingsAsync() {
             </div>
         `}).join('');
 
-        container.innerHTML = `
-            <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-                <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                    <p class="leading-[1.2]" data-i18n-key="Presence Detection">Presence Detection</p>
-                </div>
-                <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
-
-                <p class="${bodyClass}" data-i18n-key="Automatically manage machine sleep/wake based on user presence and schedules.">
-                    Automatically manage machine sleep/wake based on user presence and schedules.
-                </p>
-
-                <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
+        const pageTitle = page === 'wakeschedules' ? 'Wake Schedules' : 'Presence Detection';
+        const presenceRows = `
                     <div class="flex flex-col gap-[30px] w-full py-[60px] first:pt-0 last:pb-0">
                         <div class="flex items-center justify-between gap-[24px] w-full">
                             <label for="presence-enabled-toggle" class="${nameClass}" data-i18n-key="Enable Presence Detection">Enable Presence Detection</label>
@@ -2806,11 +2794,10 @@ async function loadPresenceSettingsAsync() {
                         <p class="${bodyClass}" data-i18n-key="Minutes of inactivity before auto-sleep">
                             Minutes of inactivity before auto-sleep
                         </p>
-                    </div>
-
+                    </div>`;
+        const scheduleRows = `
                     <div class="flex flex-col gap-[30px] w-full py-[60px] first:pt-0 last:pb-0">
-                        <div class="flex items-center justify-between gap-[24px] w-full">
-                            <p class="${nameClass}" data-i18n-key="Wake Schedules">Wake Schedules</p>
+                        <div class="flex items-center justify-end gap-[24px] w-full">
                             <button type="button" class="${primaryPill}" onclick="handleAddSchedule()" data-i18n-key="Add Schedule">
                                 Add Schedule
                             </button>
@@ -2821,7 +2808,17 @@ async function loadPresenceSettingsAsync() {
                         <div class="flex flex-col gap-[12px] w-full">
                             ${schedules.length > 0 ? schedulesHtml : '<p class="text-[var(--text-secondary)] text-[24px] leading-[1.4]" data-i18n-key="No schedules configured">No schedules configured</p>'}
                         </div>
-                    </div>
+                    </div>`;
+
+        container.innerHTML = `
+            <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
+                <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+                    <p class="leading-[1.2]" data-i18n-key="${pageTitle}">${pageTitle}</p>
+                </div>
+                <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
+
+                <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
+                    ${page === 'wakeschedules' ? scheduleRows : presenceRows}
                 </div>
 
                 <dialog id="add-schedule-modal" class="modal">
@@ -3636,7 +3633,7 @@ function startCupWarmerPoll() {
         revalidateCupWarmer();
     }, CUP_WARMER_POLL_MS);
     revalidateCupWarmer(); // stale-while-revalidate: refresh immediately on entry
-    // Schedules can be edited on the Presence page between visits, so re-fetch
+    // Schedules can be edited on the Wake Schedules page between visits, so re-fetch
     // on entry rather than caching for the session. Once per entry, not per tick.
     refreshCupWarmerSchedules();
 }
@@ -3773,7 +3770,7 @@ export function renderCupWarmerSettings() {
                 </div>
                 ` : ''}
                 ${prewarmWarns.includes('noSchedule') ? `
-                <p class="font-normal leading-[1.4] not-italic text-amber-600 text-[24px] w-full" data-i18n-key="No wake schedule set — add one in Presence Detection.">No wake schedule set — add one in Presence Detection.</p>
+                <p class="font-normal leading-[1.4] not-italic text-amber-600 text-[24px] w-full" data-i18n-key="No wake schedule set — add one in Wake Schedules.">No wake schedule set — add one in Wake Schedules.</p>
                 ` : ''}
                 ${prewarmWarns.includes('noSetpoint') ? `
                 <p class="font-normal leading-[1.4] not-italic text-amber-600 text-[24px] w-full" data-i18n-key="Cup warmer is off — pre-warm needs it on to heat the plate.">Cup warmer is off — pre-warm needs it on to heat the plate.</p>
@@ -10388,7 +10385,7 @@ window.handleSaveSchedule = async function() {
         document.querySelectorAll('#add-schedule-modal input[type="checkbox"]').forEach(cb => cb.checked = false);
 
         document.getElementById('add-schedule-modal').close();
-        updateSettingsContentArea('presence');
+        updateSettingsContentArea('wakeschedules');
     } catch (error) {
         console.error('Error creating schedule:', error);
         ui.showToast('Failed to create schedule', 5000, 'error');
@@ -10415,7 +10412,7 @@ window.handleDeleteSchedule = async function(scheduleId) {
     try {
         await deletePresenceSchedule(scheduleId);
         ui.showToast('Schedule deleted', 3000, 'success');
-        updateSettingsContentArea('presence');
+        updateSettingsContentArea('wakeschedules');
     } catch (error) {
         console.error('Error deleting schedule:', error);
         ui.showToast('Failed to delete schedule', 5000, 'error');

@@ -14,6 +14,7 @@ export const SETTINGS_TREE = {
             { id: 'ledstrip', name: 'Lighting', settingsCategory: 'ledstrip', i18nKey: 'Lighting', bengleOnly: true },
             { id: 'usbchargermode', name: 'Smart Charging', settingsCategory: 'usbchargermode' },
             { id: 'presence', name: 'Presence Detection', settingsCategory: 'presence' },
+            { id: 'wakeschedules', name: 'Wake Schedules', settingsCategory: 'wakeschedules', i18nKey: 'Wake Schedules' },
             { id: 'machineadvancedsettings', name: 'Machine Advanced Settings', settingsCategory: 'de1advanced' },
             { id: 'machineinfo', name: 'Machine Information', settingsCategory: 'machineinfo', i18nKey: 'Machine Info' },
             { id: 'flowmultiplier', name: 'Shot control', settingsCategory: 'flowmultiplier', i18nKey: 'Shot control' }
