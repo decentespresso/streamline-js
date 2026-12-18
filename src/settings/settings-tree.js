@@ -13,6 +13,7 @@ export const SETTINGS_TREE = {
             { id: 'cupwarmer', name: 'Cup Warmer', settingsCategory: 'cupwarmer', i18nKey: 'Cup Warmer', bengleOnly: true },
             { id: 'ledstrip', name: 'Lighting', settingsCategory: 'ledstrip', i18nKey: 'Lighting', bengleOnly: true },
             { id: 'usbchargermode', name: 'Smart Charging', settingsCategory: 'usbchargermode' },
+            { id: 'presence', name: 'Presence Detection', settingsCategory: 'presence' },
             { id: 'machineadvancedsettings', name: 'Machine Advanced Settings', settingsCategory: 'de1advanced' },
             { id: 'machineinfo', name: 'Machine Information', settingsCategory: 'machineinfo', i18nKey: 'Machine Info' },
             { id: 'flowmultiplier', name: 'Shot control', settingsCategory: 'flowmultiplier', i18nKey: 'Shot control' }
@@ -73,18 +74,17 @@ export const SETTINGS_TREE = {
         ]
     },
     'miscellaneous': {
-        name: 'Miscellaneous',
+        name: 'Application Settings',
         subcategories: [
+            { id: 'reasettings', name: 'Decaid Settings', settingsCategory: 'rea' },
             { id: 'brightness', name: 'Brightness', settingsCategory: 'brightness' },
             { id: 'fontsize', name: 'Display Size', settingsCategory: 'fontsize' },
             { id: 'screensaver', name: 'Screen Saver', settingsCategory: 'screensaver' },
             { id: 'tempunit', name: 'Temperature', settingsCategory: 'tempunit', i18nKey: 'Temperature' },
             { id: 'sounds', name: 'Enable sounds', settingsCategory: 'sounds' },
             { id: 'wakelock', name: 'Wake Lock', settingsCategory: 'wakelock' },
-            { id: 'presence', name: 'Presence Detection', settingsCategory: 'presence' },
             { id: 'keyboard-shortcuts', name: 'Keyboard Shortcuts', settingsCategory: 'keyboard_shortcuts' },
-            { id: 'homeassistant', name: 'Home Assistant', settingsCategory: 'homeassistant', i18nKey: 'Home Assistant' },
-            { id: 'reasettings', name: 'Decaid Settings', settingsCategory: 'rea' }
+            { id: 'homeassistant', name: 'Home Assistant', settingsCategory: 'homeassistant', i18nKey: 'Home Assistant' }
         ]
     },
     'updates': {

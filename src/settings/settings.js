@@ -1303,6 +1303,20 @@ export function renderReaSettingsForm(settings) {
                 <p class="leading-[1.2]" data-i18n-key="Decaid Settings">Decaid Settings</p>
             </div>
 
+            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
+
+            <div class="flex flex-col items-start relative w-full max-w-full">
+                <div class="flex flex-col gap-[30px] items-start relative w-full max-w-full">
+                    <div class="flex items-center justify-between relative w-full max-w-full">
+                        <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--mimoja-blue-v2)] text-[30px]">
+                            <p class="leading-[1.2]" data-i18n-key="Go to Dashboard">Go to Dashboard</p>
+                        </div>
+                        <button type="button" class="bg-[var(--button-primary-bg)] h-[62.88px] px-[48px] rounded-[2617.374px] text-white text-[24px] font-bold"
+                                onclick="window.exitToDecentDashboard()" data-i18n-key="Go">Go</button>
+                    </div>
+                </div>
+            </div>
+
             <!-- Divider -->
             <div class="h-0 relative w-full">
                 <hr class="border-t border-[var(--border-primary)] w-full" />
@@ -1414,20 +1428,6 @@ export function renderReaSettingsForm(settings) {
                 </div>
             </div>
             ` : ''}
-
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
-
-            <div class="flex flex-col items-start relative w-full max-w-full">
-                <div class="flex flex-col gap-[30px] items-start relative w-full max-w-full">
-                    <div class="flex items-center justify-between relative w-full max-w-full">
-                        <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--mimoja-blue-v2)] text-[30px]">
-                            <p class="leading-[1.2]" data-i18n-key="Go to Dashboard">Go to Dashboard</p>
-                        </div>
-                        <button type="button" class="bg-[var(--button-primary-bg)] h-[62.88px] px-[48px] rounded-[2617.374px] text-white text-[24px] font-bold"
-                                onclick="window.exitToDecentDashboard()" data-i18n-key="Go">Go</button>
-                    </div>
-                </div>
-            </div>
 
         </div>
     `;

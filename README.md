@@ -675,7 +675,7 @@ the DE1 estimates flow rather than measuring it, and this scales that estimate. 
 a shot doesn't match what is in the cup, this is the setting to adjust, not the Look-ahead settings.
 
 ### 4. Machine
-Sub-pages for **Smart Charging**, **Machine Info**, and — on Bengle machines only — **Cup
+Sub-pages for **Smart Charging**, **Presence Detection**, **Machine Info**, and — on Bengle machines only — **Cup
 Warmer** and **Lighting** (LED strip).
 
 **Smart Charging** offers a night-mode schedule and live charging status. The machine serial number
@@ -712,8 +712,8 @@ in instead.
 **default off**. Turning it on adds the P/F/R toggle, the auto-favourite/recipe strip and the DYE
 button to the header (§7). Requires `dye2.reaplugin` installed in Decaid.
 
-### 9. Miscellaneous
-A group of sub-pages: **Decaid Settings**, **Brightness**, **Wake Lock**, **Presence Detection**,
+### 9. Application Settings
+A group of sub-pages: **Decaid Settings**, **Brightness**, **Wake Lock**,
 **Display Size**, **Temperature**, **Screen Saver**, **Keyboard Shortcuts**, **Home Assistant** and
 **Enable sounds**.
 
@@ -750,7 +750,7 @@ They do not change sleep timing or the image cycle.
 
 ### 10. Updates
 **Firmware Update** — the machine's **DE1 firmware**. Decaid's own update lives on the **Decaid
-Settings** page under Miscellaneous (§9); the two used to share one page.
+Settings** page under Application Settings (§9); the two used to share one page.
 
 **DE1 firmware**
 
@@ -763,7 +763,7 @@ Settings** page under Miscellaneous (§9); the two used to share one page.
 - **Manual upload** — pick a firmware file yourself, then press **Upload**. A progress bar and a
   **Cancel** button appear while it runs.
 
-**Decaid** (Miscellaneous → Decaid Settings)
+**Decaid** (Application Settings → Decaid Settings)
 
 - **Version and source** — version, build number, build time, branch, and commit.
 - **Check for Updates** — also runs on its own when you open the page. The button is hidden once
@@ -785,7 +785,7 @@ Three sub-pages:
 - **Send Feedback** — file a bug, feature request or general report. Write it in Markdown, sign in
   with your Decent account to tag it, and attach system info. It arrives as a GitHub issue
 
-The keyboard shortcut reference (§15) lives under **Miscellaneous** (§9), not here.
+The keyboard shortcut reference (§15) lives under **Application Settings** (§9), not here.
 
 ---
 
