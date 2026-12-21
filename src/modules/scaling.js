@@ -242,6 +242,7 @@ export function initScaling() {
 
         content.style.width = `${designWidth}px`;
         content.style.height = `${canvasHeight}px`;
+        content.style.setProperty('--visible-canvas-height', `${screenHeight / sy}px`);
         content.style.transformOrigin = 'top left';
         content.style.transform = `translate(${offsetX}px, ${offsetY}px) scale(${sx}, ${sy})`;
 
