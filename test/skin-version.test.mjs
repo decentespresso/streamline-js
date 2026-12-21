@@ -1,6 +1,6 @@
 import {
     compareVersions, shouldPromptReload, skinUpdateFailureText, SKIN_UPDATE_TOKEN_REFUSED,
-    switchSkinNatively, skinUpdateOutcome, appUpdateAvailability,
+    switchSkinNatively, skinUpdateOutcome, appUpdateAvailability, runningUpdate,
 } from '../src/modules/skin-version.js';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -283,4 +283,24 @@ test('native switch: a missing skin ID never reaches the host', () => {
     assert.equal(switchSkinNatively(host, ''), false);
     assert.equal(switchSkinNatively(host, undefined), false);
     assert.equal(called, false, 'an empty ID is our bug, not something to ask the host about');
+});
+
+test('only one update runs at a time, whichever kind started it', () => {
+    assert.equal(runningUpdate(), null);
+    assert.equal(runningUpdate({ firmwareState: 'idle', appPhase: 'available' }), null);
+    assert.equal(runningUpdate({ appPhase: 'error' }), null);
+    assert.equal(runningUpdate({ firmwareInFlight: true, skinInFlight: true }), 'firmware');
+    assert.equal(runningUpdate({ firmwareState: 'uploading' }), 'firmware');
+    assert.equal(runningUpdate({ skinInFlight: true }), 'skin');
+    assert.equal(runningUpdate({ appPhase: 'downloading' }), 'app');
+    assert.equal(runningUpdate({ appPhase: 'installing' }), 'app');
+});
+
+test('firmware, skin and Decaid updates all pass the same guard before starting', () => {
+    const settings = readFileSync(new URL('../src/settings/settings.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    for (const start of ['async function runFirmwareOperation(', 'window.updateSkin = async function', 'window.installAppUpdate = () =>']) {
+        const from = settings.indexOf(start);
+        assert.notEqual(from, -1, start);
+        assert.match(settings.slice(from, from + 700), /if \(refuseWhileUpdating\(\)\) return;/, start);
+    }
 });

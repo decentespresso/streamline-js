@@ -8,6 +8,8 @@
 //  * appUpdateAvailability -- what the Decaid app-update badge may claim.
 //  * switchSkinNatively -- the accept/refuse rule for Decaid's switch hook.
 //
+//  * runningUpdate -- which update is under way, so no other one starts.
+//
 // No fetch, no localStorage, no window: callers own the I/O and the storage, so
 // this stays node-testable (test/skin-version.test.mjs).
 //
@@ -95,6 +97,13 @@ export function appUpdateAvailability(state, runningVersion) {
         latest: latest.replace(/^v/i, ''),
         releaseUrl: state?.releaseUrl || '',
     };
+}
+
+export function runningUpdate({ firmwareInFlight, firmwareState, skinInFlight, appPhase } = {}) {
+    if (firmwareInFlight || (firmwareState && firmwareState !== 'idle')) return 'firmware';
+    if (skinInFlight) return 'skin';
+    if (appPhase === 'downloading' || appPhase === 'installing') return 'app';
+    return null;
 }
 
 // Ask Decaid's host to switch the active skin, and report whether it took it.

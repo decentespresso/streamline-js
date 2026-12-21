@@ -9,7 +9,7 @@ export const SETTINGS_TREE = {
             { id: 'steam', name: 'Steam', settingsCategory: 'steam' },
             { id: 'hotwater', name: 'Hot Water', settingsCategory: 'hotwater' },
             { id: 'flush', name: 'Flush', settingsCategory: 'flush' },
-            { id: 'watertank', name: 'Water Tank', settingsCategory: 'watertank' },
+            { id: 'watertank', name: 'Water tank and refill kit', settingsCategory: 'watertank' },
             { id: 'cupwarmer', name: 'Cup Warmer', settingsCategory: 'cupwarmer', i18nKey: 'Cup Warmer', bengleOnly: true },
             { id: 'ledstrip', name: 'Lighting', settingsCategory: 'ledstrip', i18nKey: 'Lighting', bengleOnly: true },
             { id: 'wakeschedules', name: 'Sleep and wake', settingsCategory: 'wakeschedules' },
@@ -30,7 +30,6 @@ export const SETTINGS_TREE = {
         name: 'Calibration',
         subcategories: [
             { id: 'defaultloadsettings', name: 'Default load settings', settingsCategory: 'calib_defaultload' },
-            { id: 'refillkit',           name: 'Refill Kit',            settingsCategory: 'calib_refillkit' },
             { id: 'voltage',             name: 'Voltage',               settingsCategory: 'calib_voltage' },
             { id: 'fan',                 name: 'Fan',                   settingsCategory: 'calib_fan' },
             { id: 'sensors',             name: 'Sensor Calibration',    settingsCategory: 'calib_sensors' },
@@ -79,7 +78,7 @@ export const SETTINGS_TREE = {
             { id: 'fontsize', name: 'Display Size', settingsCategory: 'fontsize' },
             { id: 'screensaver', name: 'Screen Saver', settingsCategory: 'screensaver' },
             { id: 'tempunit', name: 'Temperature', settingsCategory: 'tempunit', i18nKey: 'Temperature' },
-            { id: 'sounds', name: 'Enable sounds', settingsCategory: 'sounds' },
+            { id: 'sounds', name: 'Sounds', settingsCategory: 'sounds' },
             { id: 'usbchargermode', name: 'Smart Charging', settingsCategory: 'usbchargermode' },
             { id: 'wakelock', name: 'Wake Lock', settingsCategory: 'wakelock' },
             { id: 'keyboard-shortcuts', name: 'Keyboard Shortcuts', settingsCategory: 'keyboard_shortcuts' },
@@ -89,7 +88,7 @@ export const SETTINGS_TREE = {
     'updates': {
         name: 'Updates',
         subcategories: [
-            { id: 'firmwareupdate', name: 'Firmware Update', settingsCategory: 'firmware' }
+            { id: 'firmwareupdate', name: 'Updates', settingsCategory: 'firmware', keywords: 'Firmware Update' }
         ]
     },
     'usermanual': {

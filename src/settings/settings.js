@@ -24,7 +24,7 @@ import { cupWarmerIsOn, readCupWarmerTarget, clampCupWarmerTarget, clampPrewarmM
 import { clampCalWeight, calActionState, CAL_WEIGHT_DEFAULT_G, CAL_WEIGHT_MIN_G, CAL_WEIGHT_MAX_G } from '../modules/loadcell-cal.js';
 import { SENSOR_CAL_TARGETS, sensorCalTarget, parseSensorCalInput, previewCalibration, absoluteSetCorrection, formatCalValue, snapshotReading, averageReadings, correctionBlocked, SENSOR_CAL_SAMPLE_WINDOW_MS, clampFlowMultiplier, FLOW_MULTIPLIER_STEP } from '../modules/sensor-cal.js';
 import { APP_VERSION, SKIN_ID } from '../version.js';
-import { compareVersions, skinUpdateFailureText, switchSkinNatively, skinUpdateOutcome, appUpdateAvailability } from '../modules/skin-version.js';
+import { compareVersions, skinUpdateFailureText, switchSkinNatively, skinUpdateOutcome, appUpdateAvailability, runningUpdate } from '../modules/skin-version.js';
 import { openNotesModal } from '../modules/notes-modal.js';
 import { openDB, getSetting, setSetting, addEmails, getAllEmails, getLatestEmailTimestamp } from '../modules/idb.js';
 import { openModal, shouldUseNumpad, initializeNumpadModal } from '../modules/numpad-modal.js';
@@ -184,6 +184,37 @@ let screensaverImagesCache = [];
 // a re-render of the Firmware page can repaint the bar and keep Upload disabled
 // instead of pretending nothing is happening. See window.uploadFirmware.
 let firmwareUploadInFlight = false;
+let skinUpdateInFlight = false;
+
+function currentUpdate() {
+    return runningUpdate({
+        firmwareInFlight: firmwareUploadInFlight,
+        firmwareState: settingsCache.firmwareCheck?.operationState,
+        skinInFlight: skinUpdateInFlight,
+        appPhase: settingsCache.appUpdateState?.phase,
+    });
+}
+
+function refuseWhileUpdating() {
+    const running = currentUpdate();
+    if (!running) return false;
+    ui.showToast(running === 'firmware'
+        ? getTranslation('A firmware update is already in progress')
+        : `${getTranslation('Updating')}…`, 4000, 'info');
+    return true;
+}
+
+function refreshUpdateButtons() {
+    const running = currentUpdate();
+    const skinButton = document.getElementById('skinUpdateBtn');
+    if (skinButton) {
+        skinButton.disabled = Boolean(running);
+        skinButton.textContent = getTranslation(skinUpdateInFlight ? 'Updating' : 'Update');
+    }
+    const appSection = document.getElementById('app-update-section');
+    if (appSection) appSection.innerHTML = renderAppUpdateBlock(settingsCache.appUpdateState, { blocked: Boolean(running) });
+}
+
 // Which button started the in-flight operation. Distinguishes "the manual
 // card's own Upload button is mid-upload" (card must stay visible — it's
 // showing that button's progress) from "the catalog's Update button
@@ -679,8 +710,7 @@ function updateSettingsContentArea(category, nav = null) {
         if (category === 'firmware' || category === 'firmwareupdate') {
             setTimeout(initFirmwareCheck, 0);
         }
-        // #app-update-section lives on the Decaid page now, not the firmware one.
-        if (category === 'rea') {
+        if (category === 'rea' || category === 'firmware' || category === 'firmwareupdate') {
             setTimeout(initAppUpdateSection, 0);
         }
         if (category === 'quickstart') {
@@ -988,12 +1018,15 @@ export function renderSettingsContent(category) {
             break;
         case 'de1':
         case 'fanthreshold':
-        case 'watertank':
         case 'flush':
         case 'steam':
         case 'hotwater':
         case 'calib_fan':
             isLoading = settingsCache.de1Loading;
+            error = settingsCache.de1Error;
+            break;
+        case 'watertank':
+            isLoading = settingsCache.de1Loading || settingsCache.de1AdvancedLoading;
             error = settingsCache.de1Error;
             break;
         case 'usbchargermode':
@@ -1008,7 +1041,6 @@ export function renderSettingsContent(category) {
             isLoading = settingsCache.de1AdvancedLoading || settingsCache.reaLoading;
             error = settingsCache.de1AdvancedError || settingsCache.reaError;
             break;
-        case 'calib_refillkit':
         case 'calib_voltage':
             isLoading = settingsCache.de1AdvancedLoading;
             error = settingsCache.de1AdvancedError;
@@ -1036,7 +1068,6 @@ export function renderSettingsContent(category) {
         category === 'hotwater' ||
         category === 'de1advanced' ||
         category === 'calib_fan' ||
-        category === 'calib_refillkit' ||
         category === 'calib_voltage'
     )) {
         return renderErrorState(getTranslation(getCategoryTitle(category)), error);
@@ -1062,8 +1093,6 @@ export function renderSettingsContent(category) {
             return renderCalibFanSettings(settingsCache.de1);
         case 'calib_defaultload':
             return renderCalibDefaultLoadSettings();
-        case 'calib_refillkit':
-            return renderCalibRefillKitSettings();
         case 'calib_voltage':
             return renderCalibVoltageSettings();
         case 'calib_sensors':
@@ -1109,7 +1138,7 @@ export function renderSettingsContent(category) {
             return renderResolutionSettings();
         case 'firmware':
         case 'firmwareupdate':
-            return renderFirmwareUpdateSettings();
+            return renderUpdatesSettings();
         case 'feedback':
             return renderFeedbackSettings();
         case 'talkdecent':
@@ -1233,6 +1262,28 @@ function exitToDecentDashboard() {
     window.app?.ui?.showToast?.('No dashboard exit API in this host', 3000, 'error');
 }
 
+function renderDecaidVersionCards() {
+    const appInfo = settingsCache.appInfo;
+    return appInfo ? `
+                <div class="grid gap-[12px] sm:grid-cols-2">
+                    <div class="rounded-[10px] border border-[var(--border-primary)] px-4 py-3 bg-[var(--box-color)]">
+                        <p class="text-[20px] font-bold text-[var(--mimoja-blue-v2)]" data-i18n-key="Version">Version</p>
+                        <p class="text-[24px] font-normal">${appInfo.version} (${appInfo.buildNumber})</p>
+                        <p class="text-[20px] text-[var(--text-secondary)]">${appInfo.fullVersion} &middot; ${formatBuildTimestamp(appInfo.buildTime)}</p>
+                    </div>
+                    <div id="app-update-section" class="rounded-[10px] border border-[var(--border-primary)] px-4 py-3 bg-[var(--box-color)]">${renderAppUpdateBlock(settingsCache.appUpdateState, { blocked: Boolean(currentUpdate()) })}</div>
+                </div>
+            ` : `
+                <div class="grid gap-[12px] sm:grid-cols-2">
+                    <div class="rounded-[10px] border border-[var(--border-primary)] px-4 py-3 bg-[var(--box-color)]">
+                        <p class="text-[20px] font-bold text-[var(--mimoja-blue-v2)]" data-i18n-key="Version">Version</p>
+                        <p class="text-[24px] font-normal" data-i18n-key="Fetching build metadata...">Fetching build metadata...</p>
+                    </div>
+                    <div id="app-update-section" class="rounded-[10px] border border-[var(--border-primary)] px-4 py-3 bg-[var(--box-color)]">${renderAppUpdateBlock(settingsCache.appUpdateState, { blocked: Boolean(currentUpdate()) })}</div>
+                </div>
+            `;
+}
+
 // Render REA settings form matching design
 export function renderReaSettingsForm(settings) {
     if (!settings) {
@@ -1245,30 +1296,6 @@ export function renderReaSettingsForm(settings) {
             </div>
         `;
     }
-
-    // Decaid's own build info and update control. It used to sit at the bottom of
-    // the Firmware Update page, under the DE1 firmware controls it has nothing to do
-    // with -- one page updating two different things. This is the Decaid page, and
-    // Automatic Update Checks right above already governs the check this card runs.
-    const appInfo = settingsCache.appInfo;
-    const appInfoDetails = appInfo ? `
-                <div class="grid gap-[12px] sm:grid-cols-2">
-                    <div class="rounded-[10px] border border-[var(--border-primary)] px-4 py-3 bg-[var(--box-color)]">
-                        <p class="text-[20px] font-bold text-[var(--mimoja-blue-v2)]" data-i18n-key="Version">Version</p>
-                        <p class="text-[24px] font-normal">${appInfo.version} (${appInfo.buildNumber})</p>
-                        <p class="text-[20px] text-[var(--text-secondary)]">${appInfo.fullVersion} &middot; ${formatBuildTimestamp(appInfo.buildTime)}</p>
-                    </div>
-                    <div id="app-update-section" class="rounded-[10px] border border-[var(--border-primary)] px-4 py-3 bg-[var(--box-color)]">${renderAppUpdateBlock(settingsCache.appUpdateState)}</div>
-                </div>
-            ` : `
-                <div class="grid gap-[12px] sm:grid-cols-2">
-                    <div class="rounded-[10px] border border-[var(--border-primary)] px-4 py-3 bg-[var(--box-color)]">
-                        <p class="text-[20px] font-bold text-[var(--mimoja-blue-v2)]" data-i18n-key="Version">Version</p>
-                        <p class="text-[24px] font-normal" data-i18n-key="Fetching build metadata...">Fetching build metadata...</p>
-                    </div>
-                    <div id="app-update-section" class="rounded-[10px] border border-[var(--border-primary)] px-4 py-3 bg-[var(--box-color)]">${renderAppUpdateBlock(settingsCache.appUpdateState)}</div>
-                </div>
-            `;
 
     return `
         <div class="flex flex-col gap-[60px] items-start relative w-full max-w-full overflow-x-hidden">
@@ -1387,7 +1414,7 @@ export function renderReaSettingsForm(settings) {
 
             <div class="w-full flex flex-col gap-[12px]">
                 <p class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px] leading-[1.2]">Decaid <span data-i18n-key="Update info">Update info</span></p>
-                ${appInfoDetails}
+                ${renderDecaidVersionCards()}
             </div>
 
             ${settings.webUiPath ? `
@@ -2550,9 +2577,11 @@ function bindSettingsJump() {
 export function renderSoundSettings() {
     const enabled = isTouchSoundEnabled();
     return `
-        <div class="flex flex-col w-full">
+        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
+                <p class="font-semibold leading-[1.2] text-[var(--text-primary)] text-[36px] text-center w-full" data-i18n-key="Sounds">Sounds</p>
+                <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
                 <div class="flex items-center justify-between gap-[24px] w-full">
-                    <label for="touch-sound-toggle" class="text-[36px] font-semibold leading-[1.2] text-[var(--text-primary)]" data-i18n-key="Enable sounds">Enable sounds</label>
+                    <label for="touch-sound-toggle" class="text-[30px] font-semibold leading-[1.2] text-[var(--mimoja-blue-v2)]" data-i18n-key="Enable sounds">Enable sounds</label>
                     <label class="relative flex items-center cursor-pointer flex-shrink-0 w-[100px] h-[50px]">
                         <input type="checkbox" id="touch-sound-toggle" class="sr-only peer"
                                ${enabled ? 'checked' : ''}
@@ -2565,13 +2594,12 @@ export function renderSoundSettings() {
     `;
 }
 
+function keepsScreenOn(skinHoldsWakeLock) {
+    return Boolean(skinHoldsWakeLock || settingsCache.rea?.keepAwake);
+}
+
 export function renderWakeLockSettings() {
-    // Prefer REA's live DisplayState; fall back to last-known localStorage intent
-    // only before the first display frame has arrived. wakeLockOverride (not
-    // wakeLockEnabled) is whether THIS APP asked for the lock -- see the
-    // display-socket listener below for why that distinction matters.
-    const wakeLockEnabled = displayStateCache?.wakeLockOverride
-        ?? isWakeLockEnabled();
+    const wakeLockEnabled = keepsScreenOn(displayStateCache?.wakeLockOverride ?? isWakeLockEnabled());
     const wakeProfileEnabled = isWakeProfileEnabled();
     const wakeProfileId = getWakeProfileId();
     const profileOptions = renderWakeProfileOptions(wakeProfileId);
@@ -2605,8 +2633,8 @@ export function renderWakeLockSettings() {
                             <div class="absolute top-1/2 left-[5px] -translate-y-1/2 peer-checked:translate-x-[46px] size-[40px] rounded-full transition-[transform,background-color] duration-200 bg-[var(--toggle-off-knob)] peer-checked:bg-white"></div>
                         </label>
                     </div>
-                    <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="Keep the screen on while the app is active">
-                        Keep the screen on while the app is active
+                    <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="Keep the screen on while the app is active. It still dims when the machine sleeps.">
+                        Keep the screen on while the app is active. It still dims when the machine sleeps.
                     </p>
                 </div>
 
@@ -2637,9 +2665,6 @@ export function renderWakeLockSettings() {
                 </div>
             </div>
 
-            <div class="text-[20px] leading-[1.4] text-[var(--text-primary)] opacity-75">
-                <p><strong>Note:</strong> <span data-i18n-key="Wake-lock automatically releases when the WebSocket disconnects.">Wake-lock automatically releases when the WebSocket disconnects.</span></p>
-            </div>
         </div>
     `;
 }
@@ -2766,8 +2791,8 @@ async function loadSleepWakeSettingsAsync() {
                                 ${toggleSwitch('id="presence-enabled-toggle"', settings.userPresenceEnabled, 'handlePresenceToggle(this.checked)')}
                             </div>
                         </div>
-                        <p class="${bodyClass}" data-i18n-key="Minutes of inactivity before auto-sleep">
-                            Minutes of inactivity before auto-sleep
+                        <p class="${bodyClass}" data-i18n-key="Minutes of inactivity before the machine sleeps and the screen dims">
+                            Minutes of inactivity before the machine sleeps and the screen dims
                         </p>
                     </div>`;
         const scheduleRows = `
@@ -4606,7 +4631,7 @@ export function renderWaterTankSettings() {
         return `
             <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
                 <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                    <p class="leading-[1.2]" data-i18n-key="Water Tank Settings">Water Tank Settings</p>
+                    <p class="leading-[1.2]" data-i18n-key="Water tank and refill kit">Water tank and refill kit</p>
                 </div>
                 <div class="text-red-500 p-4 text-[24px]" data-i18n-key="Failed to load DE1 settings">Failed to load DE1 settings</div>
             </div>
@@ -4616,7 +4641,7 @@ export function renderWaterTankSettings() {
     return `
         <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
             <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                <p class="leading-[1.2]" data-i18n-key="Water Tank Settings">Water Tank Settings</p>
+                <p class="leading-[1.2]" data-i18n-key="Water tank and refill kit">Water tank and refill kit</p>
             </div>
 
             <!-- Divider -->
@@ -4715,6 +4740,7 @@ export function renderWaterTankSettings() {
                         Show tank level on the home screen in millimeters or millilitres
                     </p>
                 </div>
+${renderRefillKitSection()}
             </div>
         </div>
     `;
@@ -5093,8 +5119,15 @@ export function renderCalibDefaultLoadSettings() {
     `;
 }
 
-export function renderCalibRefillKitSettings() {
-    const current = settingsCache.de1Advanced?.refillKitSetting ?? -1;
+function renderRefillKitSection() {
+    if (settingsCache.de1AdvancedError || !settingsCache.de1Advanced) {
+        return `
+                <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full py-[60px] first:pt-0 last:pb-0">
+                    <p class="font-semibold leading-[1.2] text-[var(--action-label)] text-[30px]" data-i18n-key="Refill Kit">Refill Kit</p>
+                    <p class="text-red-500 text-[24px]" data-i18n-key="Failed to load settings">Failed to load settings</p>
+                </div>`;
+    }
+    const current = settingsCache.de1Advanced.refillKitSetting ?? -1;
     const options = [
         { label: 'Auto-Detect', value: 2 },
         { label: 'Force On',    value: 1 },
@@ -5107,26 +5140,13 @@ export function renderCalibRefillKitSettings() {
                         onclick="window.updateDe1AdvancedSetting('refillKitSetting', ${o.value})" data-i18n-key="${o.label}">${o.label}</button>`;
     }).join('');
     return `
-        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                <p class="leading-[1.2]" data-i18n-key="Refill Kit">Refill Kit</p>
-            </div>
-
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
-
-            <div class="content-stretch flex flex-col items-start relative w-full">
-                <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
-                    <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--action-label)] text-[30px]">
-                        <p id="refill-kit-label" class="leading-[1.2]" data-i18n-key="Refill Kit">Refill Kit</p>
-                    </div>
+                <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full py-[60px] first:pt-0 last:pb-0">
+                    <p id="refill-kit-label" class="font-semibold leading-[1.2] text-[var(--action-label)] text-[30px]" data-i18n-key="Refill Kit">Refill Kit</p>
                     <div class="grid grid-cols-3 w-full" role="group" aria-labelledby="refill-kit-label">${buttons}</div>
                     <p class="font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="Auto lets the machine decide. Force On keeps the refill kit always active. Force Off disables it.">
                         Auto lets the machine decide. Force On keeps the refill kit always active. Force Off disables it.
                     </p>
-                </div>
-            </div>
-        </div>
-    `;
+                </div>`;
 }
 
 export function renderCalibVoltageSettings() {
@@ -5815,6 +5835,22 @@ export function renderThemeSettings() {
     `;
 }
 
+function installedSkinVersion(skin) {
+    const version = skin?.version || (skin?.id === SKIN_ID ? APP_VERSION : '');
+    return version ? `v${String(version).replace(/^v/i, '')}` : '';
+}
+
+function renderSkinUpdateRow() {
+    return `
+                    <div class="content-stretch flex items-center justify-between gap-[24px] relative w-full">
+                        <p class="font-semibold leading-[1.2] text-[var(--mimoja-blue-v2)] text-[30px]">${skinUpdateCheckText()}</p>
+                        <button id="skinUpdateBtn" class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold disabled:opacity-50"
+                                ${currentUpdate() ? 'disabled' : ''} onclick="window.updateSkin()">
+                            ${getTranslation(skinUpdateInFlight ? 'Updating' : 'Update')}
+                        </button>
+                    </div>`;
+}
+
 // Render skin settings
 export function renderSkinSettings() {
     const activeSkin = settingsCache.skinInfo;
@@ -5835,12 +5871,7 @@ export function renderSkinSettings() {
                 <div class="grid grid-cols-2 gap-[14px] w-full">
                     ${(allSkins.length > 0 ? allSkins : (activeSkin ? [activeSkin] : [])).map(s => {
                         const isActive = s.id === activeSkinId;
-                        // The version Decaid reports as installed. The hardcoded build
-                        // marker is the fallback for our OWN card only, on a dist or
-                        // preview build where Decaid reports no version for it; any
-                        // other skin with no reported version simply shows none, rather
-                        // than borrowing a number that is not about it.
-                        const displayVersion = s.version || (s.id === SKIN_ID ? APP_VERSION : '');
+                        const displayVersion = installedSkinVersion(s);
                         return `
                         <button
                             onclick="${isActive ? '' : `window.setActiveSkin('${s.id}')`}"
@@ -5855,7 +5886,7 @@ export function renderSkinSettings() {
                                 ${isActive ? `<span class="text-[20px] font-bold tracking-widest uppercase px-[10px] py-[4px] rounded-full bg-white bg-opacity-20 text-white shrink-0" data-i18n-key="Active">Active</span>` : ''}
                             </div>
                             <div class="flex items-center gap-[10px]">
-                                ${displayVersion ? `<span class="text-[20px] font-normal opacity-80">v${String(displayVersion).replace(/^v/i, '')}</span>` : ''}
+                                ${displayVersion ? `<span class="text-[20px] font-normal opacity-80">${displayVersion}</span>` : ''}
                                 <span class="text-[20px] font-normal opacity-60 uppercase tracking-wider">${s.isBundled ? 'Bundled' : 'Installed'}</span>
                             </div>
                         </button>`;
@@ -5867,15 +5898,7 @@ export function renderSkinSettings() {
 
             <div class="content-stretch flex flex-col items-start relative w-full">
                 <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
-                    <div class="content-stretch flex items-center justify-between relative w-full">
-                        <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--mimoja-blue-v2)] text-[30px]">
-                            <p class="leading-[1.2]">${skinUpdateCheckText()}</p>
-                        </div>
-                        <button id="skinUpdateBtn" class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold"
-                                onclick="window.updateSkin()" data-i18n-key="Update">
-                            Update
-                        </button>
-                    </div>
+                    ${renderSkinUpdateRow()}
                 </div>
             </div>
 
@@ -7093,6 +7116,7 @@ async function initFirmwareCheck() {
     const paint = () => {
         const section = document.getElementById('firmware-check-section');
         if (section) section.innerHTML = renderFirmwareCheckBlock(settingsCache.firmwareCheck);
+        refreshUpdateButtons();
         // The note lives outside that section and survives the re-render, so it is
         // set by hand. Never while a flash is running: runFirmwareOperation owns
         // the slot then, and it is showing the power-off half.
@@ -7312,20 +7336,40 @@ function renderFirmwareSteps(progress, { failed = false, cancelled = false, canc
     }).join('')}</div>`;
 }
 
-export function renderFirmwareUpdateSettings() {
+export function renderUpdatesSettings() {
     // Currently installed DE1 firmware, so the version you're about to overwrite is
     // on the same page as the Upload button (Machine Info also shows it, :5167).
     // Read from the cache only — no fetch: this page isn't gated on machineInfo
     // loading, so it can render before the info lands, hence the em dash fallback.
     const de1Version = settingsCache.machineInfo?.version;
+    const activeSkin = settingsCache.allSkins?.find(skin => skin.id === settingsCache.skinInfo?.id) || settingsCache.skinInfo;
 
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
             <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                <p class="leading-[1.2]" data-i18n-key="Firmware Update">Firmware Update</p>
+                <p class="leading-[1.2]" data-i18n-key="Updates">Updates</p>
             </div>
 
             <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
+
+            <div class="flex flex-col gap-[30px] w-full">
+                <p class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px] leading-[1.2]">Decaid</p>
+                ${renderDecaidVersionCards()}
+            </div>
+
+            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
+
+            <div class="flex flex-col gap-[30px] w-full">
+                <div class="flex items-center justify-between gap-[24px] w-full">
+                    <p class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px] leading-[1.2]" data-i18n-key="Skin">Skin</p>
+                    <p class="font-normal text-[24px] text-[var(--text-primary)]">${installedSkinVersion(activeSkin) || '—'}</p>
+                </div>
+                ${renderSkinUpdateRow()}
+            </div>
+
+            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
+
+            <p class="font-semibold text-[var(--text-primary)] text-[30px] leading-[1.2] text-center w-full" data-i18n-key="Firmware Update">Firmware Update</p>
 
             <div class="content-stretch flex items-center justify-between gap-[24px] relative w-full">
                 <p class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px] leading-[1.2]" data-i18n-key="Version">Version</p>
@@ -7454,7 +7498,7 @@ export function renderFirmwareUpdateSettings() {
 
 // Render the app-update panel from an AppUpdateState snapshot (ws/v1/update).
 // Re-rendered in place on every state change by initAppUpdateSection().
-function renderAppUpdateBlock(state) {
+function renderAppUpdateBlock(state, { blocked = false } = {}) {
     // Decaid is the only source here (streamline-js#199): this reads the state it
     // streams and asks api.github.com nothing. appUpdateAvailability explains why
     // there is an "Update available" badge and no "Up to date" one -- an idle
@@ -7483,7 +7527,7 @@ function renderAppUpdateBlock(state) {
     if (busy) {
         action = `<button disabled class="${btn} bg-[var(--button-primary-bg)] opacity-50 text-white">${getTranslation('Updating')}…</button>`;
     } else if (needsUpdate && state?.installable) {
-        action = `<button onclick="window.installAppUpdate()" class="${btn} bg-[#2e7d32] text-white">${getTranslation('Update App')}</button>`;
+        action = `<button ${blocked ? 'disabled' : ''} onclick="window.installAppUpdate()" class="${btn} bg-[#2e7d32] text-white disabled:opacity-50">${getTranslation('Update App')}</button>`;
     } else if (needsUpdate) {
         action = `<a href="${releaseUrl || DECAID_RELEASES_URL}" class="${btn} bg-[var(--button-primary-bg)] text-white no-underline">${getTranslation('Download')}</a>`;
     }
@@ -7522,90 +7566,24 @@ function initAppUpdateSection() {
         }
     };
     window.installAppUpdate = () => {
+        if (refuseWhileUpdating()) return;
         settingsCache.appUpdateNeedsApproval = false;
         send('install');
     };
-    const repaint = () => {
-        const section = document.getElementById('app-update-section');
-        if (section) section.innerHTML = renderAppUpdateBlock(settingsCache.appUpdateState);
-    };
-
     connectUpdateWebSocket((data) => {
         // Command-level errors arrive as a direct {error[, url]} reply.
         if (data && data.error && !data.phase) {
             if (data.reason === 'local_approval_required') {
                 settingsCache.appUpdateNeedsApproval = true;
-                repaint();
+                refreshUpdateButtons();
                 return;
             }
             ui.showToast(data.url ? `${data.error} — ${data.url}` : data.error, 5000, 'error');
             return;
         }
         settingsCache.appUpdateState = data;
-        repaint();
+        refreshUpdateButtons();
     }, () => send('check'));
-}
-
-// Render updates settings
-export function renderUpdatesSettings() {
-    const appInfo = settingsCache.appInfo;
-    const infoAvailable = !!appInfo;
-    const appInfoDetails = infoAvailable ? `
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <div class="rounded-[10px] border border-[var(--border-primary)] p-4 bg-[var(--box-color)]">
-                        <p class="text-[20px] font-bold text-[var(--mimoja-blue-v2)]" data-i18n-key="Version">Version</p>
-                        <p class="text-[24px] font-normal">${appInfo.version} (${appInfo.buildNumber})</p>
-                        <p class="text-[20px] text-[var(--text-secondary)]">Full: ${appInfo.fullVersion}</p>
-                        <p class="text-[20px] text-[var(--text-secondary)]">${formatBuildTimestamp(appInfo.buildTime)}</p>
-                    </div>
-                    <div class="rounded-[10px] border border-[var(--border-primary)] p-4 bg-[var(--box-color)]">
-                        <p class="text-[20px] font-bold text-[var(--mimoja-blue-v2)]" data-i18n-key="Source">Source</p>
-                        <p class="text-[24px] font-normal">${appInfo.branch}</p>
-                        <p class="text-[20px] text-[var(--text-secondary)]">Commit: ${appInfo.commitShort}</p>
-                        <p class="text-[20px] text-[var(--text-secondary)]">App Store: ${appInfo.appStore ? 'Yes' : 'No'}</p>
-                    </div>
-                </div>
-            ` : `
-                <div class="rounded-[10px] border border-[var(--border-primary)] p-4 bg-[var(--box-color)]">
-                    <p class="text-[20px] font-bold text-[var(--mimoja-blue-v2)]" data-i18n-key="Update info">Update info</p>
-                    <p class="text-[24px] font-normal" data-i18n-key="Fetching build metadata...">Fetching build metadata...</p>
-                </div>
-            `;
-
-    return `
-        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                <p class="leading-[1.2]" data-i18n-key="Updates Settings">Updates Settings</p>
-            </div>
-
-            <div class="content-stretch flex flex-col items-start relative w-full space-y-10">
-                <div class="flex flex-col gap-[30px] w-full">
-                    <div class="flex flex-col gap-3">
-                        <div class="flex items-center justify-between">
-                            <div class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px]" data-i18n-key="Firmware Update">Firmware Update</div>
-                            <button class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold"Check></button>
-                        </div>
-                        <p class="text-[24px] text-[var(--text-primary)]" data-i18n-key="Check for firmware updates">Check for firmware updates</p>
-                    </div>
-
-                    <div class="flex flex-col gap-3">
-                        <div class="flex items-center justify-between">
-                            <div class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px]">App Update</div>
-                            <button class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold" data-i18n-key="Check">Check</button>
-                        </div>
-                        <p class="text-[24px] text-[var(--text-primary)]" data-i18n-key="Check for application updates">Check for application updates</p>
-                    </div>
-                </div>
-
-                <div class="w-full flex flex-col gap-4">
-                    <div class="flex flex-col gap-4">
-                        <p class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px]">Decaid Information</p>
-                        ${appInfoDetails}
-                    </div>
-                </div>
-            </div>
-        </div>
-    `;
 }
 
 // Render general settings
@@ -7893,7 +7871,9 @@ function getCategoryTitle(category) {
         case 'rea': return 'Decaid Settings';
         case 'steam': return 'Steam Settings';
         case 'hotwater': return 'Hot Water Settings';
-        case 'watertank': return 'Water Tank Settings';
+        case 'watertank': return 'Water tank and refill kit';
+        case 'firmware': return 'Updates';
+        case 'sounds': return 'Sounds';
         case 'flush': return 'Flush Settings';
         case 'de1': return 'DE1 Settings';
         case 'fanthreshold': return 'Fan Threshold Settings';
@@ -9041,10 +9021,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
         // One POST holds the NDJSON stream open for the whole update, so a second
         // click (e.g. after navigating away and back, which re-renders a button
         // enabled) would only earn a 409 from the endpoint.
-        if (firmwareUploadInFlight) {
-            ui.showToast(getTranslation('A firmware update is already in progress'), 4000, 'info');
-            return;
-        }
+        if (refuseWhileUpdating()) return;
         onBeforeStart?.();
         firmwareOperationSource = source;
         // The manual card is the catalog flow's own Upload/Select File button's
@@ -9144,6 +9121,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
         cancelLanded.catch(() => {});
 
         firmwareUploadInFlight = true;
+        refreshUpdateButtons();
         firmwareCancelRequested = false;
         firmwarePercentKnown = false;
         firmwareCancelling = false;
@@ -9239,6 +9217,8 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
             onError?.(error);
         } finally {
             firmwareUploadInFlight = false;
+            if (settingsCache.firmwareCheck) settingsCache.firmwareCheck.operationState = 'idle';
+            refreshUpdateButtons();
             firmwareOperationSource = null;
             const manualSectionEl = document.getElementById('firmware-manual-upload-section');
             if (manualSectionEl) manualSectionEl.style.display = '';
@@ -9375,10 +9355,10 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
     };
 
     window.updateSkin = async function() {
-        // The button is the progress indicator: this call installs a newer skin
-        // and then reloads, so a toast that outlives the page is wasted.
-        const btn = document.getElementById('skinUpdateBtn');
-        if (btn) { btn.disabled = true; btn.textContent = getTranslation('Updating'); }
+        if (refuseWhileUpdating()) return;
+        skinUpdateInFlight = true;
+        let reloading = false;
+        refreshUpdateButtons();
         try {
             // Decaid checks the configured sources AND installs what is eligible.
             // It reports no per-skin outcome (just "completed", or a 500 with a
@@ -9393,6 +9373,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
             // the new files are on disk but this page is still the old bundle.
             if (diskVersion && diskVersion !== APP_VERSION) {
                 ui.showToast(`New version v${diskVersion} downloaded. Reloading...`, 2000, 'success');
+                reloading = true;
                 setTimeout(() => window.location.reload(), 2000);
             } else if (changed.length) {
                 // Names and numbers stay outside the translated key.
@@ -9413,9 +9394,10 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
             // where the same check runs with no token.
             ui.showToast(skinUpdateFailureText(error, getTranslation), 6000, 'error');
         } finally {
-            // A re-render or the reload replaces the button; only restore the one
-            // still on the page.
-            if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = getTranslation('Update'); }
+            if (!reloading) {
+                skinUpdateInFlight = false;
+                refreshUpdateButtons();
+            }
         }
     };
     window.commitNumericInput = function(input, apply) {
@@ -10047,7 +10029,7 @@ function handleDisplayState(data) {
     // fighting the user's own toggle taps.
     const wakeLockToggle = document.getElementById('wake-lock-toggle');
     if (wakeLockToggle && data.wakeLockOverride !== undefined) {
-        wakeLockToggle.checked = data.wakeLockOverride;
+        wakeLockToggle.checked = keepsScreenOn(data.wakeLockOverride);
         localStorage.setItem('wakeLockEnabled', data.wakeLockOverride.toString());
     }
 }
@@ -10235,6 +10217,8 @@ window.handleTouchSoundToggle = function(enabled) {
 
 window.handleWakeLockToggle = async function(enabled) {
     try {
+        await setReaSettings({ keepAwake: enabled });
+        if (settingsCache.rea) settingsCache.rea.keepAwake = enabled;
         if (enabled) {
             await enableWakeLock();
             localStorage.setItem('wakeLockEnabled', 'true');
@@ -10246,6 +10230,8 @@ window.handleWakeLockToggle = async function(enabled) {
         }
     } catch (error) {
         console.error('Error toggling wake lock:', error);
+        const toggle = document.getElementById('wake-lock-toggle');
+        if (toggle) toggle.checked = keepsScreenOn(displayStateCache?.wakeLockOverride ?? isWakeLockEnabled());
         ui.showToast('Failed to toggle wake lock', 5000, 'error');
     }
 };

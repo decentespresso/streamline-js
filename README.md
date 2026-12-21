@@ -616,7 +616,7 @@ panels to resize them. **SAVE** and **CANCEL** sit at the top right.
 ![The settings screen with the help overlay showing](docs/media/settings-help.jpg)
 
 ### 1. Quick Adjustments
-Sub-pages for **Steam**, **Hot Water**, **Water Tank**, **Flush** and
+Sub-pages for **Steam**, **Hot Water**, **Flush**, **Water tank and refill kit** and
 **Advanced Brewing Settings**, which includes **Shot control**.
 
 The two **Look-ahead** settings under Shot control are worth understanding if your shots stop slightly early or late:
@@ -664,7 +664,7 @@ in a dialog with a close (×) button. If the page cannot be shown there, **Open 
 place of the skin: the kiosk leaves Streamline until you navigate back.
 
 ### 3. Calibration
-Sub-pages for **Default load settings**, **Refill Kit**, **Voltage**, **Fan**, **Steam**
+Sub-pages for **Default load settings**, **Voltage**, **Fan**, **Steam**
 (steam-heater on/off toggle and temperature), **Sensor Calibration** (temperature and
 pressure, corrected against your own reference measurement — the page previews the result before it
 writes, because the firmware folds each write into the value it already holds) and — on Bengle machines only — **Load Cells**, which walks through a
@@ -715,7 +715,7 @@ button to the header (§7). Requires `dye2.reaplugin` installed in Decaid.
 ### 9. Application Settings
 A group of sub-pages: **Decaid Settings**, **Brightness**, **Wake Lock**,
 **Display Size**, **Temperature**, **Screen Saver**, **Smart Charging**, **Keyboard Shortcuts**, **Home Assistant** and
-**Enable sounds**.
+**Sounds**.
 
 **Smart Charging** manages the tablet battery, with a night-mode schedule.
 
@@ -723,10 +723,14 @@ A group of sub-pages: **Decaid Settings**, **Brightness**, **Wake Lock**,
 **Display size (zoom)** is persisted locally — useful on unusual tablet resolutions.
 **Temperature** switches between °C and °F.
 
-**Enable sounds** — a click on every tap. **Off by default.** The sound is de1app's own key click,
+**Wake Lock** keeps the tablet screen on, and changes Decaid's own keep-awake setting to match. The
+screen still dims when the machine sleeps. Turned off, the tablet may switch its screen off while the
+machine sleeps.
+
+**Sounds** — **Enable sounds** plays a click on every tap. **Off by default.** The sound is de1app's own key click,
 so a tap in Streamline sounds like a tap in de1app. Controls click; labels and readouts do not.
 
-![The Enable sounds switch, off by default](docs/media/enable-sounds.jpg)
+![The Sounds page, with Enable sounds off by default](docs/media/enable-sounds.jpg)
 
 #### Screen Saver
 
@@ -751,8 +755,12 @@ They do not change sleep timing or the image cycle.
 > again 46 ms later because hiding the overlay also sent a wake command.
 
 ### 10. Updates
-**Firmware Update** — the machine's **DE1 firmware**. Decaid's own update lives on the **Decaid
-Settings** page under Application Settings (§9); the two used to share one page.
+One page for everything that updates: **Decaid**, the **Skin** and the **DE1 firmware**. Only one
+update runs at a time, because a skin update reloads the page and a Decaid update restarts the app.
+The Decaid update is also on **Decaid Settings** (§9), and the skin update on **Active Skin** (§6).
+
+**Skin** — the version of the active skin. **Update** checks every installed skin and installs any
+newer version.
 
 **DE1 firmware**
 
@@ -765,7 +773,7 @@ Settings** page under Application Settings (§9); the two used to share one page
 - **Manual upload** — pick a firmware file yourself, then press **Upload**. A progress bar and a
   **Cancel** button appear while it runs.
 
-**Decaid** (Application Settings → Decaid Settings)
+**Decaid**
 
 - **Version and source** — version, build number, build time, branch, and commit.
 - **Check for Updates** — also runs on its own when you open the page. The button is hidden once

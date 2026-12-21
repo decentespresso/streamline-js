@@ -122,3 +122,32 @@ test('sleepTransition sees a wake through a disconnect during sleep', () => {
     assert.equal(sleepTransition(null, 'sleeping'), 'sleep');
     assert.equal(sleepTransition(null, 'idle'), null);
 });
+
+test('the Wake Lock switch also sets the Decaid keep-awake setting, and falls back when that fails', async () => {
+    const { readFileSync } = await import('node:fs');
+    const source = readFileSync(new URL('../src/settings/settings.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const slice = (start, end) => {
+        const from = source.indexOf(start);
+        assert.notEqual(from, -1, start);
+        return source.slice(from, source.indexOf(end, from) + end.length);
+    };
+    const code = slice('function keepsScreenOn(', '\n}\n') + slice('window.handleWakeLockToggle = ', '\n};\n');
+    const run = async (enabled, failSave) => {
+        const calls = [];
+        const window = {};
+        const toggle = { checked: enabled };
+        const settingsCache = { rea: { keepAwake: true } };
+        new Function('window', 'settingsCache', 'displayStateCache', 'isWakeLockEnabled', 'setReaSettings', 'enableWakeLock',
+            'disableWakeLock', 'localStorage', 'ui', 'getTranslation', 'document', 'console', code)(
+            window, settingsCache, { wakeLockOverride: true }, () => true,
+            async (values) => { if (failSave) throw new Error('offline'); calls.push(values); },
+            async () => calls.push('lock'), async () => calls.push('release'),
+            { setItem() {} }, { showToast() {} }, (text) => text, { getElementById: () => toggle }, { error() {} });
+        await window.handleWakeLockToggle(enabled);
+        return { calls, toggle, keepAwake: settingsCache.rea.keepAwake };
+    };
+
+    assert.deepEqual(await run(false, false), { calls: [{ keepAwake: false }, 'release'], toggle: { checked: false }, keepAwake: false });
+    assert.deepEqual(await run(true, false), { calls: [{ keepAwake: true }, 'lock'], toggle: { checked: true }, keepAwake: true });
+    assert.deepEqual(await run(false, true), { calls: [], toggle: { checked: true }, keepAwake: true });
+});

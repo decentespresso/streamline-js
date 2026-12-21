@@ -15,7 +15,7 @@ import { observeSelects } from '../modules/custom-select.js';
 import { observeCelsiusLabels } from './celsius-label.js';
 import { getTempUnit } from '../modules/units.js';
 
-// [name, category, bengleOnly?] tuples for the pre-legacy-load nav and search,
+// [name, category, bengleOnly, keywords] tuples for the pre-legacy-load nav and search,
 // derived from the canonical tree (settings-tree.js) so the two can't drift —
 // name matches what translatePage() will show: i18nKey when set, else the
 // (prefix-stripped) name, since data-i18n-key is what actually drives the text.
@@ -25,7 +25,7 @@ const SETTINGS_TREE = Object.freeze(
         Object.freeze(category.subcategories.map(sub => {
             const prefix = sub.name.match(/^(\d+\.\s*)/)?.[0] || '';
             const name = prefix + (sub.i18nKey || sub.name.slice(prefix.length));
-            return Object.freeze(sub.bengleOnly ? [name, sub.settingsCategory, true] : [name, sub.settingsCategory]);
+            return Object.freeze([name, sub.settingsCategory, Boolean(sub.bengleOnly), sub.keywords || '']);
         }))
     ]))
 );
@@ -192,12 +192,13 @@ function renderSearchResults(searchTerm) {
         const mainSourceLabel = mainButton?.querySelector('span')?.dataset.i18nKey || mainCategory;
         const mainMatches = mainLabel.toLocaleLowerCase().includes(term)
             || mainSourceLabel.toLocaleLowerCase().includes(term);
-        availableSubcategories(mainCategory).forEach(([name, category]) => {
+        availableSubcategories(mainCategory).forEach(([name, category, , keywords]) => {
             const sourceLabel = name.replace(/^\d+\.\s*/, '');
             const label = getTranslation(sourceLabel);
             if (!mainMatches
                 && !sourceLabel.toLocaleLowerCase().includes(term)
-                && !label.toLocaleLowerCase().includes(term)) return;
+                && !label.toLocaleLowerCase().includes(term)
+                && !`${keywords} ${getTranslation(keywords)}`.toLocaleLowerCase().includes(term)) return;
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'settings-search-result w-full text-left px-4 py-3 rounded-lg text-[24px] text-[var(--text-primary)] hover:bg-[#2c4a7a] hover:text-white flex items-center gap-[10px]';

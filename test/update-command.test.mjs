@@ -61,7 +61,7 @@ test('update commands reject an unavailable socket', () => {
 
 const settingsSource = readFileSync(new URL('../src/settings/settings.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const settingsStart = settingsSource.indexOf('function initAppUpdateSection() {');
-const settingsEnd = settingsSource.indexOf('\n\n// Render updates settings', settingsStart);
+const settingsEnd = settingsSource.indexOf('\n\n// Render general settings', settingsStart);
 assert.notEqual(settingsStart, -1);
 assert.notEqual(settingsEnd, -1);
 const initSource = settingsSource.slice(settingsStart, settingsEnd);
@@ -71,7 +71,7 @@ const loadInit = () => {
     const commands = [];
     const toasts = [];
     const window = {};
-    const state = { failSend: false, onData: null, onOpen: null };
+    const state = { blocked: false, failSend: false, onData: null, onOpen: null };
     const connectUpdateWebSocket = (dataHandler, openHandler) => {
         state.onData = dataHandler;
         state.onOpen = openHandler;
@@ -82,13 +82,13 @@ const loadInit = () => {
     };
     new Function(
         'window', 'settingsCache', 'sendUpdateCommand', 'connectUpdateWebSocket',
-        'ui', 'document', 'renderAppUpdateBlock',
+        'ui', 'refuseWhileUpdating', 'refreshUpdateButtons',
         `${initSource}\ninitAppUpdateSection();`,
     )(
         window, settingsCache, sendUpdateCommand, connectUpdateWebSocket,
         { showToast: (...args) => toasts.push(args) },
-        { getElementById: () => null },
-        () => '',
+        () => state.blocked,
+        () => {},
     );
     return { settingsCache, commands, toasts, window, state };
 };
@@ -114,6 +114,16 @@ test('install reports a socket that is not there', () => {
     assert.deepEqual(toasts, [['Update WebSocket is not connected', 5000, 'error']]);
 });
 
+test('install sends nothing while another update is running', () => {
+    const { commands, window, state } = loadInit();
+    state.blocked = true;
+    window.installAppUpdate();
+    assert.deepEqual(commands, []);
+    state.blocked = false;
+    window.installAppUpdate();
+    assert.deepEqual(commands, [{ command: 'install' }]);
+});
+
 test('a command-level error reply is surfaced with its url', () => {
     const { toasts, state } = loadInit();
     state.onData({ error: 'In-app install is not supported on this platform', url: 'https://example/releases' });
@@ -128,7 +138,7 @@ test('a command-level error reply is surfaced with its url', () => {
 // available" badge and deliberately no "Up to date" one -- see
 // appUpdateAvailability for why its payload cannot support that claim.
 
-const blockStart = settingsSource.indexOf('function renderAppUpdateBlock(state) {');
+const blockStart = settingsSource.indexOf('function renderAppUpdateBlock(state, ');
 assert.notEqual(blockStart, -1, 'renderAppUpdateBlock not found in settings.js');
 const blockEnd = settingsSource.indexOf('\n}\n', blockStart) + 3;
 
