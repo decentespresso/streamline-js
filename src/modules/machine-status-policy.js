@@ -37,6 +37,16 @@ export function isActionTailSubstate(substate) {
     return TAIL_SUBSTATES.includes(substate);
 }
 
+const READY_STATES = ['idle', 'schedIdle'];
+
+export function isHeatingState(state, substate) {
+    return state === 'heating' || (READY_STATES.includes(state) && substate === 'preparingForShot');
+}
+
+export function isMachineRunning(state) {
+    return !READY_STATES.includes(state) && state !== 'sleeping' && state !== 'error';
+}
+
 const MACHINE_ERROR_KEYS = {
     errorNoAC: 'Turn on the front switch',
     errorBootFill: 'Please add water',

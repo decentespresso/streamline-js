@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { resolveStatusStateKey, machineErrorLabel, isActionTailSubstate, offerRefillRetry, hotWaterStopsAtWeight } from '../src/modules/machine-status-policy.js';
+import { resolveStatusStateKey, machineErrorLabel, isActionTailSubstate, offerRefillRetry, hotWaterStopsAtWeight, isHeatingState, isMachineRunning } from '../src/modules/machine-status-policy.js';
 
 // Recorded [status, substate] frames. app.js builds the status from the MachineState
 // and never appends the filler `idle` substate, so the substate arrives separately.
@@ -102,4 +102,15 @@ test('a machine error names its fix, or its code when there is no known fix', ()
     for (const substate of ['idle', '', undefined]) {
         assert.deepEqual(machineErrorLabel(substate), { key: 'Machine error', code: '' }, String(substate));
     }
+});
+
+test('a scheduled wake heats and rests like idle', () => {
+    for (const state of ['idle', 'schedIdle']) {
+        assert.equal(isHeatingState(state, 'preparingForShot'), true, state);
+        assert.equal(isHeatingState(state, 'idle'), false, state);
+        assert.equal(isMachineRunning(state), false, state);
+    }
+    assert.equal(isHeatingState('espresso', 'preparingForShot'), false);
+    for (const state of ['espresso', 'steam', 'flush', 'descaling']) assert.equal(isMachineRunning(state), true, state);
+    for (const state of ['sleeping', 'error']) assert.equal(isMachineRunning(state), false, state);
 });

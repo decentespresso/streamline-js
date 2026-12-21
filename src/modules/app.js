@@ -5,7 +5,7 @@ import * as ui from './ui.js';
 import { paintShotStrip } from './plugin-shot-strip.js';
 import { initI18n, getTranslation, fitTelemetry } from './i18n.js';
 import { settingsReady } from './settingsSync.js';
-import { hotWaterStopsAtWeight } from './machine-status-policy.js';
+import { hotWaterStopsAtWeight, isHeatingState, isMachineRunning } from './machine-status-policy.js';
 import { initUnits, formatTemp, fromDisplayTemp } from './units.js';
 import * as history from './history.js';
 import { shouldReloadForLatestShot } from './history-pager.js';
@@ -719,10 +719,6 @@ function resetDataTimeout() {
     }, 5000); // 5-second timeout
 }
 
-function isHeatingState(state, substate) {
-    return state === MachineState.HEATING || (state === MachineState.IDLE && substate === 'preparingForShot');
-}
-
 // Records the estimate only — handleData does the painting.
 function handleTimeToReadyData(data) {
     ttrHeating = readTimeToReadyFrame(data, Date.now(), ttrHeating);
@@ -890,6 +886,7 @@ function handleData(data) {
     resetDataTimeout(); // Reset the timer every time data is received.
 
     const { state, substate } = data.state;
+    if (previousState.state !== state || previousState.substate !== substate) logger.audit(`machine: ${state}/${substate}`);
     // A shot ending, a wake or a flush finishing is when the workflow most likely
     // moved; Decaid has no workflow socket, so read it on the state change too.
     if (previousState.state && previousState.state !== state) refreshWorkflowTilesSoon();
@@ -1055,14 +1052,11 @@ function handleData(data) {
 
     previousState = data.state; // Update previous state
 
-    // Update GHC stop button opacity: active (not idle/sleeping/error) = fully opaque
-    const isActiveState = state !== MachineState.IDLE &&
-                          state !== MachineState.SLEEPING &&
-                          state !== MachineState.ERROR;
+    const isActiveState = isMachineRunning(state);
     // Using the machine from its own buttons counts as interaction for eco
     // steam -- without this, a steam pulled from the GHC leaves the tablet
     // untouched and the boiler drops as if the machine had sat idle.
-    if (isActiveState) noteEcoSteamActivity();
+    if (isActiveState || state === MachineState.SCHED_IDLE) noteEcoSteamActivity();
     // The running profile step, resolved once. The active record follows favourite
     // switches; the chart's profile is only set on page load.
     const activeStep = (profileManager.getActiveProfileRecord()?.profile ?? chart.getCurrentProfile())

@@ -47,6 +47,7 @@ export const MachineState = {
     BOOTING: 'booting',
     BUSY: 'busy',
     IDLE: 'idle',
+    SCHED_IDLE: 'schedIdle',
     SLEEPING: 'sleeping',
     HEATING: 'heating',
     PREHEATING: 'preheating',
