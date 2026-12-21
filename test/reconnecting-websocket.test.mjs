@@ -261,7 +261,7 @@ test('RECONNECT_POLICY: classes use the library option names and cap the critica
 test('api.js: every ReconnectingWebSocket takes a RECONNECT_POLICY class; the dead reload block is gone', () => {
     const api = fs.readFileSync(new URL('../src/modules/api.js', import.meta.url), 'utf8');
     const starts = [...api.matchAll(/new ReconnectingWebSocket\(/g)];
-    assert.ok(starts.length >= 14);
+    assert.ok(starts.length >= 13);
     for (const m of starts) {
         assert.match(api.slice(m.index, m.index + 400), /\.\.\.RECONNECT_POLICY\.(critical|standard|background)/);
     }

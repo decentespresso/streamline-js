@@ -1,7 +1,7 @@
 // Settings > Connections. Machine and Scale still render from the legacy module; the
 // Grinder page lives here and is laid out like the Scale page (settings.js
 // renderBluetoothScaleSettings / renderSingleDeviceList): same header, device cards,
-// preferred switch and setting rows.
+// and preferred switch.
 
 import {
     getGrinderDevices, getGrinderInfo, getReaSettings, setReaSettings, scanForDevices,
@@ -9,9 +9,7 @@ import {
 } from '../../modules/api.js';
 import { getTranslation, translatePage } from '../../modules/i18n.js';
 import { logger } from '../../modules/logger.js';
-import { canSendGrind } from '../../modules/grinder-sync.js';
 import { deviceSurfaceUrl } from '../../modules/plugin-surfaces.js';
-import { getGrinderSync, setGrinderSync } from '../../modules/grinder-runtime.js';
 import { openPageOverlay, closePluginOverlay, isPluginOverlayOpen } from '../../modules/plugin-overlay.js';
 import * as ui from '../../modules/ui.js';
 
@@ -21,28 +19,13 @@ const POLL_MS = 3000;
 
 const esc = text => String(text ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const OUTLINE_BTN = 'border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] h-[62px] rounded-[67.5px] border text-[24px] transition-colors duration-200 hover:bg-[var(--button-primary-bg)] hover:text-white';
-const HEADING = "font-semibold not-italic text-[var(--mimoja-blue-v2)] text-[30px] leading-[1.2]";
-const BODY = "font-normal leading-[1.4] not-italic text-[var(--text-primary)] text-[24px]";
-const HR = '<hr class="border-t border-[var(--border-primary)] w-full" />';
 
-// The Scale page's switch, at its two sizes.
-function switchControl(attr, checked, { big = false, enabled = true } = {}) {
-    const [w, h, knob, left, shift] = big ? [100, 50, 40, 5, 46] : [72, 36, 28, 4, 36];
-    return `<label class="relative flex items-center ${enabled ? 'cursor-pointer' : 'opacity-40'} flex-shrink-0 w-[${w}px] h-[${h}px]">
-        <input type="checkbox" class="sr-only peer" ${attr} ${checked ? 'checked' : ''} ${enabled ? '' : 'disabled'}>
+function switchControl(attr, checked) {
+    return `<label class="relative flex items-center cursor-pointer flex-shrink-0 w-[72px] h-[36px]">
+        <input type="checkbox" class="sr-only peer" ${attr} ${checked ? 'checked' : ''}>
         <div class="absolute inset-0 rounded-full border-2 transition-colors duration-200 bg-[var(--toggle-off-bg)] border-[var(--toggle-off-border)] peer-checked:bg-[var(--button-primary-bg)] peer-checked:border-[var(--button-primary-bg)]"></div>
-        <div class="absolute top-1/2 left-[${left}px] -translate-y-1/2 peer-checked:translate-x-[${shift}px] size-[${knob}px] rounded-full transition-[transform,background-color] duration-200 bg-[var(--toggle-off-knob)] peer-checked:bg-white"></div>
+        <div class="absolute top-1/2 left-[4px] -translate-y-1/2 peer-checked:translate-x-[36px] size-[28px] rounded-full transition-[transform,background-color] duration-200 bg-[var(--toggle-off-knob)] peer-checked:bg-white"></div>
     </label>`;
-}
-
-function settingRow(name, title, text, on, enabled) {
-    return `<div class="flex flex-col gap-[30px] w-full">
-        <div class="flex items-center justify-between gap-[24px] w-full">
-            <p class="${HEADING}" data-i18n-key="${title}">${title}</p>
-            ${switchControl(`data-sync="${name}"`, on, { big: true, enabled })}
-        </div>
-        <p class="${BODY} w-full" data-i18n-key="${text}">${text}</p>
-    </div>`;
 }
 
 function deviceCard(device, preferred, info) {
@@ -96,8 +79,6 @@ function surfaceLinks(info) {
 }
 
 function view({ devices, info, preferred, scanning }) {
-    const connected = devices.some(d => d.state === 'connected' && d.available !== false);
-    const canSend = connected && canSendGrind(info);
     const list = devices.length
         ? devices.map(d => deviceCard(d, preferred, info)).join('')
         : `<div class="flex items-center gap-[16px] w-full bg-[var(--box-color)] border border-[var(--profile-button-outline-color)] rounded-[18px] px-[28px] py-[24px] opacity-60">
@@ -116,10 +97,6 @@ function view({ devices, info, preferred, scanning }) {
             </div>
             <div class="w-full">${list}</div>
         </div>
-        ${HR}
-        ${settingRow('follow', 'Follow Grinder', 'Grind tile follows the grinder.', getGrinderSync('follow'), true)}
-        ${HR}
-        ${settingRow('send', 'Send Grind', canSend ? 'Grind tile sets the grinder.' : 'Needs a settable grinder.', getGrinderSync('send'), canSend || getGrinderSync('send'))}
         <div class="w-full flex justify-center pt-[8px]">
             <a href="${DOCS_URL}" class="text-[#959595] hover:text-[var(--mimoja-blue-v2)] text-[20px] underline underline-offset-4 transition-colors duration-200" data-i18n-key="Learn more about Grinder Plugins">Learn more about Grinder Plugins</a>
         </div>
@@ -160,10 +137,6 @@ async function mountGrinder(container) {
 
     const onChange = async event => {
         const input = event.target;
-        if (input.dataset.sync) {
-            setGrinderSync(input.dataset.sync, input.checked);
-            return render();
-        }
         if (input.dataset.prefer !== undefined) {
             try { await setReaSettings({ preferredGrinderDeviceId: input.checked ? input.dataset.prefer : null }); }
             catch (error) { logger.warn('Could not save the preferred grinder:', error); toast('Could not save', 3000, 'error'); }

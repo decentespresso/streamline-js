@@ -333,7 +333,7 @@ user's own edit of the tile would: the workflow's `grinderSetting` and the activ
 device wins, but only on a change, so a value the user then types stays until the device moves again. `value` is
 a number, held to the same 0–9999 limits as `set`. One plugin per tile, first wins. Send a new `skin` answer (or a
 `live` push) when the reading changes. It does not write to the device; for a motorised grinder that is the
-plugin's own job. Recipe-wins sync is not supported.
+plugin's own job. [grinders.md](grinders.md#follow-and-send) has the whole recipe for both directions, with code to copy.
 
 ## Menu items
 

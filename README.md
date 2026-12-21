@@ -647,17 +647,13 @@ Each known device shows its ID, a **Preferred** toggle, its availability, and **
 behind the blocked-start behaviour described in §8.
 
 **Grinder.** Laid out like the Scale page. A grinder reaches the skin through its own Decaid
-plugin — with none installed the page says so and offers **Search**. Two switches decide how the
-**Grind** tile and the grinder talk to each other:
-
-| Switch | What it does |
-|---|---|
-| **Follow Grinder** | The Grind tile shows what the grinder is set to |
-| **Send Grind** | The Grind tile sets the grinder. Only available on a grinder that accepts settings |
+plugin — with none installed the page says so and offers **Search**. Whether the **Grind** tile follows
+the grinder, or sets it, is the plugin's choice: look in the plugin's own settings.
 
 ![Grinder settings, with no grinder plugin installed](docs/media/grinder-settings.jpg)
 
-See [docs/grinders.md](docs/grinders.md) for the plugin side.
+See [docs/grinders.md](docs/grinders.md) for the plugin side. Writing a grinder plugin? It has the
+recipe for both directions, with code to copy.
 
 The buttons a grinder plugin offers on its card (its settings or diagnostics page) open the page
 in a dialog with a close (×) button. If the page cannot be shown there, **Open anyway** opens it in

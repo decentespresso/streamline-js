@@ -26,7 +26,7 @@ import { logger } from './logger.js';
  * `stableAfterMs` before its backoff resets, so a flapping link keeps backing off.
  *  - critical:   machine snapshot + devices (a retry is what recovers the dashboard).
  *  - standard:   scale, shot settings, water levels, shot state, display, time-to-ready.
- *  - background: grinder, sensor, profileGenerated, update, plugin push.
+ *  - background: sensor, profileGenerated, update, plugin push.
  */
 export const RECONNECT_POLICY = Object.freeze({
     critical: Object.freeze({ reconnectInterval: 2000, reconnectDecay: 1.5, maxReconnectInterval: 10000, reconnectJitter: 0.3, stableAfterMs: 5000 }),

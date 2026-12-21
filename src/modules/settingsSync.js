@@ -57,10 +57,6 @@ export const SYNCED_KEYS = [
     'waterTankUnit',
     'waterRefillLevel',
     'keyboardBindings',
-    // Settings > Connections > Grinder: whether the Grind tile follows the
-    // grinder and whether it may set it (src/modules/grinder-runtime.js).
-    'grinder-follow',
-    'grinder-send',
     'streamline.steamStopMode',
     'streamline.steamStopModeFallback',
     'streamline.cupWarmerTarget',

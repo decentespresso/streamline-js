@@ -17,7 +17,7 @@ import { writeSettingsLocation } from '../settings/settings-location.js';
 import { initWaterTankSocket } from './waterTank.js';
 import { logger } from './logger.js';
 import { endPerfShot, initPerfProbe, measure, startPerfShot } from './perf-probe.js';
-import { workflowGrindStep, workflowGrindRange } from './grinder-sync.js';
+import { workflowGrindStep, workflowGrindRange } from './grinder-step.js';
 import { isDye2Enabled } from './dye2-enabled.js';
 import { deriveScreensaverAction, isMachineAsleep, isScreensaverSuppressed } from './screensaver-policy.js';
 import { createMachineLinkWatcher, machineFromDevicesPayload } from './machine-link.js';
@@ -2418,8 +2418,8 @@ async function initMainPageOnce() {
         // Plugin-declared dashboard surfaces; a no-op when no plugin answers `skin`.
         import('./plugin-surfaces-ui.js').then(m => m.initPluginSurfaces())
             .catch(error => logger.warn('Plugin surfaces failed to start:', error));
-        import('./grinder-runtime.js').then(m => m.initGrinderSync())
-            .catch(error => logger.warn('Grinder sync failed to start:', error));
+        import('./grinder-runtime.js').then(m => m.initGrinderStep())
+            .catch(error => logger.warn('Grinder step failed to start:', error));
         mainPageInitialized = true;
         logger.info('initMainPageOnce: finished.');
         return workflow;

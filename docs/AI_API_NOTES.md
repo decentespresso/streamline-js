@@ -42,7 +42,7 @@ Reconnect timing comes from `RECONNECT_POLICY` in `socket-slot.js`; spread a cla
 
 - `critical` (machine snapshot, devices): 2 s base, 10 s cap.
 - `standard` (scale, shot settings, water levels, shot state, display, time-to-ready): 3 s base, 30 s cap.
-- `background` (grinder, sensor, profileGenerated, update, plugin push): 5 s base, 30 s cap (the plugin push sockets override the cap to 60 s, their previous value).
+- `background` (sensor, profileGenerated, update, plugin push): 5 s base, 30 s cap (the plugin push sockets override the cap to 60 s, their previous value).
 
 All use 0.3 downward jitter and `stableAfterMs: 5000` (vendored-library options: the backoff counter resets only after a socket stayed open that long, so an open-then-drop flap keeps backing off). Machine power-on recovery does not rely on the backoff: `onLinkUp` -> `resyncMachineSockets` opens fresh instances.
 

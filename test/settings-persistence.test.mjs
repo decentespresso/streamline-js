@@ -498,15 +498,6 @@ test('the theme toggle persists a user change only', () => {
 
 
 // ── Settings-page toggles that used to live only on the device ───────────────
-test('the Grinder page sync toggles are mirrored to KV', () => {
-    // Keys come from grinder-runtime.js; assert against the source so renaming
-    // one there without updating SYNCED_KEYS fails here instead of in the field.
-    const runtime = readFileSync(new URL('../src/modules/grinder-runtime.js', import.meta.url), 'utf8');
-    const keys = [...(runtime.match(/const KEYS = \{([^}]*)\}/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map(m => m[1]);
-    assert.deepEqual(keys, ['grinder-follow', 'grinder-send']);
-    for (const key of keys) assert.ok(SYNCED_KEYS.includes(key), `${key} is not mirrored to KV`);
-});
-
 // ── Key families: preferences whose key carries an id ────────────────────────
 test('a family key is mirrored, a near-miss is not', () => {
     const { storage, proto } = makeStorage();

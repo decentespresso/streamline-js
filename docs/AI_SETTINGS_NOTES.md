@@ -43,7 +43,7 @@ It owns:
 Current partial-extraction modules are:
 
 - `src/settings/categories/maintenance.js`
-- `src/settings/categories/connections.js` (the Grinder page; Machine and Scale fall through to the legacy bridge)
+- `src/settings/categories/connections.js` (the Grinder page; Machine and Scale fall through to the legacy bridge). The skin never writes a grinder: follow and send belong to grinder plugins, see `docs/grinders.md`
 
 They can render supported subcategories and delegate the rest to the legacy bridge. Use their mount/cleanup/delegation shape as the model for further extraction.
 
