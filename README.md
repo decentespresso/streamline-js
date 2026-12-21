@@ -672,8 +672,18 @@ the DE1 estimates flow rather than measuring it, and this scales that estimate. 
 a shot doesn't match what is in the cup, this is the setting to adjust, not the Look-ahead settings.
 
 ### 4. Machine
-Sub-pages for **Sleep and Wake** (sleep timeout and wake schedules), **Machine Info**, and — on Bengle machines only — **Cup
+Sub-pages for **Sleep and Wake**, **Machine Info**, and — on Bengle machines only — **Cup
 Warmer** and **Lighting** (LED strip).
+
+**Sleep and Wake** holds everything about sleeping and waking:
+
+| Setting | What it does |
+|---|---|
+| **Sleep timeout** | Minutes of inactivity before the machine sleeps and the screen dims |
+| **Sleep button** | Hold **Sleep** to put the machine to sleep and close Decaid; reopening it wakes the machine. On by default. Only shown inside Decaid 0.9.2 or later |
+| **Wake Lock** | Keeps the tablet screen on, and changes Decaid's own keep-awake setting to match. The screen still dims when the machine sleeps. Turned off, the tablet may switch its screen off while the machine sleeps |
+| **Load Profile on Wake** | Loads a chosen profile when the machine wakes |
+| **Wake Schedules** | Wakes the machine at set times and days |
 
 The machine serial number is on **Machine Info**.
 
@@ -709,7 +719,7 @@ in instead.
 button to the header (§7). Requires `dye2.reaplugin` installed in Decaid.
 
 ### 9. Application Settings
-A group of sub-pages: **Decaid Settings**, **Brightness**, **Wake Lock**,
+A group of sub-pages: **Decaid Settings**, **Brightness**,
 **Display Size**, **Temperature**, **Screen Saver**, **Smart Charging**, **Keyboard Shortcuts**, **Home Assistant** and
 **Sounds**.
 
@@ -718,10 +728,6 @@ A group of sub-pages: **Decaid Settings**, **Brightness**, **Wake Lock**,
 **Decaid Settings** carries Decaid's own build information and its update control — see §10.
 **Display size (zoom)** is persisted locally — useful on unusual tablet resolutions.
 **Temperature** switches between °C and °F.
-
-**Wake Lock** keeps the tablet screen on, and changes Decaid's own keep-awake setting to match. The
-screen still dims when the machine sleeps. Turned off, the tablet may switch its screen off while the
-machine sleeps.
 
 **Sounds** — **Enable sounds** plays a click on every tap. **Off by default.** The sound is de1app's own key click,
 so a tap in Streamline sounds like a tap in de1app. Controls click; labels and readouts do not.

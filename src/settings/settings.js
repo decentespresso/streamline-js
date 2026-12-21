@@ -1122,8 +1122,6 @@ export function renderSettingsContent(category) {
             return renderScreenSaverSettings();
         case 'brightness':
             return renderBrightnessSettings();
-        case 'wakelock':
-            return renderWakeLockSettings();
         case 'sounds':
             return renderSoundSettings();
         case 'wakeschedules':
@@ -2239,14 +2237,6 @@ export function renderScreenSaverSettings() {
     const customBrightness = isCustomSaverBrightness();
     const saverBrightness = customBrightness ? getSaverBrightness() : SAVER_BRIGHTNESS_DEFAULT;
     const showClock = localStorage.getItem('screensaverShowClock') !== 'false';
-    // Sleep-button gesture. Only Decaid builds with exitApp() can honour it, so
-    // the card is absent rather than dead everywhere else (a browser tab, an
-    // older Decaid) -- see canExitApp() in src/modules/ui.js.
-    // Read off globalThis and localStorage directly, like every other preference
-    // in this function: the render is extracted and eval'd DOM-free by
-    // test/screensaver-clock.test.mjs, where the `ui` namespace does not exist.
-    const sleepExitSupported = !!globalThis.__DECENT_HOST__ && typeof globalThis.decentApp?.exitApp === 'function';
-    const sleepExitEnabled = localStorage.getItem('sleepExitEnabled') !== 'false';
     const clockFormat = resolveScreensaverClockFormat(localStorage.getItem('screensaverClockFormat'));
     const clockPosition = resolveScreensaverClockPosition(localStorage.getItem('screensaverClockPosition'));
     const dateFormat = resolveScreensaverDateFormat(localStorage.getItem('screensaverDateFormat'));
@@ -2352,13 +2342,6 @@ export function renderScreenSaverSettings() {
         ...brightnessRows,
     ]);
 
-    const sleepExitSection = !sleepExitSupported ? '' : section('Sleep button', [`
-        <div class="flex items-center justify-between gap-[24px] w-full">
-            <p class="${ROW_LABEL}" data-i18n-key="Hold Sleep to sleep and close the app">Hold Sleep to sleep and close the app</p>
-            ${switchControl(sleepExitEnabled, 'window.setSleepExitEnabled', 'sleep-exit-toggle')}
-        </div>
-        <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="Reopening Decaid wakes the machine.">Reopening Decaid wakes the machine.</p>`]);
-
     const clockSection = section('Clock', [
         toggle('Show date and time', 'Show date and time', showClock, 'window.setScreensaverShowClock', 'screensaver-show-clock'),
         showClock ? select('screensaver-clock-format', 'Clock format', SCREENSAVER_CLOCK_FORMATS, clockFormat, 'window.setScreensaverClockFormat') : '',
@@ -2393,7 +2376,6 @@ export function renderScreenSaverSettings() {
                 ${saverSection}
                 ${imagesSection}
                 ${clockSection}
-                ${sleepExitSection}
             </div>
 
             ${blackSaver ? '' : `
@@ -2579,76 +2561,6 @@ function keepsScreenOn(skinHoldsWakeLock) {
     return Boolean(skinHoldsWakeLock || settingsCache.rea?.keepAwake);
 }
 
-export function renderWakeLockSettings() {
-    const wakeLockEnabled = keepsScreenOn(displayStateCache?.wakeLockOverride ?? isWakeLockEnabled());
-    const wakeProfileEnabled = isWakeProfileEnabled();
-    const wakeProfileId = getWakeProfileId();
-    const profileOptions = renderWakeProfileOptions(wakeProfileId);
-
-    // Settings can be opened before the main page has ever mounted, in which
-    // case profileManager's cache is still empty (it's only populated by
-    // initMainPageOnce). Fetch it now so the dropdown isn't stuck empty.
-    if (Object.keys(availableProfiles).length === 0) {
-        loadWakeProfileOptionsAsync();
-    }
-
-    return `
-        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                <p class="leading-[1.2]" data-i18n-key="Wake Lock Settings">Wake Lock Settings</p>
-            </div>
-            <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="Control screen wake-lock to prevent the display from sleeping during operation.">
-                Control screen wake-lock to prevent the display from sleeping during operation.
-            </p>
-
-            <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
-                <div class="flex flex-col gap-[30px] w-full py-[60px] first:pt-0 last:pb-0">
-                    <div class="flex items-center justify-between gap-[24px] w-full">
-                        <label for="wake-lock-toggle" class="font-semibold leading-[1.2] text-[var(--action-label)] text-[30px]" data-i18n-key="Enable Wake Lock">Enable Wake Lock</label>
-                        <label class="relative flex items-center cursor-pointer flex-shrink-0 w-[100px] h-[50px]">
-                            <input type="checkbox" id="wake-lock-toggle" class="sr-only peer"
-                                   ${wakeLockEnabled ? 'checked' : ''}
-                                   onchange="handleWakeLockToggle(this.checked)">
-                            <div class="absolute inset-0 rounded-full border-2 transition-colors duration-200 bg-[var(--toggle-off-bg)] border-[var(--toggle-off-border)] peer-checked:bg-[var(--button-primary-bg)] peer-checked:border-[var(--button-primary-bg)]"></div>
-                            <div class="absolute top-1/2 left-[5px] -translate-y-1/2 peer-checked:translate-x-[46px] size-[40px] rounded-full transition-[transform,background-color] duration-200 bg-[var(--toggle-off-knob)] peer-checked:bg-white"></div>
-                        </label>
-                    </div>
-                    <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="Keep the screen on while the app is active. It still dims when the machine sleeps.">
-                        Keep the screen on while the app is active. It still dims when the machine sleeps.
-                    </p>
-                </div>
-
-                <div class="flex flex-col gap-[30px] w-full py-[60px] first:pt-0 last:pb-0">
-                    <div class="flex items-center justify-between gap-[24px] w-full">
-                        <label for="wake-profile-toggle" class="font-semibold leading-[1.2] text-[var(--action-label)] text-[30px]" data-i18n-key="Load Profile on Wake">Load Profile on Wake</label>
-                        <label class="relative flex items-center cursor-pointer flex-shrink-0 w-[100px] h-[50px]">
-                            <input type="checkbox" id="wake-profile-toggle" class="sr-only peer"
-                                   ${wakeProfileEnabled ? 'checked' : ''}
-                                   onchange="handleWakeProfileToggle(this.checked)">
-                            <div class="absolute inset-0 rounded-full border-2 transition-colors duration-200 bg-[var(--toggle-off-bg)] border-[var(--toggle-off-border)] peer-checked:bg-[var(--button-primary-bg)] peer-checked:border-[var(--button-primary-bg)]"></div>
-                            <div class="absolute top-1/2 left-[5px] -translate-y-1/2 peer-checked:translate-x-[46px] size-[40px] rounded-full transition-[transform,background-color] duration-200 bg-[var(--toggle-off-knob)] peer-checked:bg-white"></div>
-                        </label>
-                    </div>
-                    <div id="wake-profile-select-row" class="w-full" ${wakeProfileEnabled ? '' : 'hidden'}>
-                        <div class="flex justify-end w-full">
-                            <select id="wake-profile-select"
-                                    class="select select-bordered w-full max-w-xs text-[20px] bg-[var(--presence-input-bg)] text-[var(--presence-input-text)] border-[var(--presence-input-border)]"
-                                    onchange="handleWakeProfileSelect(this.value)">
-                                <option value="" data-i18n-key="Select a profile">Select a profile</option>
-                                ${profileOptions}
-                            </select>
-                        </div>
-                    </div>
-                    <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="Automatically load a chosen profile when the machine wakes from sleep">
-                        Automatically load a chosen profile when the machine wakes from sleep
-                    </p>
-                </div>
-            </div>
-
-        </div>
-    `;
-}
-
 async function loadWakeProfileOptionsAsync() {
     try {
         await loadAvailableProfiles();
@@ -2710,9 +2622,12 @@ async function loadSleepWakeSettingsAsync() {
     if (!container) return;
 
     try {
-        const settings = await getPresenceSettings();
-        const schedules = settings.schedules || [];
-        const keepAwakeRemaining = settings.userPresenceEnabled && settings.keepAwakeUntil
+        const settings = await getPresenceSettings().catch(error => {
+            logger.error('Sleep and Wake: presence settings unavailable:', error);
+            return null;
+        });
+        const schedules = settings?.schedules || [];
+        const keepAwakeRemaining = settings?.userPresenceEnabled && settings.keepAwakeUntil
             ? formatKeepAwakeDuration(Math.ceil((Date.parse(settings.keepAwakeUntil) - Date.now()) / 60000))
             : '';
         const inputClass = 'p-3 rounded-lg border border-[var(--border-color)] bg-[var(--profile-button-background-color)] text-[var(--text-primary)] text-[24px] focus:outline-none focus:ring-2 focus:ring-[var(--mimoja-blue-v2)]';
@@ -2751,7 +2666,44 @@ async function loadSleepWakeSettingsAsync() {
             </div>
         `}).join('');
 
-        const sleepTimeoutRow = `
+        const row = (heading, control, body) => `
+                    <div class="flex flex-col gap-[30px] w-full py-[60px] first:pt-0 last:pb-0">
+                        <div class="flex items-center justify-between gap-[24px] w-full">
+                            ${heading}
+                            ${control}
+                        </div>
+                        ${body}
+                    </div>`;
+        const text = key => `<p class="${bodyClass}" data-i18n-key="${key}">${key}</p>`;
+        const switchRow = (id, name, checked, handler, body) => row(
+            `<label for="${id}" class="${nameClass}" data-i18n-key="${name}">${name}</label>`,
+            toggleSwitch(`id="${id}"`, checked, `${handler}(this.checked)`),
+            body);
+
+        const canCloseApp = !!window.__DECENT_HOST__ && typeof window.decentApp?.exitApp === 'function';
+        const sleepButtonRow = !canCloseApp ? '' : switchRow('sleep-exit-toggle', 'Sleep button',
+            localStorage.getItem('sleepExitEnabled') !== 'false', 'setSleepExitEnabled',
+            `<p class="${bodyClass}"><span data-i18n-key="Hold Sleep to sleep and close the app">Hold Sleep to sleep and close the app</span>${/。$/.test(getTranslation('Reopening Decaid wakes the machine.')) ? '。' : '. '}<span data-i18n-key="Reopening Decaid wakes the machine.">Reopening Decaid wakes the machine.</span></p>`);
+
+        const wakeLockRow = switchRow('wake-lock-toggle', 'Wake Lock',
+            keepsScreenOn(displayStateCache?.wakeLockOverride ?? isWakeLockEnabled()), 'handleWakeLockToggle',
+            text('Keep the screen on while the app is active. It still dims when the machine sleeps.'));
+
+        const wakeProfileEnabled = isWakeProfileEnabled();
+        if (Object.keys(availableProfiles).length === 0) loadWakeProfileOptionsAsync();
+        const wakeProfileRow = switchRow('wake-profile-toggle', 'Load Profile on Wake', wakeProfileEnabled, 'handleWakeProfileToggle', `
+                        ${text('Automatically load a chosen profile when the machine wakes from sleep')}
+                        <div id="wake-profile-select-row" class="w-full" ${wakeProfileEnabled ? '' : 'hidden'}>
+                            <select id="wake-profile-select" aria-label="Load Profile on Wake"
+                                    class="select select-bordered w-full max-w-xs text-[20px] bg-[var(--presence-input-bg)] text-[var(--presence-input-text)] border-[var(--presence-input-border)]"
+                                    onchange="handleWakeProfileSelect(this.value)">
+                                <option value="" data-i18n-key="Select a profile">Select a profile</option>
+                                ${renderWakeProfileOptions(getWakeProfileId())}
+                            </select>
+                        </div>`);
+
+        const sleepTimeoutRow = !settings ? `
+                    <p class="${bodyClass} pb-[60px]" data-i18n-key="Failed to load settings">Failed to load settings</p>` : `
                     <div class="flex flex-col gap-[30px] w-full py-[60px] first:pt-0 last:pb-0">
                         <div class="flex items-center justify-between gap-[24px] w-full">
                             <label for="presence-enabled-toggle" class="${nameClass}" data-i18n-key="Sleep timeout">Sleep timeout</label>
@@ -2775,7 +2727,7 @@ async function loadSleepWakeSettingsAsync() {
                             Minutes of inactivity before the machine sleeps and the screen dims
                         </p>
                     </div>`;
-        const scheduleRows = `
+        const scheduleRows = !settings ? '' : `
                     <div class="flex flex-col gap-[30px] w-full py-[60px] first:pt-0 last:pb-0">
                         <div class="flex items-center justify-between gap-[24px] w-full">
                             <h2 class="${nameClass}" data-i18n-key="Wake Schedules">Wake Schedules</h2>
@@ -2799,6 +2751,9 @@ async function loadSleepWakeSettingsAsync() {
 
                 <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
                     ${sleepTimeoutRow}
+                    ${sleepButtonRow}
+                    ${wakeLockRow}
+                    ${wakeProfileRow}
                     ${scheduleRows}
                 </div>
 
@@ -10278,7 +10233,7 @@ window.handleSaveSchedule = async function() {
         document.querySelectorAll('#add-schedule-modal input[type="checkbox"]').forEach(cb => cb.checked = false);
 
         document.getElementById('add-schedule-modal').close();
-        updateSettingsContentArea('wakeschedules');
+        await loadSleepWakeSettingsAsync();
     } catch (error) {
         console.error('Error creating schedule:', error);
         ui.showToast('Failed to create schedule', 5000, 'error');
@@ -10305,7 +10260,7 @@ window.handleDeleteSchedule = async function(scheduleId) {
     try {
         await deletePresenceSchedule(scheduleId);
         ui.showToast('Schedule deleted', 3000, 'success');
-        updateSettingsContentArea('wakeschedules');
+        await loadSleepWakeSettingsAsync();
     } catch (error) {
         console.error('Error deleting schedule:', error);
         ui.showToast('Failed to delete schedule', 5000, 'error');

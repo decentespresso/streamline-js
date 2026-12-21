@@ -12,7 +12,7 @@ export const SETTINGS_TREE = {
             { id: 'watertank', name: 'Water Tank and Refill Kit', settingsCategory: 'watertank' },
             { id: 'cupwarmer', name: 'Cup Warmer', settingsCategory: 'cupwarmer', i18nKey: 'Cup Warmer', bengleOnly: true },
             { id: 'ledstrip', name: 'Lighting', settingsCategory: 'ledstrip', i18nKey: 'Lighting', bengleOnly: true },
-            { id: 'wakeschedules', name: 'Sleep and Wake', settingsCategory: 'wakeschedules' },
+            { id: 'wakeschedules', name: 'Sleep and Wake', settingsCategory: 'wakeschedules', keywords: ['Sleep timeout', 'Sleep button', 'Hold Sleep to sleep and close the app', 'Exit', 'Wake Lock', 'Load Profile on Wake', 'Wake Schedules'] },
             { id: 'machineadvancedsettings', name: 'Advanced Brewing Settings', settingsCategory: 'de1advanced' },
             { id: 'machineinfo', name: 'Machine Information', settingsCategory: 'machineinfo', i18nKey: 'Machine Info' }
         ]
@@ -80,7 +80,6 @@ export const SETTINGS_TREE = {
             { id: 'tempunit', name: 'Temperature', settingsCategory: 'tempunit', i18nKey: 'Temperature' },
             { id: 'sounds', name: 'Sounds', settingsCategory: 'sounds' },
             { id: 'usbchargermode', name: 'Smart Charging', settingsCategory: 'usbchargermode' },
-            { id: 'wakelock', name: 'Wake Lock', settingsCategory: 'wakelock' },
             { id: 'keyboard-shortcuts', name: 'Keyboard Shortcuts', settingsCategory: 'keyboard_shortcuts' },
             { id: 'homeassistant', name: 'Home Assistant', settingsCategory: 'homeassistant', i18nKey: 'Home Assistant' }
         ]

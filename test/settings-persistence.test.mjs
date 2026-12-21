@@ -93,7 +93,7 @@ test('the legacy Visualizer purge covers the credentials and runs once per devic
 });
 
 test('wake-profile toggle and selection are synced and survive a wipe', async () => {
-    // "Load Profile on Wake" (settings.js renderWakeLockSettings) writes these
+    // "Load Profile on Wake" (settings.js Sleep and Wake) writes these
     // two keys straight to localStorage; persistence depends entirely on them
     // being in SYNCED_KEYS, not on any code of their own.
     assert.ok(SYNCED_KEYS.includes('wakeProfileEnabled'));

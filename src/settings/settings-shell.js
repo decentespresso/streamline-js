@@ -199,7 +199,7 @@ function renderSearchResults(searchTerm) {
             if (!mainMatches
                 && !sourceLabel.toLocaleLowerCase().includes(term)
                 && !label.toLocaleLowerCase().includes(term)
-                && !`${keywords} ${getTranslation(keywords)}`.toLocaleLowerCase().includes(term)) return;
+                && ![].concat(keywords).flatMap(key => [key, getTranslation(key)]).join(' ').toLocaleLowerCase().includes(term)) return;
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'settings-search-result w-full text-left px-4 py-3 rounded-lg text-[24px] text-[var(--text-primary)] hover:bg-[#2c4a7a] hover:text-white flex items-center gap-[10px]';
