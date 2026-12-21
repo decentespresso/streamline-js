@@ -440,6 +440,102 @@ test('the DYE navigation sends the stable URL, and detects Decaid by its injecte
     assert.match(source, /__decent\/skin-api\.js/);
 });
 
+// --- DYE2 in a frame over the dashboard -------------------------------------
+
+function overlayHarness({ refused = false } = {}) {
+    const source = readFileSync(new URL('../src/modules/dyeStrip.js', import.meta.url), 'utf8');
+    const start = source.indexOf('const DYE_FRAME_REFUSED_KEY');
+    const end = source.indexOf("// Jump straight to DYE2's own recipe-edit screen");
+    const body = source.slice(start, end).replaceAll('export function', 'function')
+        .replace("import('./history.js')", 'importHistory()');
+    const store = new Map(refused ? [['streamline.dyeFrameRefused', '1']] : []);
+    const log = { pushed: 0, timers: [], history: 0, applied: 0, removed: 0, frames: [], skinPopstates: 0 };
+    const window = new EventTarget();
+    window.location = { href: 'http://localhost:25409/?page=index', origin: 'http://localhost:25409', pathname: '/', assign: url => { log.assigned = url; } };
+    window.history = { pushState: () => { log.pushed += 1; } };
+    window.visualViewport = new EventTarget();
+    const document = {
+        querySelector: () => null,
+        createElement: () => Object.assign(new EventTarget(), {
+            dataset: {}, style: {}, contentWindow: { get location() { throw new Error('cross-origin'); } },
+            remove() { log.removed += 1; },
+        }),
+        body: { appendChild: frame => log.frames.push(frame) },
+    };
+    const api = new Function('window', 'document', 'sessionStorage', 'setTimeout', 'clearTimeout', 'log', 'importHistory', 'stableSkinReturnUrl', `
+        const PLUGIN_BASE = 'http://localhost:8080/api/v1/plugins/dye2.reaplugin', SELECTION_KEY = 'sel';
+        const logger = { warn() {} }, dye2Armed = true, activeItem = null, currentMode = 'P';
+        const serializeSelection = () => null, loadDyeStripData = async () => {}, syncSelection = async () => {}, renderStrip = () => {};
+        const refreshAfterApply = () => { log.applied += 1; };
+        ${body}
+        return { open: openPluginOverlay };`)(
+        window, document,
+        { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) },
+        fn => log.timers.push(fn), () => { log.timers.length = 0; }, log,
+        async () => ({ refreshHistoryAfterDye2: () => { log.history += 1; } }), stableSkinReturnUrl);
+    const send = (data, origin = 'http://localhost:8080', from = log.frames.at(-1)) =>
+        window.dispatchEvent(Object.assign(new Event('message'), { data, origin, source: from.contentWindow }));
+    // Node runs target listeners in registration order; a browser runs capture ones first.
+    const open = (...args) => {
+        api.open(...args);
+        if (log.routed) return;
+        log.routed = true;
+        window.addEventListener('popstate', () => { log.skinPopstates += 1; });
+    };
+    return { log, window, store, send, open };
+}
+
+test('a DYE2 that reports ready stays framed, and close refreshes the dashboard', async () => {
+    const { log, window, send, open } = overlayHarness();
+    open('dashboard');
+    open('dashboard');
+    const frame = log.frames[0];
+    assert.equal(log.frames.length, 1, 'a second tap does not stack a second frame');
+    send({ type: 'streamline:ready' });
+    send({ type: 'streamline:ready' });
+    frame.dispatchEvent(new Event('load'));
+    assert.equal(log.timers.length, 0, 'no fallback once ready');
+    assert.equal(log.pushed, 1, 'one history entry per open');
+    send({ type: 'streamline:close' }, 'http://evil.test');
+    assert.equal(log.removed, 0, 'another origin cannot close it');
+    send({ type: 'streamline:close' });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual([log.removed, log.applied, log.history], [1, 1, 1]);
+    window.dispatchEvent(new Event('popstate'));
+    assert.equal(log.skinPopstates, 1, 'the router has popstate back after the close');
+});
+
+test('a back step out of DYE2 closes the frame without reaching the router', () => {
+    const { log, window, open } = overlayHarness();
+    open('auto-fav-edit', { id: 1 });
+    window.dispatchEvent(new Event('popstate'));
+    assert.deepEqual([log.removed, log.skinPopstates], [1, 0]);
+});
+
+test('a sentinel return hands the edited shot to the caller', () => {
+    const { log, open } = overlayHarness();
+    const seen = [];
+    open('edit-shot', { shotId: 'a' }, (...args) => seen.push(args));
+    const frame = log.frames[0];
+    frame.contentWindow = { location: { href: 'http://localhost:25409/dye-return.html?dyeReturn=1&dyeShot=b' } };
+    frame.dispatchEvent(new Event('load'));
+    assert.deepEqual(seen, [[true, 'b']]);
+});
+
+test('a refused frame falls back to the page, and is not tried again this session', () => {
+    const { log, window, store, open } = overlayHarness();
+    open('dashboard');
+    log.frames[0].dispatchEvent(new Event('load'));
+    log.timers[0]();
+    assert.match(window.location.href, /^http:\/\/localhost:8080\/.*dashboard\?return=http%3A%2F%2Flocalhost%3A/);
+    assert.equal(store.get('streamline.dyeFrameRefused'), '1');
+
+    const again = overlayHarness({ refused: true });
+    again.open('dashboard');
+    assert.equal(again.log.frames.length, 0);
+    assert.match(again.window.location.href, /dashboard\?return=/);
+});
+
 // --- a deleted grinder does not survive in a recipe's stored body ----------
 //
 // The body is written once, at save time, and nothing rewrites it when the

@@ -294,7 +294,7 @@ export function refreshCurrentShot() {
 // delete made there; anything else is the saved record, whose profile/dose/grind
 // this panel shows. Keeps the selected position, so returning lands where they left.
 export async function refreshShotAfterDye2Edit(id) {
-    if (!id) return;
+    if (!id || navLocked) return;
     const response = await fetch(`${API_BASE_URL}/shots/${id}`);
     if (response.status === 404) {
         await idbDeleteShot(id);
@@ -317,6 +317,13 @@ export async function refreshShotAfterDye2Edit(id) {
     shots = historyPager.update({ ...shots[index], ...updated });
     await addShots([shots.find(shot => shot.id === id)]);
     await displayShot(shots.findIndex(shot => shot.id === id));
+}
+
+export async function refreshHistoryAfterDye2() {
+    if (navLocked) return;
+    await loadShotHistory();
+    if (navLocked || shots.length === 0) return;
+    await displayShot(Math.max(0, currentShotIndex));
 }
 
 // Ensure the current shot has its measurements loaded (the list endpoint

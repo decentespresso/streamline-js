@@ -124,6 +124,8 @@ function runMenuItem({ plugin, surface }, context) {
 }
 setMenuRunner(runMenuItem);
 
+const DYE2_PLUGIN_ID = 'dye2.reaplugin';
+
 function buildButton(plugin, surface, { bind = true } = {}) {
     const button = document.createElement('button');
     button.className = BUTTON_CLASS;
@@ -282,7 +284,12 @@ function bindAction(el, plugin, action, surface) {
         if (url && action.presentation === 'overlay') {
             el.addEventListener('click', () => openPluginOverlay(plugin, action, url, overlayHooks()));
         } else if (url) {
-            el.addEventListener('click', () => window.location.assign(url));
+            el.addEventListener('click', () => {
+                if (plugin.id !== DYE2_PLUGIN_ID) { window.location.assign(url); return; }
+                import('./dyeStrip.js')
+                    .then(m => m.openPluginOverlay('ui', { view: action.view || '' }))
+                    .catch(() => window.location.assign(url));
+            });
         }
     } else if (action?.type === 'step') {
         el.addEventListener('click', () => {
@@ -792,7 +799,7 @@ function applyTelemetryLabels(entries) {
 }
 
 async function readAllSurfaces() {
-    const plugins = skinPlugins(await getPlugins()).filter(p => p.id !== 'dye2.reaplugin' || isDye2Enabled());
+    const plugins = skinPlugins(await getPlugins()).filter(p => p.id !== DYE2_PLUGIN_ID || isDye2Enabled());
     const entries = [];
     const live = new Map();
     const failed = [];

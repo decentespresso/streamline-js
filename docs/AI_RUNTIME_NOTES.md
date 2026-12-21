@@ -70,6 +70,7 @@ The main chart and profile pages retain some legacy element names, including `pl
 The in-app WebView is a primary runtime, not just a browser fallback.
 
 - External HTTP links are deliberately converted to same-frame top-level navigation so the host can hand them to the operating-system browser. Do not replace this with `target="_blank"`.
+- DYE2 opens in a full-screen iframe over the live dashboard (`openPluginOverlay` in `dyeStrip.js`), because leaving the page costs a full skin boot on return. DYE2 posts `streamline:ready`; without it (older DYE2) the skin falls back to a page navigation for the session. It leaves through `dye-return.html`, `streamline:close`, or a history back step. `window.__DECENT_HOST__` is absent inside the frame.
 - Fullscreen behavior differs between browsers and the host WebView. Preserve the host signal and existing fallbacks.
 - Feature detection should lead; user-agent checks are fallbacks.
 - Test touch, orientation, virtual-keyboard, hidden-page, and reconnect behavior for UI changes that depend on viewport or lifecycle.

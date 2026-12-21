@@ -797,26 +797,11 @@ async function refreshAfterApply(modeHints) {
 }
 
 // ─── DYE2 page navigation ─────────────────────────────────────────────────────
-//
-// Where the skin and the plugin share an origin, a DYE2 page loads in an <iframe>
-// overlay and the parent reads iframe.contentWindow.location on `load` to notice the
-// plugin returning. The DYE2 pages honour a `?return=` param; we point it at a sentinel
-// skin URL and close + refresh when the iframe navigates there.
-//
-// They do not share one on any Decaid build measured so far: the skin is served by
-// webui_service on its own port (:3000 redirects to an ephemeral one) while the plugin is
-// on the API port, and the API stamps X-Frame-Options: SAMEORIGIN on plugin pages, so the
-// iframe is refused and reading contentWindow.location throws. Every DYE open therefore
-// takes the fallback below -- a real top-level navigation, which means the return reloads
-// the skin from nothing. Removing that reload needs Decaid to serve the plugin through
-// the skin's origin, or to stop sending that header; the overlay path above is ready for
-// the day it does.
 
-// The sentinel is a near-empty stub page, not index.html: DYE2 leaves by assigning
-// window.location, so the iframe navigates to whatever we hand it. Pointing it at the
-// skin booted the whole app a second time inside the overlay (settingsSync, router,
-// charts, sockets) and that boot was visible as a full page reload before the overlay
-// was torn down. A 404 on the stub is harmless: `load` still fires with the param.
+const DYE_FRAME_REFUSED_KEY = 'streamline.dyeFrameRefused';
+const DYE_FRAME_READY_GRACE_MS = 500;
+let dyeOverlay = null;
+
 function sentinelReturnUrl() {
     const dir = window.location.pathname.replace(/[^/]*$/, '');
     return `${window.location.origin}${dir}dye-return.html?dyeReturn=1`;
@@ -832,97 +817,116 @@ function isDecaidServedSkin() {
     return !!document.querySelector('script[src*="/__decent/skin-api.js"]');
 }
 
-function isSameOrigin(url) {
+function isDyeFrameRefused() {
+    try { return sessionStorage.getItem(DYE_FRAME_REFUSED_KEY) === '1'; } catch (e) { return false; }
+}
+
+function sentinelUrlIn(frame) {
     try {
-        return new URL(url, window.location.href).origin === window.location.origin;
-    } catch (e) {
-        return false;
+        const url = new URL(frame.contentWindow.location.href);
+        return url.searchParams.get('dyeReturn') === '1' ? url : null;
+    } catch (crossOrigin) {
+        return null;
     }
 }
 
-// `params` adds query params (e.g. { id }) next to `return`. They travel in the URL because
-// sessionStorage is per-origin: in the cross-origin fallback below DYE2 cannot see ours.
-// `onClose(refresh)` runs when the overlay goes away: `refresh` is true when the plugin
-// navigated back to the sentinel return URL (it saved/deleted something), false for the
-// skin's own Close button. Only the caller that needs a repaint passes one.
-let overlayCloseHook = null;
+function openSharePage(shotId) {
+    const page = `share.html?shot=${encodeURIComponent(shotId)}`;
+    if (window.__DECENT_HOST__) window.location.assign(`http://127.0.0.1:3000/${page}`);
+    else window.open(new URL(page, window.location.href), '_blank');
+}
+
 export function openPluginOverlay(page, params, onClose) {
-    overlayCloseHook = typeof onClose === 'function' ? onClose : null;
+    if (dyeOverlay) return;
     const pluginUrl = `${PLUGIN_BASE}/${page}`;
     const query = (returnTo) => {
         const q = new URLSearchParams({ return: returnTo });
         for (const [k, v] of Object.entries(params || {})) q.set(k, String(v));
+        if (page === 'ui') q.set('returnTo', returnTo);
         return q.toString();
     };
-    const ret = sentinelReturnUrl();
-
-    // Cross-origin: the iframe would be refused → full-page navigation instead.
-    if (!isSameOrigin(pluginUrl)) {
-        // The reload on return would drop the selection and auto-save target. A DYE2
-        // that records for itself already holds the selection in its own storage,
-        // so there is nothing to park.
+    const openAsPage = () => {
         try {
             const parked = dye2Armed ? null : serializeSelection(activeItem);
             if (parked) sessionStorage.setItem(SELECTION_KEY, parked);
             else sessionStorage.removeItem(SELECTION_KEY);
         } catch (e) { /* private mode: selection simply does not survive */ }
-        // Not location.href: on Decaid that pins the way home to an ephemeral port which
-        // may be gone by the time DYE2 sends the user back. See stableSkinReturnUrl.
         window.location.href = `${pluginUrl}?${query(stableSkinReturnUrl(window.location.href, { decaidServed: isDecaidServedSkin() }))}`;
-        return;
-    }
+    };
+    if (isDyeFrameRefused()) { openAsPage(); return; }
 
-    let overlay = document.getElementById('dye-plugin-overlay');
-    if (!overlay) {
-        overlay = document.createElement('div');
-        overlay.id = 'dye-plugin-overlay';
-        overlay.style.cssText =
-            'position:fixed;inset:0;z-index:9999;background:var(--bgmain-color, #fff);display:flex;flex-direction:column;';
-        const bar = document.createElement('div');
-        bar.style.cssText = 'display:flex;justify-content:flex-end;padding:8px 12px;background:var(--box-color,#f3f4f6);';
-        const close = document.createElement('button');
-        close.textContent = 'Close';
-        close.style.cssText =
-            'padding:8px 22px;border:2px solid var(--mimoja-blue-v2);color:var(--mimoja-blue-v2);border-radius:20px;font-weight:600;font-size:20px;cursor:pointer;';
-        close.addEventListener('click', () => closePluginOverlay(false));
-        bar.appendChild(close);
-        const frame = document.createElement('iframe');
-        frame.id = 'dye-plugin-frame';
-        frame.style.cssText = 'flex:1;width:100%;border:0;';
-        // Same-origin load handler: when the plugin navigates back to our sentinel
-        // return URL, tear down the overlay and refresh the strip + controls. The plugin
-        // adds `dyeShot=<id>` for the shot it was showing on the way out (it may have moved
-        // off the one we opened), so the caller repaints the right row.
-        frame.addEventListener('load', () => {
-            let href = '';
-            try { href = frame.contentWindow.location.href; } catch (e) { return; } // cross-origin, ignore
-            if (!href.includes('dyeReturn=1')) return;
-            let editedShotId = null;
-            try { editedShotId = new URL(href).searchParams.get('dyeShot'); } catch (e) { /* ignore */ }
-            closePluginOverlay(true, editedShotId);
-        });
-        overlay.appendChild(bar);
-        overlay.appendChild(frame);
-        document.body.appendChild(overlay);
-    }
-    const frame = document.getElementById('dye-plugin-frame');
-    frame.src = `${pluginUrl}?${query(ret)}`;
-    overlay.style.display = 'flex';
+    const frame = document.createElement('iframe');
+    frame.id = 'dye-plugin-frame';
+    frame.title = 'DYE2';
+    frame.dataset.keyboardFit = '1';
+    frame.style.cssText =
+        'position:fixed;top:0;left:0;width:100%;height:100%;border:0;z-index:9999;visibility:hidden;background:var(--bgmain-color, #fff);';
+
+    const listeners = new AbortController();
+    const { signal } = listeners;
+    let ready = false;
+    let graceTimer = 0;
+    const dispose = () => {
+        listeners.abort();
+        clearTimeout(graceTimer);
+        frame.remove();
+        dyeOverlay = null;
+    };
+    dyeOverlay = { onClose, dispose };
+
+    frame.addEventListener('load', () => {
+        const returned = sentinelUrlIn(frame);
+        if (returned) { closePluginOverlay(returned.searchParams.get('dyeShot')); return; }
+        if (ready || graceTimer) return;
+        graceTimer = setTimeout(() => {
+            logger.warn('dyeStrip: DYE2 cannot run in a frame here, opening it as a page');
+            dispose();
+            try { sessionStorage.setItem(DYE_FRAME_REFUSED_KEY, '1'); } catch (e) { /* private mode */ }
+            openAsPage();
+        }, DYE_FRAME_READY_GRACE_MS);
+    }, { signal });
+
+    const pluginOrigin = new URL(pluginUrl, window.location.href).origin;
+    window.addEventListener('message', (event) => {
+        if (event.source !== frame.contentWindow || event.origin !== pluginOrigin) return;
+        const { type, shotId } = event.data || {};
+        if (type === 'streamline:close') closePluginOverlay();
+        else if (type === 'streamline:share-shot' && typeof shotId === 'string') openSharePage(shotId);
+        else if (type === 'streamline:ready' && !ready) {
+            ready = true;
+            clearTimeout(graceTimer);
+            frame.style.visibility = '';
+            window.history.pushState({ pageUrl: null }, '', window.location.href);
+        }
+    }, { signal });
+
+    window.addEventListener('popstate', (event) => {
+        event.stopImmediatePropagation();
+        closePluginOverlay();
+    }, { signal, capture: true });
+
+    const viewport = window.visualViewport;
+    viewport?.addEventListener('resize', () => { frame.style.height = `${viewport.height}px`; }, { signal });
+
+    frame.src = `${pluginUrl}?${query(sentinelReturnUrl())}`;
+    document.body.appendChild(frame);
 }
 
-function closePluginOverlay(refresh, editedShotId) {
-    const overlay = document.getElementById('dye-plugin-overlay');
-    if (overlay) overlay.style.display = 'none';
-    const hook = overlayCloseHook;
-    overlayCloseHook = null;
-    if (refresh) {
-        // DYE2 may have applied a fav/recipe or edited the collections while open.
-        loadDyeStripData().then(() => { if (currentMode !== 'P') renderStrip(currentMode); }).catch(() => {});
-        refreshAfterApply();
+function closePluginOverlay(editedShotId) {
+    if (!dyeOverlay) return;
+    const { onClose, dispose } = dyeOverlay;
+    dispose();
+    loadDyeStripData().then(async () => {
+        await syncSelection();
+        if (currentMode !== 'P') renderStrip(currentMode);
+    }).catch(e => logger.warn('dyeStrip: refresh after DYE2 failed', e));
+    refreshAfterApply();
+    if (onClose) {
+        try { onClose(true, editedShotId || null); } catch (e) { logger.warn('plugin overlay close hook failed', e); }
+        return;
     }
-    if (hook) {
-        try { hook(!!refresh, editedShotId || null); } catch (e) { logger.warn('plugin overlay close hook failed', e); }
-    }
+    import('./history.js').then(m => m.refreshHistoryAfterDye2())
+        .catch(e => logger.warn('dyeStrip: history refresh after DYE2 failed', e));
 }
 
 // Jump straight to DYE2's own recipe-edit screen for one recipe, instead of the

@@ -159,12 +159,10 @@ test('the overlay hands the shot DYE2 was showing back to the caller', () => {
     assert.ok(code.includes('export function openPluginOverlay(page, params, onClose)'));
     const start = code.indexOf('function closePluginOverlay(');
     const body = code.slice(start, code.indexOf('\n}\n', start));
-    assert.ok(body.includes('hook(!!refresh, editedShotId || null)'),
+    assert.ok(body.includes('onClose(true, editedShotId || null)'),
         'the caller gets both the save flag and the live shot id');
     assert.ok(code.includes("searchParams.get('dyeShot')"),
         'the live shot comes back on the sentinel URL');
-    assert.ok(code.includes("close.addEventListener('click', () => closePluginOverlay(false))"),
-        'the skin Close button must not look like a sentinel return');
 });
 
 // While the machine is pulling espresso the panel belongs to the running shot
