@@ -16,17 +16,14 @@ test('settings route swaps after the shell is initialized', () => {
     assert.doesNotMatch(router, /import\('\.\.\/settings\/settings\.js'\)/);
 });
 
-test('settings shell keeps quick adjustments out of the legacy module', () => {
+test('settings shell routes the extracted categories to their own modules', () => {
     const shell = read('src/settings/settings-shell.js');
-    const quick = read('src/settings/categories/quick-adjustments.js');
     const maintenance = read('src/settings/categories/maintenance.js');
     const app = read('src/modules/app.js');
 
-    assert.match(shell, /quickadjustments:\s*\(\) => import\('\.\/categories\/quick-adjustments\.js'\)/);
     assert.match(shell, /bluetooth:\s*\(\) => import\('\.\/categories\/connections\.js'\)/);
     assert.match(shell, /maintenance:\s*\(\) => import\('\.\/categories\/maintenance\.js'\)/);
     assert.match(shell, /getElementById\('settings-body'\)\?\.parentElement/);
-    assert.doesNotMatch(quick, /settings\.js/);
     assert.doesNotMatch(maintenance, /settings\.js/);
     // Cleaning, descaling and transport mode share one templated view and one
     // state machine, so the three cannot drift. Transport mode used to run its
@@ -50,8 +47,6 @@ test('the shell nav tree and the legacy nav tree share one source, so they canno
     assert.doesNotMatch(shell, /quickadjustments:\s*Object\.freeze\(\[/);
     assert.doesNotMatch(legacy, /'quickadjustments':\s*\{/);
 
-    // Every main category in the canonical tree must have a loader or be the
-    // one (quickadjustments) already covered by its own dedicated loader test.
     const mainCategories = Object.keys(SETTINGS_TREE);
     for (const category of mainCategories) {
         assert.match(shell, new RegExp(`${category}:\\s*\\(\\)\\s*=>\\s*import\\(`), `${category} has no CATEGORY_LOADERS entry in the shell`);

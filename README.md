@@ -345,7 +345,7 @@ Drink. Install it on Decaid as its README describes.
 | **Brew** | Brew temperature |
 | **Steam** | `Time \| Flow` |
 | **Flush** | Duration or flow |
-| **Hot Water** | `Temp \| Vol` |
+| **Hot Water** | `Temp \| Vol`, or `Temp \| Weight` when stopping by weight |
 
 Under most rows sits a strip of **presets**. Brew has four temperatures, Steam and Flush have times,
 Hot Water has volumes.
@@ -418,7 +418,8 @@ The boiler therefore stays ready between drinks. Physically starting steam while
 produce a brief burst during the machine's state transition.
 
 **Hot water.** Tap the *Hot Water* label to choose volume, temperature, duration or flow, then set
-the value. Start with the GHC or the **Water** button.
+the value. Start with the GHC or the **Water** button. With a scale connected, **Stop by** in
+Settings → Machine → Hot Water chooses whether the water stops at a weight or a volume.
 
 **Flush.** A pre-shot flush of a given duration and flow, for stabilising group temperature between
 shots.
@@ -615,8 +616,8 @@ panels to resize them. **SAVE** and **CANCEL** sit at the top right.
 ![The settings screen with the help overlay showing](docs/media/settings-help.jpg)
 
 ### 1. Quick Adjustments
-Sub-pages for **Shot control**, **Steam**, **Hot Water**, **Water Tank**, **Flush** and
-**Machine Advanced Settings**.
+Sub-pages for **Steam**, **Hot Water**, **Water Tank**, **Flush** and
+**Advanced Brewing Settings**, which includes **Shot control**.
 
 The two **Look-ahead** settings under Shot control are worth understanding if your shots stop slightly early or late:
 
@@ -675,11 +676,10 @@ the DE1 estimates flow rather than measuring it, and this scales that estimate. 
 a shot doesn't match what is in the cup, this is the setting to adjust, not the Look-ahead settings.
 
 ### 4. Machine
-Sub-pages for **Smart Charging**, **Presence Detection**, **Wake Schedules**, **Machine Info**, and — on Bengle machines only — **Cup
+Sub-pages for **Sleep and wake** (sleep timeout and wake schedules), **Machine Info**, and — on Bengle machines only — **Cup
 Warmer** and **Lighting** (LED strip).
 
-**Smart Charging** offers a night-mode schedule and live charging status. The machine serial number
-is on **Machine Info**.
+The machine serial number is on **Machine Info**.
 
 ### 5. Maintenance
 Three sub-pages: **Clean** (a backflush cycle for the group head), **Machine Descaling**, and
@@ -714,8 +714,10 @@ button to the header (§7). Requires `dye2.reaplugin` installed in Decaid.
 
 ### 9. Application Settings
 A group of sub-pages: **Decaid Settings**, **Brightness**, **Wake Lock**,
-**Display Size**, **Temperature**, **Screen Saver**, **Keyboard Shortcuts**, **Home Assistant** and
+**Display Size**, **Temperature**, **Screen Saver**, **Smart Charging**, **Keyboard Shortcuts**, **Home Assistant** and
 **Enable sounds**.
+
+**Smart Charging** manages the tablet battery, with a night-mode schedule.
 
 **Decaid Settings** carries Decaid's own build information and its update control — see §10.
 **Display size (zoom)** is persisted locally — useful on unusual tablet resolutions.

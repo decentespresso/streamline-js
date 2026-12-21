@@ -29,17 +29,17 @@ export const SAVER_BLACK_NOTICE =
     'With the black screen saver the screen goes dark rather than dim, and tapping it restores your brightness.';
 
 /** REA caps brightness at 20 while lowBatteryBrightnessActive (websocket_v1.yml DisplayState,
- *  rest_v1.yml lowBatteryBrightnessLimit). The toggle lives in Settings under Machine, USB with the label
+ *  rest_v1.yml lowBatteryBrightnessLimit). The toggle lives in Settings under Application Settings, Smart Charging with the label
  *  "Dim the screen when low battery"; the slider snaps to the cap on the next display frame. */
 export const LOW_BATTERY_NOTICE =
-    'Brightness is limited to 20% while the battery is low. Turn off Dim the screen when low battery under Machine, USB in Settings to remove the limit.';
+    'Brightness is limited to 20% while the battery is low. Turn off Dim the screen when low battery under Application Settings, Smart Charging to remove the limit.';
 
 /** Shown when a brightness write could not be sent because the display socket was down;
  *  the queued command goes out when it reconnects. */
 export const QUEUED_NOTICE = 'Will apply when the display reconnects';
 
 /** Label of the jump link under the low-battery notice, and the settings-tree
- *  `settingsCategory` (Machine, USB) that renders the lowBatteryBrightnessLimit toggle. */
+ *  `settingsCategory` (Application Settings, Smart Charging) that renders the lowBatteryBrightnessLimit toggle. */
 export const GO_TO_SETTING_LABEL = 'Go to setting';
 export const LOW_BATTERY_SETTING_CATEGORY = 'usbchargermode';
 

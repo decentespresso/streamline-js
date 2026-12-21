@@ -74,7 +74,7 @@ test('the low-battery cap gets its own notice, only while it is active', () => {
     // Only a real true counts: a missing field must not claim a cap.
     assert.deepEqual(brightnessNotices({ brightness: 20, lowBatteryActive: 'yes' }), [SAVER_DIM_NOTICE]);
     assert.match(LOW_BATTERY_NOTICE, /Dim the screen when low battery/, 'points at the toggle by its label');
-    assert.match(LOW_BATTERY_NOTICE, /Machine, USB/, 'points at where the toggle actually lives');
+    assert.match(LOW_BATTERY_NOTICE, /Application Settings, Smart Charging/, 'points at where the toggle actually lives');
 });
 
 test('every notice can show together in a stable order', () => {

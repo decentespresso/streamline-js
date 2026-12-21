@@ -120,8 +120,8 @@ When the Auto Flow Calibration plugin manages the value, the row is read-only
 (label, hint and stepper dimmed) and offers a jump to the plugin's own
 settings.
 
-The Quick Adjustments page that used to be called "Flow Multiplier" is now
-**Shot control** (`src/settings/settings-tree.js:8`), with **Weight
+The page that used to be called "Flow Multiplier" is now the **Shot control**
+section of Advanced Brewing Settings, with **Weight
 Look-ahead** and **Volume Look-ahead** as its two rows. It edits
 `weightFlowMultiplier` / `volumeFlowMultiplier` through
 `POST /api/v1/settings` — app-side settings in Decaid's

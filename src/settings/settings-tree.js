@@ -12,12 +12,9 @@ export const SETTINGS_TREE = {
             { id: 'watertank', name: 'Water Tank', settingsCategory: 'watertank' },
             { id: 'cupwarmer', name: 'Cup Warmer', settingsCategory: 'cupwarmer', i18nKey: 'Cup Warmer', bengleOnly: true },
             { id: 'ledstrip', name: 'Lighting', settingsCategory: 'ledstrip', i18nKey: 'Lighting', bengleOnly: true },
-            { id: 'usbchargermode', name: 'Smart Charging', settingsCategory: 'usbchargermode' },
-            { id: 'presence', name: 'Presence Detection', settingsCategory: 'presence' },
-            { id: 'wakeschedules', name: 'Wake Schedules', settingsCategory: 'wakeschedules', i18nKey: 'Wake Schedules' },
-            { id: 'machineadvancedsettings', name: 'Machine Advanced Settings', settingsCategory: 'de1advanced' },
-            { id: 'machineinfo', name: 'Machine Information', settingsCategory: 'machineinfo', i18nKey: 'Machine Info' },
-            { id: 'flowmultiplier', name: 'Shot control', settingsCategory: 'flowmultiplier', i18nKey: 'Shot control' }
+            { id: 'wakeschedules', name: 'Sleep and wake', settingsCategory: 'wakeschedules' },
+            { id: 'machineadvancedsettings', name: 'Advanced Brewing Settings', settingsCategory: 'de1advanced' },
+            { id: 'machineinfo', name: 'Machine Information', settingsCategory: 'machineinfo', i18nKey: 'Machine Info' }
         ]
     },
     'bluetooth': {
@@ -83,6 +80,7 @@ export const SETTINGS_TREE = {
             { id: 'screensaver', name: 'Screen Saver', settingsCategory: 'screensaver' },
             { id: 'tempunit', name: 'Temperature', settingsCategory: 'tempunit', i18nKey: 'Temperature' },
             { id: 'sounds', name: 'Enable sounds', settingsCategory: 'sounds' },
+            { id: 'usbchargermode', name: 'Smart Charging', settingsCategory: 'usbchargermode' },
             { id: 'wakelock', name: 'Wake Lock', settingsCategory: 'wakelock' },
             { id: 'keyboard-shortcuts', name: 'Keyboard Shortcuts', settingsCategory: 'keyboard_shortcuts' },
             { id: 'homeassistant', name: 'Home Assistant', settingsCategory: 'homeassistant', i18nKey: 'Home Assistant' }

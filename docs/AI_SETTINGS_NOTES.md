@@ -42,7 +42,6 @@ It owns:
 
 Current partial-extraction modules are:
 
-- `src/settings/categories/quick-adjustments.js`
 - `src/settings/categories/maintenance.js`
 - `src/settings/categories/connections.js` (the Grinder page; Machine and Scale fall through to the legacy bridge)
 

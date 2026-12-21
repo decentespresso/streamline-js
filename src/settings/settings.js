@@ -92,7 +92,7 @@ const SETTINGS_NUMPAD_CONFIGS = {
     heaterPh2TimeoutInput:   { title: 'HEATER TEST TIMEOUT', unit: 'sec',  min: 0,   max: 60,   fieldType: 'settings-heater-ph2-timeout' },
     weightFlowMultiplierInput: { title: 'WEIGHT FLOW MULT',  unit: '',     min: 0,              fieldType: 'settings-weight-mult' },
     volumeFlowMultiplierInput: { title: 'VOLUME FLOW MULT',  unit: '',     min: 0,              fieldType: 'settings-volume-mult' },
-    hotWaterFlowMultiplierInput: { title: 'HW FLOW MULT',    unit: '',     min: 0,              fieldType: 'settings-hw-flow-mult' },
+    hotWaterFlowMultiplierInput: { title: 'HW FLOW MULT',    unit: 's',    min: 0,              fieldType: 'settings-hw-flow-mult' },
     // Native type=number fields migrated onto the in-app numpad for a single,
     // consistent numeric-entry surface on the tablet (desktop keeps the native
     // control, since attachSettingsNumpad is gated on shouldUseNumpad()). The
@@ -983,8 +983,6 @@ export function renderSettingsContent(category) {
 
     switch(category) {
         case 'rea':
-        case 'quickadjustments':
-        case 'flowmultiplier':
             isLoading = settingsCache.reaLoading;
             error = settingsCache.reaError;
             break;
@@ -1007,6 +1005,9 @@ export function renderSettingsContent(category) {
             error = settingsCache.machineInfoError;
             break;
         case 'de1advanced':
+            isLoading = settingsCache.de1AdvancedLoading || settingsCache.reaLoading;
+            error = settingsCache.de1AdvancedError || settingsCache.reaError;
+            break;
         case 'calib_refillkit':
         case 'calib_voltage':
             isLoading = settingsCache.de1AdvancedLoading;
@@ -1026,8 +1027,6 @@ export function renderSettingsContent(category) {
     // Show error state if there was an error loading the required settings
     if (error && (
         category === 'rea' ||
-        category === 'quickadjustments' ||
-        category === 'flowmultiplier' ||
         category === 'de1' ||
         category === 'fanthreshold' ||
         category === 'usbchargermode' ||
@@ -1047,9 +1046,6 @@ export function renderSettingsContent(category) {
     switch(category) {
         case 'rea':
             return renderReaSettingsForm(settingsCache.rea);
-        case 'quickadjustments':
-        case 'flowmultiplier':
-            return renderFlowMultiplierSettings(settingsCache.rea);
         case 'steam':
             return renderSteamSettings();
         case 'hotwater':
@@ -1101,9 +1097,8 @@ export function renderSettingsContent(category) {
             return renderWakeLockSettings();
         case 'sounds':
             return renderSoundSettings();
-        case 'presence':
         case 'wakeschedules':
-            return renderPresenceSettings(category);
+            return renderSleepWakeSettings();
         case 'unitssettings':
             return renderUnitsSettings();
         case 'fontsize':
@@ -1147,96 +1142,73 @@ export function renderSettingsContent(category) {
     }
 }
 
-// Render Flow Multiplier settings
-export function renderFlowMultiplierSettings(settings) {
-    if (!settings) {
-        return `
-            <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-                <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                    <p class="leading-[1.2]" data-i18n-key="Shot control">Shot control</p>
-                </div>
-                <div class="text-red-500 p-4 text-[24px]" data-i18n-key="Failed to load flow multiplier settings">Failed to load flow multiplier settings</div>
-            </div>
-        `;
-    }
-
+function renderLookAheadRows(settings) {
     return `
-        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                <p class="leading-[1.2]" data-i18n-key="Shot control">Shot control</p>
+    <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
+        <div class="grid grid-cols-[1fr_auto] items-center gap-x-[24px] gap-y-[30px] relative w-full py-[60px] first:pt-0 last:pb-0">
+            <div class="content-stretch flex items-center relative min-w-0">
+                <p id="weight-flow-multiplier-label" class="font-semibold leading-[1.2] not-italic relative text-[var(--action-label)] text-[30px]" data-i18n-key="Weight Look-ahead">
+                    Weight Look-ahead
+                </p>
             </div>
-
-            <!-- Divider -->
-            <div class="h-0 relative w-full">
-                <hr class="border-t border-[var(--border-primary)] w-full" />
-            </div>
-
-            <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
-                <div class="grid grid-cols-[1fr_auto] items-center gap-x-[24px] gap-y-[30px] relative w-full py-[60px] first:pt-0 last:pb-0">
-                    <div class="content-stretch flex items-center relative min-w-0">
-                        <p id="weight-flow-multiplier-label" class="font-semibold leading-[1.2] not-italic relative text-[var(--action-label)] text-[30px]" data-i18n-key="Weight Look-ahead">
-                            Weight Look-ahead
-                        </p>
-                    </div>
-                    <div class="content-stretch flex gap-[20px] items-center justify-end relative shrink-0">
-                        <button id="weight-flow-mult-minus" aria-label="Decrease weight look-ahead" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
-                                onclick="window.flashPlusMinusButton(this); window.adjustWeightFlowMultiplier(-0.1);">
-                            <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <path d="M10.416 25H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
-                        </button>
-                        <div class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none flex items-center justify-center"
-                             style="width: 130px;">
-                            <input type="text" inputmode="decimal" id="weightFlowMultiplierInput" aria-labelledby="weight-flow-multiplier-label" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
-                                   value="${settings.weightFlowMultiplier !== undefined ? settings.weightFlowMultiplier : 1.0}"
-                                   step="0.1" min="0"
-                                   onchange="window.updateReaSetting('weightFlowMultiplier', parseFloat(this.value))">
-                        </div>
-                        <button id="weight-flow-mult-plus" aria-label="Increase weight look-ahead" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
-                                onclick="window.flashPlusMinusButton(this); window.adjustWeightFlowMultiplier(0.1);">
-                            <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <path d="M24.9993 10.4165V39.5832M10.416 24.9998H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
-                        </button>
-                    </div>
-                    <p class="font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] w-full col-span-2" data-i18n-key="Used when a scale is connected. Sets how far ahead the shot stop is anticipated, to allow for coffee still dripping after the stop. Default is 1.0. Higher values stop earlier, lower values stop later. Ignored on Bengle, which stops at weight on its own.">
-                        Used when a scale is connected. Sets how far ahead the shot stop is anticipated, to allow for coffee still dripping after the stop. Default is 1.0. Higher values stop earlier, lower values stop later. Ignored on Bengle, which stops at weight on its own.
-                    </p>
+            <div class="content-stretch flex gap-[20px] items-center justify-end relative shrink-0">
+                <button id="weight-flow-mult-minus" aria-label="Decrease weight look-ahead" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
+                        onclick="window.flashPlusMinusButton(this); window.adjustWeightFlowMultiplier(-0.1);">
+                    <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M10.416 25H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </button>
+                <div class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none flex items-center justify-center"
+                     style="width: 130px;">
+                    <input type="text" inputmode="decimal" id="weightFlowMultiplierInput" aria-labelledby="weight-flow-multiplier-label" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
+                           value="${settings.weightFlowMultiplier !== undefined ? settings.weightFlowMultiplier : 1.0}"
+                           step="0.1" min="0"
+                           onchange="window.updateReaSetting('weightFlowMultiplier', parseFloat(this.value))">
                 </div>
-
-                <div class="grid grid-cols-[1fr_auto] items-center gap-x-[24px] gap-y-[30px] relative w-full py-[60px] first:pt-0 last:pb-0">
-                    <div class="content-stretch flex items-center relative min-w-0">
-                        <p id="volume-flow-multiplier-label" class="font-semibold leading-[1.2] not-italic relative text-[var(--action-label)] text-[30px]" data-i18n-key="Volume Look-ahead">
-                            Volume Look-ahead
-                        </p>
-                    </div>
-                    <div class="content-stretch flex gap-[20px] items-center justify-end relative shrink-0">
-                        <button id="volume-flow-mult-minus" aria-label="Decrease volume look-ahead" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
-                                onclick="window.flashPlusMinusButton(this); window.adjustVolumeFlowMultiplier(-0.05);">
-                            <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <path d="M10.416 25H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
-                        </button>
-                        <div class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none flex items-center justify-center"
-                             style="width: 130px;">
-                            <input type="text" inputmode="decimal" id="volumeFlowMultiplierInput" aria-labelledby="volume-flow-multiplier-label" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
-                                   value="${settings.volumeFlowMultiplier !== undefined ? settings.volumeFlowMultiplier : 0.3}"
-                                   step="0.05" min="0"
-                                   onchange="window.updateReaSetting('volumeFlowMultiplier', parseFloat(this.value))">
-                        </div>
-                        <button id="volume-flow-mult-plus" aria-label="Increase volume look-ahead" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
-                                onclick="window.flashPlusMinusButton(this); window.adjustVolumeFlowMultiplier(0.05);">
-                            <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
-                                <path d="M24.9993 10.4165V39.5832M10.416 24.9998H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-                            </svg>
-                        </button>
-                    </div>
-                    <p class="font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] w-full col-span-2" data-i18n-key="Used only when no scale is connected. Sets how far ahead the shot stop is anticipated, to allow for water still flowing after the stop. Default is 0.3. Higher values stop earlier, lower values stop later.">
-                        Used only when no scale is connected. Sets how far ahead the shot stop is anticipated, to allow for water still flowing after the stop. Default is 0.3. Higher values stop earlier, lower values stop later.
-                    </p>
-                </div>
+                <button id="weight-flow-mult-plus" aria-label="Increase weight look-ahead" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
+                        onclick="window.flashPlusMinusButton(this); window.adjustWeightFlowMultiplier(0.1);">
+                    <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M24.9993 10.4165V39.5832M10.416 24.9998H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </button>
             </div>
+            <p class="font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] w-full col-span-2" data-i18n-key="Used when a scale is connected. Sets how far ahead the shot stop is anticipated, to allow for coffee still dripping after the stop. Default is 1.0. Higher values stop earlier, lower values stop later. Ignored on Bengle, which stops at weight on its own.">
+                Used when a scale is connected. Sets how far ahead the shot stop is anticipated, to allow for coffee still dripping after the stop. Default is 1.0. Higher values stop earlier, lower values stop later. Ignored on Bengle, which stops at weight on its own.
+            </p>
         </div>
+
+        <div class="grid grid-cols-[1fr_auto] items-center gap-x-[24px] gap-y-[30px] relative w-full py-[60px] first:pt-0 last:pb-0">
+            <div class="content-stretch flex items-center relative min-w-0">
+                <p id="volume-flow-multiplier-label" class="font-semibold leading-[1.2] not-italic relative text-[var(--action-label)] text-[30px]" data-i18n-key="Volume Look-ahead">
+                    Volume Look-ahead
+                </p>
+            </div>
+            <div class="content-stretch flex gap-[20px] items-center justify-end relative shrink-0">
+                <button id="volume-flow-mult-minus" aria-label="Decrease volume look-ahead" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
+                        onclick="window.flashPlusMinusButton(this); window.adjustVolumeFlowMultiplier(-0.05);">
+                    <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M10.416 25H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </button>
+                <div class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none flex items-center justify-center"
+                     style="width: 130px;">
+                    <input type="text" inputmode="decimal" id="volumeFlowMultiplierInput" aria-labelledby="volume-flow-multiplier-label" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
+                           value="${settings.volumeFlowMultiplier !== undefined ? settings.volumeFlowMultiplier : 0.3}"
+                           step="0.05" min="0"
+                           onchange="window.updateReaSetting('volumeFlowMultiplier', parseFloat(this.value))">
+                </div>
+                <button id="volume-flow-mult-plus" aria-label="Increase volume look-ahead" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
+                        onclick="window.flashPlusMinusButton(this); window.adjustVolumeFlowMultiplier(0.05);">
+                    <svg aria-hidden="true" width="36" height="36" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M24.9993 10.4165V39.5832M10.416 24.9998H39.5827" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </button>
+            </div>
+            <p class="font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] w-full col-span-2" data-i18n-key="Used only when no scale is connected. Sets how far ahead the shot stop is anticipated, to allow for water still flowing after the stop. Default is 0.3. Higher values stop earlier, lower values stop later.">
+                Used only when no scale is connected. Sets how far ahead the shot stop is anticipated, to allow for water still flowing after the stop. Default is 0.3. Higher values stop earlier, lower values stop later.
+            </p>
+        </div>
+    </div>
     `;
 }
 
@@ -1466,8 +1438,8 @@ export function renderFlushSettingsForm(settings) {
             <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
                 <div class="grid grid-cols-[1fr_auto] items-center gap-x-[24px] gap-y-[30px] relative w-full py-[60px] first:pt-0 last:pb-0">
                     <div class="content-stretch flex flex-wrap items-baseline gap-x-[14px] relative min-w-0">
-                        <p id="flush-temp-label" class="font-semibold leading-[1.2] not-italic relative text-[var(--action-label)] text-[30px]" data-i18n-key="Temperature for flush cycles">
-                            Temperature for flush cycles
+                        <p id="flush-temp-label" class="font-semibold leading-[1.2] not-italic relative text-[var(--action-label)] text-[30px]" data-i18n-key="Flush temperature">
+                            Flush temperature
                         </p>
                         <span class="text-[20px] font-normal opacity-60 text-[var(--text-primary)] whitespace-nowrap">${tempInputValue(5)} – ${tempInputValue(95)} ${tempUnitLabel()}</span>
                     </div>
@@ -1750,7 +1722,7 @@ export function renderDe1AdvancedSettingsForm(settings) {
         return `
             <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
                 <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                    <p class="leading-[1.2]" data-i18n-key="Before espresso starts">Before espresso starts</p>
+                    <p class="leading-[1.2]" data-i18n-key="Advanced Brewing Settings">Advanced Brewing Settings</p>
                 </div>
                 <div class="text-red-500 p-4 text-[24px]" data-i18n-key="Failed to load DE1 advanced settings">Failed to load DE1 advanced settings</div>
             </div>
@@ -1760,13 +1732,15 @@ export function renderDe1AdvancedSettingsForm(settings) {
     return `
         <div class="content-stretch flex flex-col gap-[40px] items-start relative w-full">
             <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                <p class="leading-[1.2]" data-i18n-key="Before espresso starts">Before espresso starts</p>
+                <p class="leading-[1.2]" data-i18n-key="Advanced Brewing Settings">Advanced Brewing Settings</p>
             </div>
 
             <!-- Divider -->
             <div class="h-0 relative w-full">
                 <hr class="border-t border-[var(--border-primary)] w-full" />
             </div>
+
+            <h2 class="font-semibold leading-[1.2] text-[var(--text-primary)] text-[32px]" data-i18n-key="Before espresso starts">Before espresso starts</h2>
 
             <div class="content-stretch flex flex-col items-start relative w-full">
                 <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
@@ -1932,6 +1906,13 @@ export function renderDe1AdvancedSettingsForm(settings) {
                     </p>
                 </div>
             </div>
+
+            <div class="h-0 relative w-full">
+                <hr class="border-t border-[var(--border-primary)] w-full" />
+            </div>
+
+            <h2 class="font-semibold leading-[1.2] text-[var(--text-primary)] text-[32px]" data-i18n-key="Shot control">Shot control</h2>
+            ${settingsCache.rea ? renderLookAheadRows(settingsCache.rea) : `<div class="text-red-500 text-[24px]" data-i18n-key="Failed to load settings">Failed to load settings</div>`}
         </div>
     `;
 }
@@ -2687,13 +2668,13 @@ function renderWakeProfileOptions(wakeProfileId) {
         .join('');
 }
 
-export function renderPresenceSettings(page = 'presence') {
-    loadPresenceSettingsAsync(page);
+export function renderSleepWakeSettings() {
+    loadSleepWakeSettingsAsync();
     return `
         <div id="presence-settings-container">
             <div class="flex items-center justify-center p-8">
                 <span class="loading loading-spinner loading-lg"></span>
-                <span class="ml-4 text-[20px] text-[var(--text-secondary)]" data-i18n-key="Loading presence settings...">Loading presence settings...</span>
+                <span class="ml-4 text-[20px] text-[var(--text-secondary)]" data-i18n-key="Loading settings...">Loading settings...</span>
             </div>
         </div>
     `;
@@ -2716,7 +2697,7 @@ function formatKeepAwakeDuration(minutes) {
     return `${mins} min`;
 }
 
-async function loadPresenceSettingsAsync(page) {
+async function loadSleepWakeSettingsAsync() {
     // Small delay to ensure the placeholder DOM is rendered first
     await new Promise(resolve => setTimeout(resolve, 50));
 
@@ -2765,31 +2746,25 @@ async function loadPresenceSettingsAsync(page) {
             </div>
         `}).join('');
 
-        const pageTitle = page === 'wakeschedules' ? 'Wake Schedules' : 'Presence Detection';
-        const presenceRows = `
+        const sleepTimeoutRow = `
                     <div class="flex flex-col gap-[30px] w-full py-[60px] first:pt-0 last:pb-0">
                         <div class="flex items-center justify-between gap-[24px] w-full">
-                            <label for="presence-enabled-toggle" class="${nameClass}" data-i18n-key="Enable Presence Detection">Enable Presence Detection</label>
-                            ${toggleSwitch('id="presence-enabled-toggle"', settings.userPresenceEnabled, 'handlePresenceToggle(this.checked)')}
-                        </div>
-                        <p class="${bodyClass}" data-i18n-key="Track user presence to automatically sleep the machine">
-                            Track user presence to automatically sleep the machine
-                        </p>
-                    </div>
-
-                    <div id="sleep-timeout-row" class="flex flex-col gap-[30px] w-full py-[60px] first:pt-0 last:pb-0 ${settings.userPresenceEnabled ? '' : 'opacity-50'}">
-                        <div class="flex items-center justify-between gap-[24px] w-full">
-                            <label for="sleep-timeout-input" class="${nameClass}">
-                                Sleep Timeout (minutes)
-                            </label>
-                            <input type="number"
-                                   id="sleep-timeout-input"
-                                   class="w-[140px] flex-shrink-0 text-right ${inputClass}"
-                                   value="${settings.sleepTimeoutMinutes ?? 30}"
-                                   min="1"
-                                   max="120"
-                                   ${settings.userPresenceEnabled ? '' : 'disabled'}
-                                   onchange="this.value = Math.max(1, Math.min(120, this.value)); handleSleepTimeoutChange(this.value)">
+                            <label for="presence-enabled-toggle" class="${nameClass}" data-i18n-key="Sleep timeout">Sleep timeout</label>
+                            <div class="flex items-center gap-[24px] flex-shrink-0">
+                                <div id="sleep-timeout-row" class="flex items-center gap-[12px] ${settings.userPresenceEnabled ? '' : 'opacity-50'}">
+                                    <input type="number"
+                                           id="sleep-timeout-input"
+                                           aria-label="Sleep timeout in minutes"
+                                           class="w-[140px] flex-shrink-0 text-right ${inputClass}"
+                                           value="${settings.sleepTimeoutMinutes ?? 30}"
+                                           min="1"
+                                           max="120"
+                                           ${settings.userPresenceEnabled ? '' : 'disabled'}
+                                           onchange="this.value = Math.max(1, Math.min(120, this.value)); handleSleepTimeoutChange(this.value)">
+                                    <span class="text-[24px] text-[var(--text-primary)]" aria-hidden="true" data-i18n-key="min">min</span>
+                                </div>
+                                ${toggleSwitch('id="presence-enabled-toggle"', settings.userPresenceEnabled, 'handlePresenceToggle(this.checked)')}
+                            </div>
                         </div>
                         <p class="${bodyClass}" data-i18n-key="Minutes of inactivity before auto-sleep">
                             Minutes of inactivity before auto-sleep
@@ -2797,7 +2772,8 @@ async function loadPresenceSettingsAsync(page) {
                     </div>`;
         const scheduleRows = `
                     <div class="flex flex-col gap-[30px] w-full py-[60px] first:pt-0 last:pb-0">
-                        <div class="flex items-center justify-end gap-[24px] w-full">
+                        <div class="flex items-center justify-between gap-[24px] w-full">
+                            <h2 class="${nameClass}" data-i18n-key="Wake Schedules">Wake Schedules</h2>
                             <button type="button" class="${primaryPill}" onclick="handleAddSchedule()" data-i18n-key="Add Schedule">
                                 Add Schedule
                             </button>
@@ -2813,12 +2789,13 @@ async function loadPresenceSettingsAsync(page) {
         container.innerHTML = `
             <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
                 <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                    <p class="leading-[1.2]" data-i18n-key="${pageTitle}">${pageTitle}</p>
+                    <p class="leading-[1.2]" data-i18n-key="Sleep and wake">Sleep and wake</p>
                 </div>
                 <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
                 <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
-                    ${page === 'wakeschedules' ? scheduleRows : presenceRows}
+                    ${sleepTimeoutRow}
+                    ${scheduleRows}
                 </div>
 
                 <dialog id="add-schedule-modal" class="modal">
@@ -2886,7 +2863,7 @@ async function loadPresenceSettingsAsync(page) {
         translatePage();
     } catch (error) {
         console.error('Error rendering presence settings:', error);
-        container.innerHTML = `<div class="text-error text-[20px]" data-i18n-key="Failed to load presence settings">Failed to load presence settings</div>`;
+        container.innerHTML = `<div class="text-error text-[20px]" data-i18n-key="Failed to load settings">Failed to load settings</div>`;
         translatePage();
     }
 }
@@ -3633,7 +3610,7 @@ function startCupWarmerPoll() {
         revalidateCupWarmer();
     }, CUP_WARMER_POLL_MS);
     revalidateCupWarmer(); // stale-while-revalidate: refresh immediately on entry
-    // Schedules can be edited on the Wake Schedules page between visits, so re-fetch
+    // Schedules can be edited on the Sleep and wake page between visits, so re-fetch
     // on entry rather than caching for the session. Once per entry, not per tick.
     refreshCupWarmerSchedules();
 }
@@ -3770,7 +3747,7 @@ export function renderCupWarmerSettings() {
                 </div>
                 ` : ''}
                 ${prewarmWarns.includes('noSchedule') ? `
-                <p class="font-normal leading-[1.4] not-italic text-amber-600 text-[24px] w-full" data-i18n-key="No wake schedule set — add one in Wake Schedules.">No wake schedule set — add one in Wake Schedules.</p>
+                <p class="font-normal leading-[1.4] not-italic text-amber-600 text-[24px] w-full" data-i18n-key="No wake schedule set — add one in Sleep and wake.">No wake schedule set — add one in Sleep and wake.</p>
                 ` : ''}
                 ${prewarmWarns.includes('noSetpoint') ? `
                 <p class="font-normal leading-[1.4] not-italic text-amber-600 text-[24px] w-full" data-i18n-key="Cup warmer is off — pre-warm needs it on to heat the plate.">Cup warmer is off — pre-warm needs it on to heat the plate.</p>
@@ -4498,11 +4475,12 @@ export function renderHotWaterSettings() {
     // on this page was the same number twice.
     const duration = hotWaterData.duration ?? 30;
     const flow = hotWaterData.flow ?? 2.5;
-    // Stop-at-weight toggle + its lookahead multiplier — Rea (not workflow) settings.
-    // The toggle only works with a scale: on (default) when one is connected,
-    // forced off and locked when not (see applyStopHotWaterToggleState for live sync).
     const scaleConnected = window.getIsScaleConnected?.() ?? false;
-    const stopHwAtWeight = scaleConnected && (settingsCache.rea?.stopHotWaterAtWeight ?? true);
+    const stopsByWeight = scaleConnected && (settingsCache.rea?.stopHotWaterAtWeight ?? true);
+    const stopByButton = (byWeight, label) => `
+                        <button type="button" aria-pressed="${stopsByWeight === byWeight}"
+                                class="w-[200px] h-[72px] rounded-[10px] font-bold text-[24px] flex items-center justify-center cursor-pointer transition-colors duration-200 ${stopsByWeight === byWeight ? 'bg-[var(--button-primary-bg)] text-white' : 'bg-[var(--box-color)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
+                                onclick="window.updateReaSetting('stopHotWaterAtWeight', ${byWeight})" data-i18n-key="${label}">${label}</button>`;
     const hwFlowMult = settingsCache.rea?.hotWaterFlowMultiplier ?? 0.3;
 
     return `
@@ -4577,26 +4555,16 @@ export function renderHotWaterSettings() {
                 </div>
             </div>
 
-            <!-- Stop Hot Water at Weight (needs a scale connected to take effect) -->
-            <div class="flex items-center justify-between gap-[24px] w-full py-[60px] first:pt-0 last:pb-0">
-                <div class="flex flex-col gap-[4px]">
-                    <div class="flex items-baseline gap-[14px] font-semibold leading-[0] not-italic relative text-[var(--action-label)] text-[30px]">
-                        <p class="leading-[1.2]" data-i18n-key="Stop at Weight">Stop at Weight</p>
-                        <span class="text-[20px] font-normal opacity-60 text-[var(--text-primary)]" data-i18n-key="Requires a connected scale">Requires a connected scale</span>
-                    </div>
+            ${scaleConnected ? `
+            <div id="hotWaterStopByRow" class="flex items-center justify-between gap-[24px] w-full py-[60px] first:pt-0 last:pb-0">
+                <p class="font-semibold leading-[1.2] text-[var(--action-label)] text-[30px]" data-i18n-key="Stop by">Stop by</p>
+                <div class="flex gap-[20px]" role="group" aria-label="Stop by">
+                    ${stopByButton(true, 'Weight')}
+                    ${stopByButton(false, 'Vol')}
                 </div>
-                <label class="stopHotWaterAtWeightLabel relative flex items-center flex-shrink-0 w-[100px] h-[50px] ${scaleConnected ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'}">
-                    <input type="checkbox" id="stopHotWaterAtWeightToggle"
-                           class="sr-only peer"
-                           ${stopHwAtWeight ? 'checked' : ''}
-                           ${scaleConnected ? '' : 'disabled'}
-                           onchange="window.updateReaSetting('stopHotWaterAtWeight', this.checked)">
-                    <div class="absolute inset-0 rounded-full border-2 transition-colors duration-200 bg-[var(--toggle-off-bg)] border-[var(--toggle-off-border)] peer-checked:bg-[var(--button-primary-bg)] peer-checked:border-[var(--button-primary-bg)]"></div>
-                    <div class="absolute top-1/2 left-[5px] -translate-y-1/2 peer-checked:translate-x-[46px] size-[40px] rounded-full transition-[transform,background-color] duration-200 bg-[var(--toggle-off-knob)] peer-checked:bg-white"></div>
-                </label>
-            </div>
+            </div>` : ''}
 
-            <!-- Hot Water Flow Multiplier (stop-at-weight lookahead) -->
+            ${stopsByWeight ? `
             <div class="content-stretch flex flex-col items-start relative w-full py-[60px] first:pt-0 last:pb-0">
                 <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
                     <div class="content-stretch flex items-center justify-between relative w-full">
@@ -4614,6 +4582,7 @@ export function renderHotWaterSettings() {
                                 <input type="text" inputmode="decimal" id="hotWaterFlowMultiplierInput" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
                                        value="${hwFlowMult}" step="0.05" min="0"
                                        onchange="window.updateReaSetting('hotWaterFlowMultiplier', parseFloat(this.value))">
+                                <span class="ml-1 text-[var(--text-primary)] text-[24px] font-bold" aria-hidden="true" data-i18n-key="s">s</span>
                             </div>
                             <button aria-label="Increase hot water look-ahead" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
                                     onclick="window.flashPlusMinusButton(this); window.adjustHotWaterFlowMultiplier(0.05);">
@@ -4623,9 +4592,9 @@ export function renderHotWaterSettings() {
                             </button>
                         </div>
                     </div>
-                    <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="Used when Stop at Weight is on and a scale is connected. Higher values stop the water sooner.">Used when Stop at Weight is on and a scale is connected. Higher values stop the water sooner.</p>
+                    <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="Higher values stop the water sooner.">Higher values stop the water sooner.</p>
                 </div>
-            </div>
+            </div>` : ''}
             </div>
         </div>
     `;
@@ -7922,8 +7891,6 @@ async function _preloadSettingsInternal() {
 function getCategoryTitle(category) {
     switch(category) {
         case 'rea': return 'Decaid Settings';
-        case 'quickadjustments': return 'Machine';
-        case 'flowmultiplier': return 'Shot control';
         case 'steam': return 'Steam Settings';
         case 'hotwater': return 'Hot Water Settings';
         case 'watertank': return 'Water Tank Settings';
@@ -7935,7 +7902,7 @@ function getCategoryTitle(category) {
         case 'ledstrip': return 'Lighting';
         case 'machineinfo': return 'Machine Info';
         case 'calib_sensors': return 'Sensor Calibration';
-        case 'de1advanced': return 'Before espresso starts';
+        case 'de1advanced': return 'Advanced Brewing Settings';
         case 'homeassistant': return 'Home Assistant';
         default: return 'Settings';
     }
@@ -9531,24 +9498,10 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
         }
     };
 
-    // Live-sync the Hot Water "Stop at Weight" toggle to scale connection state.
-    // Called from app.js on scale connect/disconnect; no-ops if the toggle isn't
-    // on screen. No scale → forced off + disabled; scale → enabled, stored pref.
     window.onScaleConnectionChange = function(connected) {
-        const input = document.getElementById('stopHotWaterAtWeightToggle');
-        if (!input) return;
-        const label = input.closest('label');
-        if (connected) {
-            input.disabled = false;
-            input.checked = settingsCache.rea?.stopHotWaterAtWeight ?? true;
-            label?.classList.remove('opacity-40', 'cursor-not-allowed');
-            label?.classList.add('cursor-pointer');
-        } else {
-            input.checked = false;
-            input.disabled = true;
-            label?.classList.remove('cursor-pointer');
-            label?.classList.add('opacity-40', 'cursor-not-allowed');
-        }
+        if (activeSettingsCategory !== 'hotwater' || !document.getElementById('hotWaterDurationInput')) return;
+        if (connected === !!document.getElementById('hotWaterStopByRow')) return;
+        updateSettingsContentArea('hotwater');
     };
 
     window.adjustHotWaterFlow = function(change) {
@@ -10310,7 +10263,6 @@ window.handleWakeProfileSelect = function(profileId) {
     localStorage.setItem('wakeProfileId', profileId);
 };
 
-// Presence Detection handlers
 window.handlePresenceToggle = async function(enabled) {
     try {
         await setPresenceSettings({ userPresenceEnabled: enabled });
@@ -10318,10 +10270,10 @@ window.handlePresenceToggle = async function(enabled) {
         const sleepTimeoutInput = document.getElementById('sleep-timeout-input');
         if (sleepTimeoutInput) sleepTimeoutInput.disabled = !enabled;
         if (!enabled) document.getElementById('keep-awake-remaining')?.remove();
-        ui.showToast(`${getTranslation('Presence Detection')} ${enabled ? getTranslation('Enabled') : getTranslation('Disabled')}`, 3000, 'success');
+        ui.showToast(`${getTranslation('Sleep timeout')} ${enabled ? getTranslation('Enabled') : getTranslation('Disabled')}`, 3000, 'success');
     } catch (error) {
         console.error('Error toggling presence detection:', error);
-        ui.showToast('Failed to update presence detection', 5000, 'error');
+        ui.showToast('Failed to update sleep timeout', 5000, 'error');
     }
 };
 
