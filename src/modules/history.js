@@ -381,11 +381,11 @@ async function openAssistedDialIn(action, beanCapture = null) {
     }
 }
 
-async function buildCurrentShotSummary() {
+async function currentShotForSummary() {
     if (currentShotIndex < 0) { showToast(getTranslation('No shot selected'), 2400, 'warning'); return null; }
     const shot = await ensureCurrentShotMeasurements();
     if (!shot?.measurements?.length) { showToast(getTranslation('No shot data to summarize'), 3000, 'warning'); return null; }
-    return generateShotSummary(shot);
+    return shot;
 }
 
 async function copyMd(md) {
@@ -494,15 +494,18 @@ function setupHistoryLongPress() {
             {
                 label: getTranslation('Discuss with Derek'),
                 onSelect: async () => {
-                    const md = await buildCurrentShotSummary();
-                    if (md != null) import('./derek-modal.js').then((m) => m.openDerekModal(md, { onCopyText: copyConversation }));
+                    const shot = await currentShotForSummary();
+                    if (shot) {
+                        const { openDerekModal } = await import('./derek-modal.js');
+                        if (shots[currentShotIndex]?.id === shot.id) openDerekModal(shot, { onCopyText: copyConversation });
+                    }
                 },
             },
             {
                 label: getTranslation('Copy Shot Summary'),
                 onSelect: async () => {
-                    const md = await buildCurrentShotSummary();
-                    if (md != null) copyMd(md);
+                    const shot = await currentShotForSummary();
+                    if (shot) copyMd(generateShotSummary(shot));
                 },
             },
         ];

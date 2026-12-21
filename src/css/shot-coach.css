@@ -1,0 +1,33 @@
+.derek-coach {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
+    gap: 42px;
+}
+.derek-coach .derek-modal-log { min-width: 0; min-height: 0; padding-right: 14px; }
+.derek-coach-plot { display: flex; flex-direction: column; min-height: 0; padding: 32px 0; }
+.derek-coach-totals { font-size: 30px; }
+.derek-coach-legend { display: flex; flex-wrap: wrap; gap: 16px 30px; margin: 32px 0 16px; font-size: 22px; }
+.derek-coach-legend span { display: inline-flex; align-items: center; gap: 12px; }
+.derek-coach-legend span::before { content: ''; width: 40px; }
+.derek-coach-legend .coach-pressure::before { border-bottom: 5px solid #00966c; }
+.derek-coach-legend .coach-flow::before { border-bottom: 5px solid #347ed9; }
+.derek-coach-legend .coach-target::before { border-bottom: 3px dashed; }
+.derek-coach-graph { width: 100%; flex: 1; min-height: 0; }
+.derek-coach-caption { font-size: 24px; min-height: 74px; overflow-wrap: anywhere; }
+.derek-coach-step { border-left: 5px solid transparent; padding: 20px 24px; overflow-wrap: anywhere; }
+.derek-coach-step + .derek-coach-step { border-top: 1px solid rgba(128,128,128,.35); }
+.derek-coach-step.coach-selected { border-left-color: var(--mimoja-blue-v2); background: rgba(120,145,173,.09); }
+.derek-coach .coach-step-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: 29px; }
+.derek-coach .coach-mode, .derek-coach .coach-ref { font-size: 21px; font-weight: 500; }
+.derek-coach .coach-values { display: flex; flex-wrap: wrap; gap: 0 20px; margin-top: 8px; }
+.derek-coach button { font: inherit; color: inherit; text-align: start; background: none; border: 0; cursor: pointer; }
+.derek-coach .coach-reading { min-height: 58px; font-size: 23px; padding: 0 6px; border-bottom: 3px solid transparent; }
+.derek-coach .coach-reading[aria-pressed="true"] { border-color: var(--mimoja-blue-v2); background: rgba(120,145,173,.18); }
+.derek-coach .coach-note { display: block; width: 100%; font-size: 25px; padding: 12px 0 0; line-height: 1.4; }
+.derek-coach .coach-note strong { display: block; margin-top: 6px; }
+.derek-coach .coach-sources { padding: 14px 28px; font-size: 22px; overflow-wrap: anywhere; }
+.derek-coach .coach-sources summary { cursor: pointer; }
+.derek-coach button:focus-visible { outline: 3px solid var(--mimoja-blue-v2); outline-offset: 3px; }
+.derek-modal-log .coach-retry { min-height: 58px; padding: 14px 24px; font: inherit; font-weight: 600; color: inherit; background: none; border: 0; text-decoration: underline; cursor: pointer; }

@@ -1,16 +1,15 @@
 import { streamDerekAnswer, shareDerekAnswer } from './api.js';
 import { getTranslation, getCurrentLanguage } from './i18n.js';
 import { loadStyle } from './vendor-loader.js';
-import { buildShotQuery, buildFollowUpQuery, splitBold, buildTranscript, buildShareUrl, createStallWatchdog, DEREK_WEB_ORIGIN } from './derek-stream.js';
+import { buildShotQuery, buildFollowUpQuery, splitBold, buildTranscript, buildShareUrl, createStallWatchdog, DEREK_STALL_MS, DEREK_WEB_ORIGIN } from './derek-stream.js';
+import { buildShotReview, coachRequest, createCoachSession, isCoachAnswer, COACH_STALL_MS } from './shot-coach.js';
+import { generateShotSummary } from './shotSummary.js';
+import { mountShotCoach } from './shot-coach-view.js';
 import { logger } from './logger.js';
-
-// In-app Derek chat. Opens, sends the shot summary immediately, streams the
-// answer, and accepts follow-ups. Lives inside #scaled-content (1920x1200
-// design space) like the notes modal; closing aborts the stream and removes
-// every node, so repeat opens are safe.
 
 let overlayEl = null;
 let abortCtl = null;
+let coachView = null;
 
 function renderMarkdown(el, text) {
     el.textContent = '';
@@ -38,13 +37,16 @@ function renderMarkdown(el, text) {
 function closeDerekModal() {
     abortCtl?.abort();
     abortCtl = null;
+    coachView?.dispose();
+    coachView = null;
     overlayEl?.remove();
     overlayEl = null;
 }
 
-export function openDerekModal(summaryMd, { onCopyText } = {}) {
+export function openDerekModal(shot, { onCopyText } = {}) {
     closeDerekModal();
     loadStyle('src/css/derek-modal.css').catch(() => {});
+    loadStyle('src/css/shot-coach.css').catch(() => {});
 
     overlayEl = document.createElement('div');
     overlayEl.className = 'derek-modal-overlay';
@@ -64,7 +66,8 @@ export function openDerekModal(summaryMd, { onCopyText } = {}) {
                 <button type="submit" class="derek-modal-send"></button>
             </form>
         </div>`;
-    const q = (s) => overlayEl.querySelector(s);
+    const modal = overlayEl;
+    const q = (s) => modal.querySelector(s);
     q('.derek-modal-title span').textContent = 'Derek';
     q('.derek-modal-close').textContent = getTranslation('Close');
     // Plain same-frame anchor: the host opens the OS browser (no target=_blank,
@@ -86,6 +89,10 @@ export function openDerekModal(summaryMd, { onCopyText } = {}) {
     const log = q('.derek-modal-log');
     const input = q('.derek-modal-input');
     const send = q('.derek-modal-send');
+    const review = buildShotReview(shot);
+    const session = createCoachSession();
+    let conversationId = 'new';
+    let coaching = Boolean(review);
 
     // Mirrors the chat as plain text so it can leave the webview: the clipboard
     // is the only route out when sharing is unavailable (no share sheet, no print).
@@ -117,6 +124,7 @@ export function openDerekModal(summaryMd, { onCopyText } = {}) {
                 if (overlayEl?.isConnected) external.textContent = label;
             }
         }
+        if (!modal.isConnected) return;
         if (!url) copyConversation();
         window.location.assign(url || `${DEREK_WEB_ORIGIN}/`);
     }
@@ -141,66 +149,124 @@ export function openDerekModal(summaryMd, { onCopyText } = {}) {
         return el;
     }
 
-    async function ask(query, shownText) {
-        abortCtl?.abort();
-        const ctl = abortCtl = new AbortController();
-        send.disabled = true;
-        if (shownText) {
-            addMsg('derek-msg-user', shownText);
-            transcript.push({ label: getTranslation('You'), text: shownText });
-        }
-        const reply = addMsg('derek-msg-derek derek-msg-status', getTranslation('Derek is thinking…'));
-        const entry = { label: 'Derek', text: '' };
-        transcript.push(entry);
-        let answer = '';
+    async function requestAnswer({ question, reply, entry, ctl }) {
+        const initial = question === undefined;
+        const coached = coaching;
         let lastStage = 'request';
-        const showFailure = () => {
-            const failure = getTranslation('Could not reach Derek');
-            if (entry.text) {
-                addMsg('derek-msg-derek derek-msg-status', failure);
-                return;
-            }
-            reply.classList.add('derek-msg-status');
-            reply.textContent = failure;
-        };
+        let answered = false;
+        let failed = false;
+        const attempt = new AbortController();
+        const cancel = () => attempt.abort();
+        ctl.signal.addEventListener('abort', cancel);
         const giveUp = (reason) => {
-            if (ctl.signal.aborted) return;
+            if (attempt.signal.aborted) return;
+            failed = true;
             logger.warn?.(`Derek ${reason} during ${lastStage}`);
-            showFailure();
-            ctl.abort();
+            attempt.abort();
         };
-        const watchdog = createStallWatchdog(() => giveUp('stream stalled'));
+        const show = (text) => {
+            entry.text = text;
+            reply.classList.remove('derek-msg-status');
+            renderMarkdown(reply, text);
+            if (!initial) log.scrollTop = log.scrollHeight;
+        };
+        const watchdog = createStallWatchdog(() => giveUp('stream stalled'), coached ? COACH_STALL_MS : DEREK_STALL_MS);
+        let streamed = '';
         try {
-            await streamDerekAnswer(query, ({ event, data }) => {
-                if (ctl.signal.aborted) return;
+            let request;
+            if (coached) request = coachRequest(review.shot, session, conversationId, question);
+            else {
+                const summary = generateShotSummary(shot);
+                request = initial ? buildShotQuery(summary) : buildFollowUpQuery(summary, question);
+            }
+            await streamDerekAnswer(request, ({ event, data }) => {
+                if (attempt.signal.aborted) return;
                 watchdog.touch();
                 if (event === 'error') {
                     giveUp('reported an error');
                     return;
                 }
                 lastStage = data?.phase || event;
-                if (event === 'delta' && data.text) {
-                    answer += data.text;
-                    entry.text = answer;
-                    reply.classList.remove('derek-msg-status');
-                    renderMarkdown(reply, answer);
-                } else if (event === 'result' && data.answer_text) {
-                    entry.text = data.answer_text;
+                if (event === 'delta' && data.text && !(coached && initial)) {
+                    streamed += data.text;
+                    show(streamed);
+                } else if (event === 'result') {
+                    if (coached && !isCoachAnswer(data, initial)) {
+                        giveUp('returned no review');
+                        return;
+                    }
+                    if (coached && initial) {
+                        coachView.present(data.shot_review, data.citations);
+                        entry.text = data.answer_text;
+                        reply.parentElement.remove();
+                    } else if (data.answer_text) {
+                        show(data.answer_text);
+                    }
+                    if (coached) {
+                        conversationId = data.conversation_id || 'new';
+                        coaching = conversationId !== 'new';
+                    }
+                    answered = Boolean(entry.text);
                     if (data.answer_id) lastAnswerId = data.answer_id;
-                    reply.classList.remove('derek-msg-status');
-                    renderMarkdown(reply, data.answer_text);
                 }
-                log.scrollTop = log.scrollHeight;
-            }, ctl.signal);
-            if (!ctl.signal.aborted && !answer && reply.classList.contains('derek-msg-status')) reply.textContent = getTranslation('No answer received');
-        } catch (e) {
-            if (ctl.signal.aborted) return;
-            logger.error?.('Derek request failed', e);
-            showFailure();
+            }, attempt.signal);
+        } catch {
+            giveUp('request failed');
         } finally {
             watchdog.stop();
-            if (abortCtl === ctl) { send.disabled = false; abortCtl = null; }
+            ctl.signal.removeEventListener('abort', cancel);
         }
+        if (answered) return 'answered';
+        return failed ? 'failed' : 'empty';
+    }
+
+    function showRetry(reply) {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'coach-retry';
+        retry.textContent = getTranslation('Retry');
+        retry.addEventListener('click', () => openDerekModal(shot, { onCopyText }));
+        reply.appendChild(retry);
+    }
+
+    async function ask(question) {
+        abortCtl?.abort();
+        const ctl = abortCtl = new AbortController();
+        send.disabled = true;
+        const initial = question === undefined;
+        if (!initial) {
+            addMsg('derek-msg-user', question);
+            transcript.push({ label: getTranslation('You'), text: question });
+        }
+        const thinking = getTranslation('Derek is thinking…');
+        const reply = addMsg('derek-msg-derek derek-msg-status', thinking);
+        if (initial) {
+            log.prepend(reply.parentElement);
+            log.scrollTop = 0;
+        }
+        const entry = { label: 'Derek', text: '' };
+        transcript.push(entry);
+
+        const coached = coaching;
+        let outcome = await requestAnswer({ question, reply, entry, ctl });
+        if (coached && outcome !== 'answered' && !ctl.signal.aborted) {
+            coaching = false;
+            entry.text = '';
+            reply.classList.add('derek-msg-status');
+            reply.textContent = thinking;
+            outcome = await requestAnswer({ question, reply, entry, ctl });
+        }
+        if (ctl.signal.aborted) return;
+        abortCtl = null;
+        send.disabled = false;
+        if (outcome === 'answered' || (outcome === 'empty' && entry.text)) return;
+        const message = getTranslation(outcome === 'empty' ? 'No answer received' : 'Could not reach Derek');
+        if (entry.text) {
+            addMsg('derek-msg-derek derek-msg-status', message);
+            return;
+        }
+        reply.textContent = message;
+        if (initial) showRetry(reply);
     }
 
     q('.derek-modal-form').addEventListener('submit', (e) => {
@@ -208,8 +274,9 @@ export function openDerekModal(summaryMd, { onCopyText } = {}) {
         const question = input.value.trim();
         if (!question || send.disabled) return;
         input.value = '';
-        ask(buildFollowUpQuery(summaryMd, question), question);
+        ask(question);
     });
 
-    ask(buildShotQuery(summaryMd), getTranslation('Shot summary sent to Derek'));
+    if (review) coachView = mountShotCoach(log, review);
+    ask();
 }

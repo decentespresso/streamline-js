@@ -3623,11 +3623,12 @@ export async function shareDerekAnswer(answerId, uiLanguage = 'en') {
 
 // Stream a Derek answer through Decaid's relay. Calls onEvent({event, data})
 // per SSE frame; resolves when the stream ends. Abort via `signal`.
-export async function streamDerekAnswer(query, onEvent, signal) {
+export async function streamDerekAnswer(request, onEvent, signal) {
+    const body = typeof request === 'string' ? { query: request } : request;
     const res = await fetch(`${API_BASE_URL}/derek/answers/stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query, include_documents: true, include_videos: true }),
+        body: JSON.stringify({ ...body, include_documents: true, include_videos: true }),
         signal,
     });
     if (!res.ok) throw new Error(`Derek HTTP ${res.status}`);
