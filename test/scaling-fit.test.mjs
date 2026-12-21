@@ -250,6 +250,12 @@ assert.equal(keyboardLift(null, KB_VISIBLE, 0), 0);
     const small = track(start, { rawHeight: 720, visibleHeight: 720, editing: true });
     assert.equal(small.baselineHeight, 800);
     assert.equal(small.shrunk, true);
+
+    const tablet = { ...start, baselineHeight: 602 };
+    const rounded = track(tablet, { rawHeight: 602, visibleHeight: 600.93896484375 });
+    assert.equal(rounded.shrunk, false, 'viewport rounding is not a keyboard');
+    assert.equal(rounded.baselineHeight, 602);
+    assert.equal(track(tablet, { rawHeight: 602, visibleHeight: 600.93896484375, force: true }).shrunk, false);
 }
 
 // visibleBand converts the screen into the design-space coordinates a fixed
