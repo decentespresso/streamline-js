@@ -3,7 +3,7 @@ import { manualSteamMode, steamModeCycle } from './auto-steam-capability.js';
 
 import { getProfile, getWorkflow, updateWorkflow, setMachineState, setTargetHotWaterVolume, getScaleReading, setTargetHotWaterTemp, setTargetHotWaterDuration, setDe1Settings, setTargetSteamFlow, setTargetSteamDuration, setSteamHeaterEnabled, setStopAtTemperature, resyncSteamFromStore, MachineState, persistSharedValue, FLUSH_DURATION_LAST_VALUE_KEY, isBlackScreenSaver, getSaverBrightness, getReaSettings } from './api.js';
 import { DECAID_THEME_KEY, resolveTheme } from './theme-policy.js';
-import { resolveStatusStateKey, isActionTailSubstate, offerRefillRetry } from './machine-status-policy.js';
+import { resolveStatusStateKey, machineErrorLabel, isActionTailSubstate, offerRefillRetry } from './machine-status-policy.js';
 import { createSteamTimer, foldSteamFrame, steamElapsedSeconds, steamElapsedMs, steamAuditFrame, isSteamDelivering, steamStopReason } from './steam-timer.js';
 import { openDB, getSetting } from './idb.js';
 import { SCREENSAVER_CLOCK_FORMATS, SCREENSAVER_CLOCK_POSITIONS, SCREENSAVER_DATE_FORMATS, formatScreensaverClockDate, formatScreensaverClockTime, screensaverClockPositionStyle } from './screensaver-clock.js';
@@ -3640,6 +3640,11 @@ export function updateMachineStatus(data) {
     }
 }
 
+function machineErrorText(substate) {
+    const { key, code } = machineErrorLabel(substate);
+    return code ? `${getTranslation(key)}: ${code}` : getTranslation(key);
+}
+
 function getStatusConfiguration(status, substate, stepName, timeValue, isClickable) {
     // logger.info(`getStatusConfiguration called with: status=${status}, substate=${substate}, stepName=${stepName}, timeValue=${timeValue}, isClickable=${isClickable}`);
     const configMap = {
@@ -3653,7 +3658,7 @@ function getStatusConfiguration(status, substate, stepName, timeValue, isClickab
             messageClass: 'status-msg-red'
         },
         'error': {
-            message: getTranslation('Error') || 'Error',
+            message: machineErrorText(substate),
             messageClass: 'status-msg-red'
         },
         'heating': (inputStatus) => {

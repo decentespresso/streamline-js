@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { resolveStatusStateKey, isActionTailSubstate, offerRefillRetry, hotWaterStopsAtWeight } from '../src/modules/machine-status-policy.js';
+import { resolveStatusStateKey, machineErrorLabel, isActionTailSubstate, offerRefillRetry, hotWaterStopsAtWeight } from '../src/modules/machine-status-policy.js';
 
 // Recorded [status, substate] frames. app.js builds the status from the MachineState
 // and never appends the filler `idle` substate, so the substate arrives separately.
@@ -92,4 +92,14 @@ test('hot water stops at weight only with the setting on, a scale and no full ga
     assert.equal(hotWaterStopsAtWeight({ stopHotWaterAtWeight: false }, true), false);
     assert.equal(hotWaterStopsAtWeight({ gatewayMode: 'full' }, true), false);
     assert.equal(hotWaterStopsAtWeight({}, false), false);
+});
+
+test('a machine error names its fix, or its code when there is no known fix', () => {
+    assert.equal(resolveStatusStateKey('Idle (Error No A C)', 'errorNoAC'), 'error');
+    assert.deepEqual(machineErrorLabel('errorNoAC'), { key: 'Turn on the front switch', code: '' });
+    assert.deepEqual(machineErrorLabel('errorBootFill'), { key: 'Please add water', code: '' });
+    assert.deepEqual(machineErrorLabel('errorTSensor'), { key: 'Machine error', code: 'TSensor' });
+    for (const substate of ['idle', '', undefined]) {
+        assert.deepEqual(machineErrorLabel(substate), { key: 'Machine error', code: '' }, String(substate));
+    }
 });

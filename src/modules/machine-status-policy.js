@@ -37,6 +37,18 @@ export function isActionTailSubstate(substate) {
     return TAIL_SUBSTATES.includes(substate);
 }
 
+const MACHINE_ERROR_KEYS = {
+    errorNoAC: 'Turn on the front switch',
+    errorBootFill: 'Please add water',
+};
+
+export function machineErrorLabel(substate) {
+    const knownFix = MACHINE_ERROR_KEYS[substate];
+    if (knownFix) return { key: knownFix, code: '' };
+    const code = /^error(.+)$/.exec(substate ?? '')?.[1] ?? '';
+    return { key: 'Machine error', code };
+}
+
 // Retry for a refill kit that has stopped, in the status line.
 //
 // de1app's "Please add water" page makes the whole page one retry button --
