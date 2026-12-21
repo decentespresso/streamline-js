@@ -443,7 +443,7 @@ function stopScaleBatteries() {
 function renderLoadingState(title) {
     return `
         <div class="flex flex-col gap-[60px] items-start relative w-full max-w-full overflow-x-hidden" role="status" aria-busy="true">
-            <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--text-primary)] text-[36px] text-center w-full">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--text-primary)] text-[36px] text-center w-full">
                 <p class="leading-[1.2]">${title}</p>
             </div>
             <div class="text-[var(--text-primary)] p-4 text-[24px] text-center w-full" data-i18n-key="Loading settings...">Loading settings...</div>
@@ -494,11 +494,11 @@ function formatBuildTimestamp(timestamp) {
 function renderErrorState(title, message) {
     return `
         <div class="flex flex-col gap-[60px] items-start relative w-full max-w-full overflow-x-hidden" role="alert">
-            <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--text-primary)] text-[36px] text-center w-full">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--text-primary)] text-[36px] text-center w-full">
                 <p class="leading-[1.2]">${escapeHtml(title)}</p>
             </div>
             <div class="text-red-500 p-4 text-[24px] text-center w-full">Failed to load settings: ${escapeHtml(message)}</div>
-            <button class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold mx-auto mt-4" onclick="window.retryLoadSettings()" data-i18n-key="Retry">Retry</button>
+            <button class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold mx-auto mt-4" onclick="window.retryLoadSettings()" data-i18n-key="Retry">Retry</button>
         </div>
     `;
 }
@@ -1289,7 +1289,7 @@ export function renderReaSettingsForm(settings) {
     if (!settings) {
         return `
             <div class="flex flex-col gap-[60px] items-start relative w-full max-w-full overflow-x-hidden">
-                <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--text-primary)] text-[36px] text-center w-full">
+                <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--text-primary)] text-[36px] text-center w-full">
                     <p class="leading-[1.2]" data-i18n-key="Decaid Settings">Decaid Settings</p>
                 </div>
                 <div class="text-red-500 p-4 text-[24px]" data-i18n-key="Failed to load settings">Failed to load settings</div>
@@ -1299,11 +1299,9 @@ export function renderReaSettingsForm(settings) {
 
     return `
         <div class="flex flex-col gap-[60px] items-start relative w-full max-w-full overflow-x-hidden">
-            <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--text-primary)] text-[36px] text-center w-full">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--text-primary)] text-[36px] text-center w-full">
                 <p class="leading-[1.2]" data-i18n-key="Decaid Settings">Decaid Settings</p>
             </div>
-
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <div class="flex flex-col items-start relative w-full max-w-full">
                 <div class="flex flex-col gap-[30px] items-start relative w-full max-w-full">
@@ -1311,7 +1309,7 @@ export function renderReaSettingsForm(settings) {
                         <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--mimoja-blue-v2)] text-[30px]">
                             <p class="leading-[1.2]" data-i18n-key="Go to Dashboard">Go to Dashboard</p>
                         </div>
-                        <button type="button" class="bg-[var(--button-primary-bg)] h-[62.88px] px-[48px] rounded-[2617.374px] text-white text-[24px] font-bold"
+                        <button type="button" class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold"
                                 onclick="window.exitToDecentDashboard()" data-i18n-key="Go">Go</button>
                     </div>
                 </div>
@@ -1329,19 +1327,19 @@ export function renderReaSettingsForm(settings) {
                             <p id="gateway-mode-label" class="leading-[1.2]" data-i18n-key="Gateway Mode">Gateway Mode</p>
                         </div>
                         <div class="grid grid-cols-3 w-full" role="group" aria-labelledby="gateway-mode-label">
-                            <button class="h-[120px] w-full font-semibold text-[30px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
+                            <button class="h-[62px] w-full font-semibold text-[24px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
                                 ${settings.gatewayMode === 'disabled' ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
                                 aria-pressed="${settings.gatewayMode === 'disabled'}"
                                 onclick="window.updateReaSetting('gatewayMode', 'disabled')" data-i18n-key="Disabled">
                                 Disabled
                             </button>
-                            <button class="h-[120px] w-full font-semibold text-[30px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
+                            <button class="h-[62px] w-full font-semibold text-[24px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
                                 ${settings.gatewayMode === 'tracking' ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
                                 aria-pressed="${settings.gatewayMode === 'tracking'}"
                                 onclick="window.updateReaSetting('gatewayMode', 'tracking')">
                                 Tracking
                             </button>
-                            <button class="h-[120px] w-full font-semibold text-[30px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
+                            <button class="h-[62px] w-full font-semibold text-[24px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
                                 ${settings.gatewayMode === 'full' ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
                                 aria-pressed="${settings.gatewayMode === 'full'}"
                                 onclick="window.updateReaSetting('gatewayMode', 'full')">
@@ -1384,7 +1382,7 @@ export function renderReaSettingsForm(settings) {
                         <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] break-words" data-i18n-key="Sets the verbosity of application logging output">
                             Sets the verbosity of application logging output
                         </p>
-                        <button type="button" class="flex-shrink-0 bg-[var(--button-primary-bg)] h-[62.88px] w-[250px] rounded-[2617.374px] text-white text-[24px] font-bold"
+                        <button type="button" class="flex-shrink-0 bg-[var(--button-primary-bg)] h-[62px] w-[250px] rounded-[67.5px] text-white text-[24px] font-bold"
                                 onclick="window.exportLogFile()" data-i18n-key="Make a log file">Make a log file</button>
                     </div>
                 </div>
@@ -1443,7 +1441,7 @@ export function renderFlushSettingsForm(settings) {
     if (!settings) {
         return `
             <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-                <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+                <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                     <p class="leading-[1.2]" data-i18n-key="Flush Settings">Flush Settings</p>
                 </div>
                 <div class="text-red-500 p-4 text-[24px]" data-i18n-key="Failed to load flush settings">Failed to load flush settings</div>
@@ -1453,13 +1451,8 @@ export function renderFlushSettingsForm(settings) {
 
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Flush Settings">Flush Settings</p>
-            </div>
-
-            <!-- Divider -->
-            <div class="h-0 relative w-full">
-                <hr class="border-t border-[var(--border-primary)] w-full" />
             </div>
 
             <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
@@ -1534,7 +1527,7 @@ export function renderFanThresholdSettings(settings) {
     if (!settings) {
         return `
             <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-                <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+                <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                     <p class="leading-[1.2]" data-i18n-key="Fan Threshold">Fan Threshold</p>
                 </div>
                 <div class="text-red-500 p-4 text-[24px]" data-i18n-key="Failed to load DE1 settings">Failed to load DE1 settings</div>
@@ -1549,7 +1542,7 @@ export function renderFanThresholdSettings(settings) {
         <div class="content-stretch flex flex-col gap-[48px] items-start relative w-full">
 
             <!-- Page title -->
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Fan Threshold">Fan Threshold</p>
             </div>
 
@@ -1621,7 +1614,7 @@ export function renderUsbChargerModeSettings(settings) {
     if (!settings || !reaSettings) {
         return `
             <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-                <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+                <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                     <p class="leading-[1.2]" data-i18n-key="Smart Charging">${getTranslation('Smart Charging')}</p>
                 </div>
                 <div class="text-red-500 p-4 text-[24px]" data-i18n-key="Failed to load settings">Failed to load settings</div>
@@ -1676,13 +1669,11 @@ export function renderUsbChargerModeSettings(settings) {
 
 
     return `
-        <div class="content-stretch flex flex-col gap-[24px] items-start relative w-full">
+        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
 
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Smart Charging">${getTranslation('Smart Charging')}</p>
             </div>
-
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <!-- No manual USB switch here. Decaid's battery controller owns the DE1's
                  allowUSBCharging register: it writes setUsbChargerMode(decision) on a
@@ -1694,7 +1685,7 @@ export function renderUsbChargerModeSettings(settings) {
                  the machine. Charging Mode below is the control; the live state is in
                  Charging Status. -->
             <div class="content-stretch flex flex-col items-start relative w-full">
-                <div class="content-stretch flex flex-col gap-[12px] items-start relative w-full">
+                <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
                     <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--mimoja-blue-v2)] text-[30px]">
                         <p class="leading-[1.2]" data-i18n-key="Charging Mode">Charging Mode</p>
                     </div>
@@ -1748,7 +1739,7 @@ export function renderDe1AdvancedSettingsForm(settings) {
     if (!settings) {
         return `
             <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-                <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+                <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                     <p class="leading-[1.2]" data-i18n-key="Advanced Brewing Settings">Advanced Brewing Settings</p>
                 </div>
                 <div class="text-red-500 p-4 text-[24px]" data-i18n-key="Failed to load DE1 advanced settings">Failed to load DE1 advanced settings</div>
@@ -1757,17 +1748,12 @@ export function renderDe1AdvancedSettingsForm(settings) {
     }
 
     return `
-        <div class="content-stretch flex flex-col gap-[40px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Advanced Brewing Settings">Advanced Brewing Settings</p>
             </div>
 
-            <!-- Divider -->
-            <div class="h-0 relative w-full">
-                <hr class="border-t border-[var(--border-primary)] w-full" />
-            </div>
-
-            <h2 class="font-semibold leading-[1.2] text-[var(--text-primary)] text-[32px]" data-i18n-key="Before espresso starts">Before espresso starts</h2>
+            <h2 class="-mb-[30px] font-semibold leading-[1.2] text-[var(--text-primary)] text-[32px]" data-i18n-key="Before espresso starts">Before espresso starts</h2>
 
             <div class="content-stretch flex flex-col items-start relative w-full">
                 <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
@@ -1923,7 +1909,7 @@ export function renderDe1AdvancedSettingsForm(settings) {
                         <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--mimoja-blue-v2)] text-[30px]">
                             <p class="leading-[1.2]" data-i18n-key="Fast Start Defaults">Fast Start Defaults</p>
                         </div>
-                        <button class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold"
+                        <button class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold"
                                 onclick="window.applyFastStartDefaults()" data-i18n-key="Apply">
                             Apply
                         </button>
@@ -1938,7 +1924,7 @@ export function renderDe1AdvancedSettingsForm(settings) {
                 <hr class="border-t border-[var(--border-primary)] w-full" />
             </div>
 
-            <h2 class="font-semibold leading-[1.2] text-[var(--text-primary)] text-[32px]" data-i18n-key="Shot control">Shot control</h2>
+            <h2 class="-mb-[30px] font-semibold leading-[1.2] text-[var(--text-primary)] text-[32px]" data-i18n-key="Shot control">Shot control</h2>
             ${settingsCache.rea ? renderLookAheadRows(settingsCache.rea) : `<div class="text-red-500 text-[24px]" data-i18n-key="Failed to load settings">Failed to load settings</div>`}
         </div>
     `;
@@ -1949,8 +1935,21 @@ export function renderDe1AdvancedSettingsForm(settings) {
 export function renderQuickstartGuideSettings() {
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Quickstart Guide">Quickstart Guide</p>
+            </div>
+
+            <div class="content-stretch flex flex-col items-start relative w-full">
+                <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
+                    <div class="content-stretch flex items-center justify-between relative w-full">
+                        <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--mimoja-blue-v2)] text-[30px]">
+                            <p class="leading-[1.2]" data-i18n-key="Quickstart Guide">Quick Start Guide</p>
+                        </div>
+                        <a href="https://decentespresso.com/doc/quickstart/" class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold flex items-center justify-center">
+                            View
+                        </a>
+                    </div>
+                </div>
             </div>
 
             <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
@@ -1959,18 +1958,9 @@ export function renderQuickstartGuideSettings() {
                 <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
                     <div class="content-stretch flex items-center justify-between relative w-full">
                         <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--mimoja-blue-v2)] text-[30px]">
-                            <p class="leading-[1.2]" data-i18n-key="Quickstart Guide">Quick Start Guide</p>
-                        </div>
-                        <a href="https://decentespresso.com/doc/quickstart/" class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold flex items-center justify-center">
-                            View
-                        </a>
-                    </div>
-
-                    <div class="content-stretch flex items-center justify-between relative w-full">
-                        <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--mimoja-blue-v2)] text-[30px]">
                             <p class="leading-[1.2]" data-i18n-key="Streamline User Manual">Streamline User Manual</p>
                         </div>
-                        <a href="https://github.com/decentespresso/streamline-js/blob/main/README.md" class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold flex items-center justify-center">
+                        <a href="https://github.com/decentespresso/streamline-js/blob/main/README.md" class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold flex items-center justify-center">
                             View
                         </a>
                     </div>
@@ -2021,9 +2011,12 @@ export function renderDcampSettings() {
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
             ${renderPluginPageTitle('Dcamp')}
-            <div class="flex items-start justify-between gap-[24px] w-full py-[10px]">
+            <div class="flex flex-col gap-[30px] w-full">
+                <div class="flex items-center justify-between gap-[24px] w-full">
+                    <p class="font-semibold leading-[1.2] text-[var(--mimoja-blue-v2)] text-[30px]" data-i18n-key="Dcamp">Dcamp</p>
+                    <a id="dcamp-link" href="${DCAMP_WEBSITE_URL}" class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold inline-flex items-center justify-center flex-shrink-0" data-i18n-key="Browse">${getTranslation('Browse')}</a>
+                </div>
                 <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="${DCAMP_FORUM_TEXT}">${escapeHtml(getTranslation(DCAMP_FORUM_TEXT))}</p>
-                <a id="dcamp-link" href="${DCAMP_WEBSITE_URL}" class="bg-[var(--button-primary-bg)] h-[56px] px-[32px] rounded-[64px] text-white text-[24px] font-bold inline-flex items-center justify-center flex-shrink-0" data-i18n-key="Browse">${getTranslation('Browse')}</a>
             </div>
         </div>
     `;
@@ -2039,22 +2032,12 @@ async function initDcampLink() {
 
 export function renderTalkToDecentSettings() {
     return `
-        <div class="content-stretch flex flex-col gap-[48px] items-start relative w-full">
-
-            <!-- Header -->
-            <div class="flex flex-col gap-[8px] w-full">
-                <div class="flex items-center gap-[16px]">
-                    <div class="w-[48px] h-[48px] rounded-full bg-[var(--button-primary-bg)] flex items-center justify-center flex-shrink-0">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M20 2H4C2.9 2 2 2.9 2 4V22L6 18H20C21.1 18 22 17.1 22 16V4C22 2.9 21.1 2 20 2Z" fill="white"/>
-                        </svg>
-                    </div>
-                    <div>
-                        <p class="text-[36px] font-semibold text-[var(--text-primary)] leading-[1.1]" data-i18n-key="Talk to Decent">Talk to Decent</p>
-                        <p class="text-[20px] text-[var(--low-contrast-white)] leading-[1.3]" data-i18n-key="Direct line to the Decent support team">Direct line to the Decent support team</p>
-                    </div>
-                </div>
+        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+                <p class="leading-[1.2]" data-i18n-key="Talk to Decent">Talk to Decent</p>
             </div>
+
+            <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="Direct line to the Decent support team">Direct line to the Decent support team</p>
 
             <!-- Not logged in state -->
             <div id="talkdecent-logged-out" class="w-full">
@@ -2132,7 +2115,7 @@ export function renderTalkToDecentSettings() {
                     <div class="flex items-center gap-[20px]">
                         <button id="talkdecent-send-btn"
                                 onclick="window.sendDecentMessage()"
-                                class="h-[64px] px-[48px] rounded-[64px] bg-[var(--button-primary-bg)] text-white text-[24px] font-bold transition-opacity hover:opacity-90">
+                                class="h-[62px] px-[32px] rounded-[67.5px] bg-[var(--button-primary-bg)] text-white text-[24px] font-bold transition-opacity hover:opacity-90">
                             Send Message
                         </button>
                         <span id="talkdecent-send-status" class="text-[24px] leading-[1.4]"></span>
@@ -2173,9 +2156,8 @@ export function renderFeedbackSettings() {
     const areaCards = FEEDBACK_AREAS.map(card('data-feedback-area', 'selectFeedbackArea', FEEDBACK_DEFAULT_AREA)).join('');
 
     return `
-        <div class="content-stretch flex flex-col gap-[24px] items-start relative w-full">
-            <p class="font-semibold text-[var(--text-primary)] text-[36px] w-full text-center" data-i18n-key="Send Feedback">Send Feedback</p>
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
+        <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
+            <p class="settings-page-title mb-[30px] flex flex-col justify-center font-semibold text-[var(--text-primary)] text-[36px] w-full text-center" data-i18n-key="Send Feedback">Send Feedback</p>
             <p class="font-normal leading-[1.4] text-[24px] text-[var(--text-primary)] w-full">Feedback is submitted as a public GitHub issue. Do not include personal or private information.</p>
 
             <!-- Category -->
@@ -2195,9 +2177,9 @@ export function renderFeedbackSettings() {
                     ${areaCards}
                 </div>
                 <div id="feedback-plugin-row" class="hidden flex-col gap-[8px] w-full">
-                    <p class="text-[var(--text-primary)] text-[20px]">Which plugin? Naming it is what lets the report reach whoever maintains it.</p>
+                    <p class="text-[var(--text-primary)] text-[24px] leading-[1.4]">Which plugin? Naming it is what lets the report reach whoever maintains it.</p>
                     <select id="feedback-plugin"
-                            class="bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] h-[54px] rounded-[54px] w-full text-[var(--text-primary)] text-[24px] px-[24px]">
+                            class="bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] h-[62px] rounded-[67.5px] w-full text-[var(--text-primary)] text-[24px] px-[24px]">
                         <option value="">Loading…</option>
                     </select>
                 </div>
@@ -2207,7 +2189,7 @@ export function renderFeedbackSettings() {
             <div class="flex flex-col gap-[8px] w-full">
                 <p class="font-semibold leading-[1.2] text-[var(--mimoja-blue-v2)] text-[30px]" data-i18n-key="Title">Title</p>
                 <input type="text" id="feedback-title"
-                       class="bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] h-[54px] rounded-[54px] w-full text-[var(--text-primary)] text-[24px] px-[24px]"
+                       class="bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] h-[62px] rounded-[67.5px] w-full text-[var(--text-primary)] text-[24px] px-[24px]"
                        placeholder="${getTranslation('Short summary of your feedback…')}">
             </div>
 
@@ -2223,10 +2205,10 @@ export function renderFeedbackSettings() {
             </div>
 
             <!-- System info toggle -->
-            <div class="flex items-center justify-between w-full">
+            <div class="flex items-center justify-between gap-[24px] w-full">
                 <div class="flex flex-col gap-[4px]">
                     <p class="font-semibold leading-[1.2] text-[var(--mimoja-blue-v2)] text-[30px]">Attach Diagnostics</p>
-                    <p class="text-[var(--text-primary)] text-[20px]">Includes application logs in a secret (unlisted) Gist. The Gist URL is added to the public GitHub issue, so anyone who can view the issue can access the logs. Also includes Decaid app version, platform, and OS version</p>
+                    <p class="text-[var(--text-primary)] text-[24px] leading-[1.4]">Includes application logs in a secret (unlisted) Gist. The Gist URL is added to the public GitHub issue, so anyone who can view the issue can access the logs. Also includes Decaid app version, platform, and OS version</p>
                 </div>
                 <label class="relative flex items-center cursor-pointer flex-shrink-0 w-[100px] h-[50px]">
                     <input type="checkbox" id="feedback-attach-sysinfo" checked class="sr-only peer">
@@ -2239,7 +2221,7 @@ export function renderFeedbackSettings() {
             <div class="flex flex-row items-center gap-[12px] w-full">
                 <button id="feedback-submit-btn"
                         onclick="window.submitFeedback()"
-                        class="bg-[var(--button-primary-bg)] h-[54px] px-[40px] rounded-[54px] text-white text-[24px] font-bold" data-i18n-key="Submit">
+                        class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold" data-i18n-key="Submit">
                     Submit
                 </button>
                 <div id="feedback-status" class="text-[24px] leading-[1.4]"></div>
@@ -2280,16 +2262,16 @@ export function renderScreenSaverSettings() {
     `).join('');
 
     const imageButtons = hasCustom ? `
-        <button class="bg-[var(--button-primary-bg)] h-[62px] px-[36px] rounded-[72px] text-white text-[24px] font-bold"
+        <button class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold"
                 onclick="document.getElementById('screensaver-file-input').click()">
             Add Images
         </button>
-        <button class="bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] h-[62px] px-[36px] rounded-[72px] text-[var(--mimoja-blue-v2)] text-[24px] font-bold"
+        <button class="bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] h-[62px] px-[32px] rounded-[67.5px] text-[var(--mimoja-blue-v2)] text-[24px] font-bold"
                 onclick="window.clearScreensaverImages()">
             Clear All
         </button>
     ` : `
-        <button class="bg-[var(--button-primary-bg)] h-[62px] px-[36px] rounded-[72px] text-white text-[24px] font-bold"
+        <button class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold"
                 onclick="document.getElementById('screensaver-file-input').click()">
             Choose Images
         </button>
@@ -2328,7 +2310,7 @@ export function renderScreenSaverSettings() {
             </select>
         </div>`;
     const modeSegment = (black, label) => `
-        <button type="button" class="h-[69px] w-[180px] font-semibold text-[24px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200 ${blackSaver === black ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
+        <button type="button" class="h-[62px] w-[180px] font-semibold text-[24px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200 ${blackSaver === black ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
                 aria-pressed="${blackSaver === black}"
                 onclick="window.setBlackScreenSaver(${black})" data-i18n-key="${label}">${getTranslation(label)}</button>`;
 
@@ -2403,10 +2385,9 @@ export function renderScreenSaverSettings() {
 
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Screen Saver">Screen Saver</p>
             </div>
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
                 ${saverSection}
@@ -2436,22 +2417,23 @@ export function renderBrightnessSettings() {
     const autoOn = isAutoBrightness(ds?.requestedBrightness ?? brightnessVal);
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="content-stretch flex items-center justify-between gap-[24px] relative w-full">
-                <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--text-primary)] text-[36px]">
-                    <p class="leading-[1.2]" data-i18n-key="Screen Brightness">Screen Brightness</p>
-                </div>
-                <div class="flex items-center gap-[24px] flex-shrink-0">
-                    <label for="brightness-auto-toggle" class="text-[24px] font-semibold text-[var(--text-primary)]" data-i18n-key="Auto">Auto</label>
-                    <label class="relative flex items-center cursor-pointer flex-shrink-0 w-[100px] h-[50px]">
-                        <input type="checkbox" id="brightness-auto-toggle" class="sr-only peer" ${autoOn ? 'checked' : ''}
-                               onchange="handleBrightnessChange(this.checked ? 100 : 99)">
-                        <div class="absolute inset-0 rounded-full border-2 transition-colors duration-200 bg-[var(--toggle-off-bg)] border-[var(--toggle-off-border)] peer-checked:bg-[var(--button-primary-bg)] peer-checked:border-[var(--button-primary-bg)]"></div>
-                        <div class="absolute top-1/2 left-[5px] -translate-y-1/2 peer-checked:translate-x-[46px] size-[40px] rounded-full transition-[transform,background-color] duration-200 bg-[var(--toggle-off-knob)] peer-checked:bg-white"></div>
-                    </label>
-                </div>
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+                <p class="leading-[1.2]" data-i18n-key="Screen Brightness">Screen Brightness</p>
             </div>
 
-            <div class="content-stretch flex flex-col gap-[40px] items-start relative w-full">
+            <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
+                <div class="flex items-center justify-between gap-[24px] w-full">
+                    <p class="font-semibold leading-[1.2] text-[var(--mimoja-blue-v2)] text-[30px]" data-i18n-key="Brightness">Brightness</p>
+                    <div class="flex items-center gap-[24px] flex-shrink-0">
+                        <label for="brightness-auto-toggle" class="text-[24px] font-normal text-[var(--text-primary)]" data-i18n-key="Auto">Auto</label>
+                        <label class="relative flex items-center cursor-pointer flex-shrink-0 w-[100px] h-[50px]">
+                            <input type="checkbox" id="brightness-auto-toggle" class="sr-only peer" ${autoOn ? 'checked' : ''}
+                                   onchange="handleBrightnessChange(this.checked ? 100 : 99)">
+                            <div class="absolute inset-0 rounded-full border-2 transition-colors duration-200 bg-[var(--toggle-off-bg)] border-[var(--toggle-off-border)] peer-checked:bg-[var(--button-primary-bg)] peer-checked:border-[var(--button-primary-bg)]"></div>
+                            <div class="absolute top-1/2 left-[5px] -translate-y-1/2 peer-checked:translate-x-[46px] size-[40px] rounded-full transition-[transform,background-color] duration-200 bg-[var(--toggle-off-knob)] peer-checked:bg-white"></div>
+                        </label>
+                    </div>
+                </div>
                 <div class="flex items-center gap-[30px] w-full">
                     <input type="range" id="brightness-slider" min="0" max="100" value="${brightnessVal}" class="brightness-slider flex-grow" oninput="handleBrightnessChange(this.value)">
                     <input type="number" id="brightness-number" min="0" max="100" step="1" value="${brightnessVal}"
@@ -2479,7 +2461,7 @@ function syncBrightnessAutoToggle(level) {
     if (toggle) toggle.checked = isAutoBrightness(level);
 }
 
-const BRIGHTNESS_NOTICE_CLASS = "font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] opacity-75 w-full";
+const BRIGHTNESS_NOTICE_CLASS = "font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] w-full";
 // Set when the last brightness write was queued because the display socket was down.
 let brightnessWriteQueued = false;
 
@@ -2578,8 +2560,7 @@ export function renderSoundSettings() {
     const enabled = isTouchSoundEnabled();
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-                <p class="font-semibold leading-[1.2] text-[var(--text-primary)] text-[36px] text-center w-full" data-i18n-key="Sounds">Sounds</p>
-                <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
+                <p class="settings-page-title flex flex-col justify-center font-semibold leading-[1.2] text-[var(--text-primary)] text-[36px] text-center w-full" data-i18n-key="Sounds">Sounds</p>
                 <div class="flex items-center justify-between gap-[24px] w-full">
                     <label for="touch-sound-toggle" class="text-[30px] font-semibold leading-[1.2] text-[var(--mimoja-blue-v2)]" data-i18n-key="Enable sounds">Enable sounds</label>
                     <label class="relative flex items-center cursor-pointer flex-shrink-0 w-[100px] h-[50px]">
@@ -2613,10 +2594,9 @@ export function renderWakeLockSettings() {
 
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Wake Lock Settings">Wake Lock Settings</p>
             </div>
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
             <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="Control screen wake-lock to prevent the display from sleeping during operation.">
                 Control screen wake-lock to prevent the display from sleeping during operation.
             </p>
@@ -2736,9 +2716,9 @@ async function loadSleepWakeSettingsAsync() {
             ? formatKeepAwakeDuration(Math.ceil((Date.parse(settings.keepAwakeUntil) - Date.now()) / 60000))
             : '';
         const inputClass = 'p-3 rounded-lg border border-[var(--border-color)] bg-[var(--profile-button-background-color)] text-[var(--text-primary)] text-[24px] focus:outline-none focus:ring-2 focus:ring-[var(--mimoja-blue-v2)]';
-        const primaryPill = 'bg-[var(--button-primary-bg)] h-[56px] px-[32px] rounded-[64px] text-white text-[24px] font-semibold inline-flex items-center justify-center flex-shrink-0';
-        const outlinePill = 'border-2 border-[var(--button-primary-bg)] text-[var(--mimoja-blue-v2)] h-[56px] px-[28px] rounded-[64px] text-[24px] font-semibold inline-flex items-center justify-center flex-shrink-0';
-        const deletePill = 'border-2 border-red-500 text-red-500 hover:bg-red-500 hover:text-white h-[56px] px-[28px] rounded-[64px] text-[24px] font-semibold inline-flex items-center justify-center flex-shrink-0 transition-colors duration-200';
+        const primaryPill = 'bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-semibold inline-flex items-center justify-center flex-shrink-0';
+        const outlinePill = 'border-2 border-[var(--button-primary-bg)] text-[var(--mimoja-blue-v2)] h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-semibold inline-flex items-center justify-center flex-shrink-0';
+        const deletePill = 'border-2 border-red-500 text-red-500 hover:bg-red-500 hover:text-white h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-semibold inline-flex items-center justify-center flex-shrink-0 transition-colors duration-200';
         const nameClass = 'font-semibold leading-[1.2] not-italic text-[var(--action-label)] text-[30px]';
         const bodyClass = 'font-normal leading-[1.4] not-italic text-[var(--text-primary)] text-[24px] w-full';
         const toggleSwitch = (attrs, checked, handler) => `
@@ -2813,10 +2793,9 @@ async function loadSleepWakeSettingsAsync() {
 
         container.innerHTML = `
             <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-                <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                    <p class="leading-[1.2]" data-i18n-key="Sleep and wake">Sleep and wake</p>
+                <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+                    <p class="leading-[1.2]" data-i18n-key="Sleep and Wake">Sleep and Wake</p>
                 </div>
-                <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
                 <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
                     ${sleepTimeoutRow}
@@ -2897,7 +2876,7 @@ async function loadSleepWakeSettingsAsync() {
 export function renderAppVersionSettings() {
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="App Version">App Version</p>
             </div>
 
@@ -2924,7 +2903,7 @@ export function renderAppVersionSettings() {
 export function renderUnitsSettings() {
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Units Settings">Units Settings</p>
             </div>
 
@@ -2976,11 +2955,9 @@ export function renderFontSizeSettings() {
     ).join('');
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Display Size">Display Size</p>
             </div>
-
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <div class="content-stretch flex flex-col items-start relative w-full">
                 <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
@@ -3050,10 +3027,9 @@ export function renderTempUnitSettings() {
     const current = getTempUnit();
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Temperature">Temperature</p>
             </div>
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <div class="content-stretch flex flex-col items-start relative w-full">
                 <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
@@ -3083,7 +3059,7 @@ function initTempUnitSettings() {
 export function renderResolutionSettings() {
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Resolution">Resolution</p>
             </div>
 
@@ -3196,8 +3172,8 @@ window.onMilkProbeUpdate = function(present, temperatureC) {
 export function renderSteamSettings() {
     if (!settingsCache.de1 && !settingsCache.workflow) {
         return `
-            <div class="content-stretch flex flex-col gap-[45px] items-start relative w-full">
-                <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center">
+            <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
+                <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center">
                     <p class="leading-[1.2]">${getTranslation('Steam')} ${getTranslation('Settings')}</p>
                 </div>
                 <div class="text-red-500 p-4 text-[24px]" data-i18n-key="Failed to load settings">Failed to load settings</div>
@@ -3234,7 +3210,7 @@ export function renderSteamSettings() {
     // full-width row needed. Separate pills, so no shared seam and no -1px
     // margin trick.
     // A disabled button (Milk Temp with no probe) renders grayed and inert.
-    const SEG_BASE = `w-[200px] h-[72px] rounded-[10px] font-bold text-[24px] flex items-center justify-center text-center transition-colors duration-200`;
+    const SEG_BASE = `w-[200px] h-[62px] rounded-[10px] font-bold text-[24px] flex items-center justify-center text-center transition-colors duration-200`;
     const SEG_INACTIVE = 'bg-[var(--box-color)] border border-[var(--border-primary)] text-[#b6c3d7]';
     const stopSegBtn = (value, label, disabled = false) => {
         if (disabled) {
@@ -3258,11 +3234,10 @@ export function renderSteamSettings() {
     };
 
     return `
-        <div class="content-stretch flex flex-col gap-[45px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center">
+        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center">
                 <p class="leading-[1.2]">${getTranslation('Steam')} ${getTranslation('Settings')}</p>
             </div>
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <!-- Steam Temperature -->
             <div class="content-stretch flex flex-col items-start relative w-full">
@@ -3635,7 +3610,7 @@ function startCupWarmerPoll() {
         revalidateCupWarmer();
     }, CUP_WARMER_POLL_MS);
     revalidateCupWarmer(); // stale-while-revalidate: refresh immediately on entry
-    // Schedules can be edited on the Sleep and wake page between visits, so re-fetch
+    // Schedules can be edited on the Sleep and Wake page between visits, so re-fetch
     // on entry rather than caching for the session. Once per entry, not per tick.
     refreshCupWarmerSchedules();
 }
@@ -3702,8 +3677,8 @@ export function renderCupWarmerSettings() {
         </label>`;
 
     return `
-        <div class="content-stretch flex flex-col gap-[48px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Cup Warmer">Cup Warmer</p>
             </div>
 
@@ -3715,6 +3690,8 @@ export function renderCupWarmerSettings() {
                 </div>
                 ${toggle('cupWarmerEnableToggle', enabled, "window.toggleCupWarmer(this.checked)")}
             </div>
+
+            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <!-- Target Temperature -->
             <div class="content-stretch flex items-center justify-between relative w-full">
@@ -3772,7 +3749,7 @@ export function renderCupWarmerSettings() {
                 </div>
                 ` : ''}
                 ${prewarmWarns.includes('noSchedule') ? `
-                <p class="font-normal leading-[1.4] not-italic text-amber-600 text-[24px] w-full" data-i18n-key="No wake schedule set — add one in Sleep and wake.">No wake schedule set — add one in Sleep and wake.</p>
+                <p class="font-normal leading-[1.4] not-italic text-amber-600 text-[24px] w-full" data-i18n-key="No wake schedule set — add one in Sleep and Wake.">No wake schedule set — add one in Sleep and Wake.</p>
                 ` : ''}
                 ${prewarmWarns.includes('noSetpoint') ? `
                 <p class="font-normal leading-[1.4] not-italic text-amber-600 text-[24px] w-full" data-i18n-key="Cup warmer is off — pre-warm needs it on to heat the plate.">Cup warmer is off — pre-warm needs it on to heat the plate.</p>
@@ -4060,8 +4037,8 @@ export function renderLedSettings() {
                 </span>
             </label>
             <div class="flex justify-end gap-[20px] ml-auto">
-                <button class="border-2 border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] h-[82px] px-[48px] rounded-[67.5px] text-[24px] font-bold" onclick="window.ledReset()" data-i18n-key="Reset">Reset</button>
-                <button class="bg-[var(--button-primary-bg)] text-white h-[82px] px-[48px] rounded-[67.5px] text-[24px] font-bold" onclick="window.ledSave()" data-i18n-key="Apply">Apply</button>
+                <button class="border-2 border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold" onclick="window.ledReset()" data-i18n-key="Reset">Reset</button>
+                <button class="bg-[var(--button-primary-bg)] text-white h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold" onclick="window.ledSave()" data-i18n-key="Apply">Apply</button>
             </div>
         </div>
 
@@ -4069,7 +4046,7 @@ export function renderLedSettings() {
 
     return `
         <div class="led-page content-stretch flex flex-col gap-[12px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title mb-[48px] flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Lighting">Lighting</p>
             </div>
 
@@ -4486,7 +4463,7 @@ export function renderHotWaterSettings() {
     if (!settingsCache.de1 && !settingsCache.workflow) {
         return `
             <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-                <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+                <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                     <p class="leading-[1.2]" data-i18n-key="Hot Water Settings">Hot Water Settings</p>
                 </div>
                 <div class="text-red-500 p-4 text-[24px]" data-i18n-key="Failed to load settings">Failed to load settings</div>
@@ -4504,16 +4481,15 @@ export function renderHotWaterSettings() {
     const stopsByWeight = scaleConnected && (settingsCache.rea?.stopHotWaterAtWeight ?? true);
     const stopByButton = (byWeight, label) => `
                         <button type="button" aria-pressed="${stopsByWeight === byWeight}"
-                                class="w-[200px] h-[72px] rounded-[10px] font-bold text-[24px] flex items-center justify-center cursor-pointer transition-colors duration-200 ${stopsByWeight === byWeight ? 'bg-[var(--button-primary-bg)] text-white' : 'bg-[var(--box-color)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
+                                class="w-[200px] h-[62px] rounded-[10px] font-bold text-[24px] flex items-center justify-center cursor-pointer transition-colors duration-200 ${stopsByWeight === byWeight ? 'bg-[var(--button-primary-bg)] text-white' : 'bg-[var(--box-color)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
                                 onclick="window.updateReaSetting('stopHotWaterAtWeight', ${byWeight})" data-i18n-key="${label}">${label}</button>`;
     const hwFlowMult = settingsCache.rea?.hotWaterFlowMultiplier ?? 0.3;
 
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Hot Water Settings">Hot Water Settings</p>
             </div>
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
             <!-- Hot Water Duration -->
@@ -4630,8 +4606,8 @@ export function renderWaterTankSettings() {
     if (!settingsCache.de1) {
         return `
             <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-                <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                    <p class="leading-[1.2]" data-i18n-key="Water tank and refill kit">Water tank and refill kit</p>
+                <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+                    <p class="leading-[1.2]" data-i18n-key="Water Tank and Refill Kit">Water Tank and Refill Kit</p>
                 </div>
                 <div class="text-red-500 p-4 text-[24px]" data-i18n-key="Failed to load DE1 settings">Failed to load DE1 settings</div>
             </div>
@@ -4639,14 +4615,9 @@ export function renderWaterTankSettings() {
     }
 
     return `
-        <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                <p class="leading-[1.2]" data-i18n-key="Water tank and refill kit">Water tank and refill kit</p>
-            </div>
-
-            <!-- Divider -->
-            <div class="h-0 relative w-full">
-                <hr class="border-t border-[var(--border-primary)] w-full" />
+        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+                <p class="leading-[1.2]" data-i18n-key="Water Tank and Refill Kit">Water Tank and Refill Kit</p>
             </div>
 
             <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
@@ -4723,13 +4694,13 @@ export function renderWaterTankSettings() {
                         </p>
                     </div>
                     <div class="flex items-center" role="group" aria-label="Water tank display unit">
-                        <button class="h-[69px] w-[180px] font-semibold text-[24px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
+                        <button class="h-[62px] w-[180px] font-semibold text-[24px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
                             ${getWaterTankUnit() === 'mm' ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
                             aria-pressed="${getWaterTankUnit() === 'mm'}"
                             onclick="window.setWaterTankUnit('mm')" data-i18n-key="mm">
                             mm
                         </button>
-                        <button class="h-[69px] w-[180px] font-semibold text-[24px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
+                        <button class="h-[62px] w-[180px] font-semibold text-[24px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200
                             ${getWaterTankUnit() === 'ml' ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
                             aria-pressed="${getWaterTankUnit() === 'ml'}"
                             onclick="window.setWaterTankUnit('ml')" data-i18n-key="mL">
@@ -4759,7 +4730,7 @@ function getWaterTankUnit() {
 export function renderQuickAdjustmentsSettings() {
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Quick Adjustments">Quick Adjustments</p>
             </div>
 
@@ -4911,8 +4882,8 @@ function calStepIndicator() {
         <p class="text-center text-[24px] text-[#959595] w-full">Step ${calStep} of 4 &middot; ${labels[calStep - 1]}</p>`;
 }
 
-const CAL_PRIMARY_BTN = "bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold";
-const CAL_SECONDARY_BTN = "h-[72px] px-[48px] rounded-[72px] text-[24px] font-bold bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] text-[var(--text-primary)]";
+const CAL_PRIMARY_BTN = "bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold";
+const CAL_SECONDARY_BTN = "h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] text-[var(--text-primary)]";
 const CAL_CARD = "border border-[var(--border-primary)] border-solid content-stretch flex flex-col gap-[30px] items-center px-[60px] py-[30px] relative shrink-0 max-w-full";
 const CAL_HEADING = "font-semibold leading-[1.2] not-italic text-[var(--text-primary)] text-[30px] text-center";
 const CAL_BODY = "font-normal leading-[1.4] not-italic text-[var(--text-primary)] text-[24px] w-full text-center";
@@ -5027,7 +4998,7 @@ export function renderLoadCellCalibration() {
 
     return `
         <div class="content-stretch flex flex-col gap-[30px] items-center relative w-full">
-            <div class="flex flex-col font-semibold text-[var(--text-primary)] text-[36px] text-center w-full">
+            <div class="settings-page-title mb-[30px] flex flex-col justify-center font-semibold text-[var(--text-primary)] text-[36px] text-center w-full">
                 <p class="leading-[1.2]" data-i18n-key="Load Cell Calibration">Load Cell Calibration</p>
             </div>
             ${calStepIndicator()}
@@ -5044,11 +5015,9 @@ export function renderCalibFanSettings(settings) {
     const fanValue = settings?.fan !== undefined ? settings.fan : 40;
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Fan Threshold Settings">Fan Threshold Settings</p>
             </div>
-
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <div class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)]">
                 <div class="grid grid-cols-[1fr_auto] items-center gap-x-[24px] gap-y-[30px] relative w-full py-[60px] first:pt-0 last:pb-0">
@@ -5093,11 +5062,9 @@ export function renderCalibFanSettings(settings) {
 export function renderCalibDefaultLoadSettings() {
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]">${getTranslation('Default Load Settings')}</p>
             </div>
-
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <div class="content-stretch flex flex-col items-start relative w-full">
                 <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
@@ -5105,7 +5072,7 @@ export function renderCalibDefaultLoadSettings() {
                         <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--mimoja-blue-v2)] text-[30px]">
                             <p class="leading-[1.2]">${getTranslation('Default Load Settings')}</p>
                         </div>
-                        <button class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold"
+                        <button class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold"
                                 onclick="window.resetDe1Settings()" data-i18n-key="Reset">
                             Reset
                         </button>
@@ -5135,7 +5102,7 @@ function renderRefillKitSection() {
     ];
     const buttons = options.map(o => {
         const active = current === o.value;
-        return `<button class="h-[120px] w-full font-semibold text-[30px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200 ${active ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
+        return `<button class="h-[62px] w-full font-semibold text-[24px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200 ${active ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
                         aria-pressed="${active}"
                         onclick="window.updateDe1AdvancedSetting('refillKitSetting', ${o.value})" data-i18n-key="${o.label}">${o.label}</button>`;
     }).join('');
@@ -5158,18 +5125,16 @@ export function renderCalibVoltageSettings() {
     ];
     const buttons = options.map(o => {
         const active = current === o.value;
-        return `<button class="h-[69px] w-[180px] font-semibold text-[24px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200 ${active ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
+        return `<button class="h-[62px] w-[180px] font-semibold text-[24px] -ml-px first:ml-0 flex items-center justify-center cursor-pointer transition-colors duration-200 ${active ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}"
                         aria-pressed="${active}"
                         onclick="window.updateHeaterVoltage(${o.value})">${o.label}</button>`;
     }).join('');
     const unsetNote = current === -1 ? `<p class="font-normal leading-[1.4] not-italic relative text-[var(--text-secondary)] text-[24px] w-full" data-i18n-key="No voltage set yet — select your mains voltage.">No voltage set yet — select your mains voltage.</p>` : '';
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Voltage">Voltage</p>
             </div>
-
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <div class="content-stretch flex flex-col items-start relative w-full">
                 <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
@@ -5512,7 +5477,7 @@ export async function warmSensorCalibration() {
 }
 
 const SENSOR_CAL_INPUT = "text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border border-[var(--border-primary)] rounded-[10px] h-[60px] w-[130px]";
-const SENSOR_CAL_SMALL_BTN = "h-[56px] px-[28px] rounded-[56px] text-[24px] font-bold";
+const SENSOR_CAL_SMALL_BTN = "h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold";
 
 // The live "DE1 reads" column, repainted off the snapshot socket's last
 // frame while this page is open, and the rolling sample window a capture
@@ -5749,12 +5714,10 @@ export function renderSensorCalSettings() {
             </div>`;
     }
     return `
-        <div class="content-stretch flex flex-col gap-[40px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Sensor Calibration">Sensor Calibration</p>
             </div>
-
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             ${sensorCalFlowCard()}
 
@@ -5809,10 +5772,9 @@ function skinUpdateCheckText() {
 export function renderThemeSettings() {
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Theme Settings">Theme Settings</p>
             </div>
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <div class="content-stretch flex flex-col items-start relative w-full">
                 <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
@@ -5844,7 +5806,7 @@ function renderSkinUpdateRow() {
     return `
                     <div class="content-stretch flex items-center justify-between gap-[24px] relative w-full">
                         <p class="font-semibold leading-[1.2] text-[var(--mimoja-blue-v2)] text-[30px]">${skinUpdateCheckText()}</p>
-                        <button id="skinUpdateBtn" class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold disabled:opacity-50"
+                        <button id="skinUpdateBtn" class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold disabled:opacity-50"
                                 ${currentUpdate() ? 'disabled' : ''} onclick="window.updateSkin()">
                             ${getTranslation(skinUpdateInFlight ? 'Updating' : 'Update')}
                         </button>
@@ -5859,10 +5821,9 @@ export function renderSkinSettings() {
 
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Active Skin">Active Skin</p>
             </div>
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <div class="content-stretch flex flex-col gap-[24px] items-start relative w-full">
                 <p class="font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="Tap a skin to make it active.">
@@ -5939,10 +5900,9 @@ export function renderLanguageSettings() {
 
     return `
         <div class="flex flex-col gap-[60px] items-start relative w-full max-w-full overflow-x-hidden">
-            <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--text-primary)] text-[36px] text-center w-full">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--text-primary)] text-[36px] text-center w-full">
                 <p class="leading-[1.2]" data-i18n-key="Language Settings">Language Settings</p>
             </div>
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
             <div class="flex flex-col items-start relative w-full max-w-full">
                 <div class="flex flex-col gap-[30px] items-start relative w-full max-w-full">
                     <div class="flex items-center justify-between relative w-full max-w-full">
@@ -6035,16 +5995,15 @@ function renderPluginPage(pluginId) {
 // rather than as a panel that wandered in from the bridge.
 function renderPluginPageTitle(name) {
     return `
-        <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+        <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
             <p class="leading-[1.2]" data-i18n-key="${escapeHtml(name)}">${escapeHtml(getTranslation(name))}</p>
-        </div>
-        <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>`;
+        </div>`;
 }
 
 export function renderPluginManagerSettings() {
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Plugins">Plugins</p>
             </div>
 
@@ -6084,13 +6043,12 @@ export function renderShotUploadSettings() {
 
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" id="shotupload-title" data-i18n-key="Shot Uploader">Shot Uploader</p>
             </div>
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
-                <p id="shotupload-description" class="text-[24px] text-[var(--text-primary)] leading-[1.4] opacity-75"></p>
+                <p id="shotupload-description" class="text-[24px] text-[var(--text-primary)] leading-[1.4]"></p>
 
                 <!-- Account gate. One of these three is visible at a time; the controls
                      below stay disabled until the account one says linked. -->
@@ -6104,7 +6062,7 @@ export function renderShotUploadSettings() {
                 <div id="shotupload-controls" class="content-stretch flex flex-col items-start relative w-full divide-y divide-[var(--border-primary)] [&>*]:py-[60px] [&>*:first-child]:pt-0 [&>*:last-child]:pb-0"></div>
 
                 <div class="flex items-center gap-[14px] flex-wrap w-full">
-                    <button id="shotupload-upload-now" class="bg-[var(--button-primary-bg)] h-[56px] px-[28px] rounded-[64px] text-white text-[24px] font-bold" data-i18n-key="Upload latest shot">Upload latest shot</button>
+                    <button id="shotupload-upload-now" class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold" data-i18n-key="Upload latest shot">Upload latest shot</button>
                     <span id="shotupload-status" class="text-[20px] text-[var(--text-primary)] opacity-60"></span>
                 </div>
             </div>
@@ -6553,7 +6511,7 @@ function renderDye2Extra() {
         <div class="flex items-center justify-between gap-[24px] w-full">
             <div class="flex flex-col gap-[4px] max-w-[52ch]">
                 <span class="font-semibold text-[var(--action-label)] text-[30px] leading-[1.2]" data-i18n-key="DYE2">DYE2</span>
-                <span class="font-normal leading-[1.4] text-[var(--text-primary)] opacity-70 text-[24px]" data-i18n-key="Show DYE auto-favourites and recipes on the dashboard header.">
+                <span class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px]" data-i18n-key="Show DYE auto-favourites and recipes on the dashboard header.">
                     Show DYE auto-favourites and recipes on the dashboard header.
                 </span>
             </div>
@@ -6738,7 +6696,7 @@ function renderPluginCard(pluginId, plugins, { asPage = false } = {}) {
 
     const openHtml = uiUrl ? `
         <button type="button" data-role="plugin-open" data-plugin-url="${escapeHtml(uiUrl)}"
-           class="bg-[var(--button-primary-bg)] h-[56px] px-[32px] rounded-[64px] text-white text-[24px] font-bold inline-flex items-center justify-center flex-shrink-0"
+           class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold inline-flex items-center justify-center flex-shrink-0"
            data-i18n-key="Open">Open</button>` : '';
 
     const canExit = !!window.__DECENT_HOST__ && typeof window.decentApp?.exitToDashboard === 'function';
@@ -6747,7 +6705,7 @@ function renderPluginCard(pluginId, plugins, { asPage = false } = {}) {
             <div class="flex items-center justify-between gap-[24px] w-full">
                 <span class="text-[24px] text-[var(--text-secondary)]" data-i18n-key="Manage this plugin in the Decaid dashboard.">${getTranslation('Manage this plugin in the Decaid dashboard.')}</span>
                 ${canExit ? `<button type="button" data-role="plugin-manage"
-                    class="h-[56px] px-[28px] rounded-[64px] border-2 border-[var(--button-primary-bg)] text-[var(--mimoja-blue-v2)] text-[24px] font-bold flex-shrink-0"
+                    class="h-[62px] px-[32px] rounded-[67.5px] border-2 border-[var(--button-primary-bg)] text-[var(--mimoja-blue-v2)] text-[24px] font-bold flex-shrink-0"
                     data-i18n-key="Manage in Decaid">${getTranslation('Manage in Decaid')}</button>` : ''}
             </div>
         </div>`;
@@ -6771,7 +6729,7 @@ function renderPluginCard(pluginId, plugins, { asPage = false } = {}) {
     }).join('');
 
     return `
-        <div class="flex flex-col gap-[60px] w-full py-[10px]" data-plugin-card="${escapeHtml(pluginId)}">
+        <div class="flex flex-col gap-[60px] w-full" data-plugin-card="${escapeHtml(pluginId)}">
             ${heading || descriptionHtml || openHtml ? `
             <div class="flex flex-col gap-[16px] w-full">
                 ${heading}
@@ -7002,10 +6960,9 @@ export function renderMachineInformationSettings() {
 
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Machine Info">Machine Info</p>
             </div>
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
             <div class="w-full flex flex-col gap-4">
                 ${body}
             </div>
@@ -7059,7 +7016,7 @@ function renderFirmwareCheckBlock(summary) {
                         ${pill(getTranslation('Update available'), 'bg-green-500/15 text-green-600')}
                         <span class="text-[24px] font-normal text-[var(--text-primary)]">${escapeHtml(String(latestLabel ?? latestBuild ?? '—'))}</span>
                     </div>
-                    <button id="firmware-apply-btn" class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+                    <button id="firmware-apply-btn" class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                             ${artifactId ? `onclick="window.applyFirmwareUpdate('${escapeHtml(artifactId)}')"` : 'disabled'}>
                         ${getTranslation('Update')}
                     </button>
@@ -7346,11 +7303,9 @@ export function renderUpdatesSettings() {
 
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Updates">Updates</p>
             </div>
-
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <div class="flex flex-col gap-[30px] w-full">
                 <p class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px] leading-[1.2]">Decaid</p>
@@ -7369,7 +7324,7 @@ export function renderUpdatesSettings() {
 
             <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
-            <p class="font-semibold text-[var(--text-primary)] text-[30px] leading-[1.2] text-center w-full" data-i18n-key="Firmware Update">Firmware Update</p>
+            <p class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px] leading-[1.2] w-full" data-i18n-key="Firmware Update">Firmware Update</p>
 
             <div class="content-stretch flex items-center justify-between gap-[24px] relative w-full">
                 <p class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px] leading-[1.2]" data-i18n-key="Version">Version</p>
@@ -7434,7 +7389,7 @@ export function renderUpdatesSettings() {
                          it must appear the instant an update starts and disappear once the
                          stream settles, same as the panel it lives in. -->
                     <button id="firmware-cancel-btn" type="button"
-                            class="self-end inline-flex items-center justify-center bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] h-[72px] px-[48px] rounded-[72px] text-[var(--mimoja-blue-v2)] text-[24px] font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+                            class="self-end inline-flex items-center justify-center bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] h-[62px] px-[32px] rounded-[67.5px] text-[var(--mimoja-blue-v2)] text-[24px] font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                             style="display:${firmwareUploadInFlight ? 'inline-flex' : 'none'}"
                             onclick="window.cancelFirmwareUpdate()">
                         ${getTranslation('Cancel')}
@@ -7472,11 +7427,11 @@ export function renderUpdatesSettings() {
                             <div class="flex items-center gap-[16px] flex-shrink-0">
                                 <!-- Picking a file is the step before the one that matters, so it
                                      takes the page's secondary button and Upload keeps the solid one. -->
-                                <button class="bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] h-[72px] px-[48px] rounded-[72px] text-[var(--mimoja-blue-v2)] text-[24px] font-bold"
+                                <button class="bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] h-[62px] px-[32px] rounded-[67.5px] text-[var(--mimoja-blue-v2)] text-[24px] font-bold"
                                         onclick="document.getElementById('firmware-file-input').click()">
                                     ${getTranslation('Select')} ${getTranslation('File')}
                                 </button>
-                                <button id="firmware-upload-btn" class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold disabled:opacity-50 disabled:cursor-not-allowed"
+                                <button id="firmware-upload-btn" class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                                         disabled onclick="window.uploadFirmware()">
                                     ${getTranslation(firmwareUploadInFlight ? 'Uploading...' : 'Upload')}
                                 </button>
@@ -7516,7 +7471,7 @@ function renderAppUpdateBlock(state, { blocked = false } = {}) {
     const phase = state?.phase;
     const busy = phase === 'downloading' || phase === 'installing';
     const pct = Math.round((state?.progress || 0) * 100);
-    const btn = 'inline-flex items-center justify-center h-[40px] px-[20px] rounded-[40px] text-[20px] font-bold';
+    const btn = 'inline-flex items-center justify-center h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold';
 
     // In-app install is Android-only (AppUpdateState.installable is `_isAndroid &&
     // hasUpdate`). Everywhere else the release page is the only way through, so
@@ -7590,7 +7545,7 @@ function initAppUpdateSection() {
 export function renderGeneralSettings() {
     return `
         <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="General Settings">General Settings</p>
             </div>
 
@@ -7755,7 +7710,7 @@ async function _preloadSettingsInternal() {
                     <div class="flex flex-col items-center justify-center h-full gap-[40px] p-8">
                         <p class="text-[var(--text-primary)] text-[30px] font-semibold text-center">Unable to reach De1</p>
                         <p class="text-[var(--text-primary)] text-[24px] text-center opacity-60" data-i18n-key="Retrying automatically every 3 seconds...">Retrying automatically every 3 seconds...</p>
-                        <button class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold"
+                        <button class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold"
                                 onclick="window.retryLoadSettings()">${getTranslation('Retry')} ${getTranslation('Now')}</button>
                     </div>`;
             }
@@ -7871,7 +7826,7 @@ function getCategoryTitle(category) {
         case 'rea': return 'Decaid Settings';
         case 'steam': return 'Steam Settings';
         case 'hotwater': return 'Hot Water Settings';
-        case 'watertank': return 'Water tank and refill kit';
+        case 'watertank': return 'Water Tank and Refill Kit';
         case 'firmware': return 'Updates';
         case 'sounds': return 'Sounds';
         case 'flush': return 'Flush Settings';
@@ -10374,10 +10329,10 @@ export function renderBluetoothMachineSettings() {
     setTimeout(() => { renderDeviceListFromCache(); }, 0);
 
     return `
-        <div class="flex flex-col gap-[32px] items-start relative w-full max-w-full overflow-x-hidden">
+        <div class="flex flex-col gap-[60px] items-start relative w-full max-w-full overflow-x-hidden">
 
             <!-- Header -->
-            <div class="flex items-center w-full">
+            <div class="settings-page-title flex items-center w-full">
                 <div class="w-[139px] shrink-0"></div>
                 <p class="flex-1 text-center font-semibold not-italic text-[var(--text-primary)] text-[36px] leading-[1.2]" data-i18n-key="Espresso Machine">Espresso Machine</p>
                 <button id="scan-machine-btn"
@@ -10385,11 +10340,6 @@ export function renderBluetoothMachineSettings() {
                         onclick="window.scanForMachines()" data-i18n-key="Search">
                     Search
                 </button>
-            </div>
-
-            <!-- Divider -->
-            <div class="h-0 relative w-full">
-                <hr class="border-t border-[var(--border-primary)] w-full" />
             </div>
 
             <!-- Connected Device -->
@@ -10439,7 +10389,7 @@ function scalePowerGroupClass(options) {
 }
 
 function scalePowerButtonClass(selected, visible) {
-    return `h-[120px] w-full font-semibold text-[30px] -ml-px first:ml-0 ${visible ? 'flex' : 'hidden'} items-center justify-center cursor-pointer transition-colors duration-200 ${selected ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}`;
+    return `h-[62px] w-full font-semibold text-[24px] -ml-px first:ml-0 ${visible ? 'flex' : 'hidden'} items-center justify-center cursor-pointer transition-colors duration-200 ${selected ? 'bg-[var(--button-primary-bg)] border border-[var(--button-primary-bg)] text-white' : 'bg-[var(--bg-secondary)] border border-[var(--border-primary)] text-[#b6c3d7]'}`;
 }
 
 function syncScalePowerModeGroup() {
@@ -10467,10 +10417,10 @@ export function renderBluetoothScaleSettings(settings) {
     const blockOnNoScale = settings?.blockOnNoScale ?? false;
 
     return `
-        <div class="flex flex-col gap-[32px] items-start relative w-full max-w-full overflow-x-hidden">
+        <div class="flex flex-col gap-[60px] items-start relative w-full max-w-full overflow-x-hidden">
 
             <!-- Header -->
-            <div class="flex items-center w-full">
+            <div class="settings-page-title flex items-center w-full">
                 <div class="w-[139px] shrink-0"></div>
                 <p class="flex-1 text-center font-semibold not-italic text-[var(--text-primary)] text-[36px] leading-[1.2]" data-i18n-key="Scale">Scale</p>
                 <button id="scan-scale-btn"
@@ -10479,8 +10429,6 @@ export function renderBluetoothScaleSettings(settings) {
                     Search
                 </button>
             </div>
-
-            <hr class="border-t border-[var(--border-primary)] w-full" />
 
             <!-- Connected Device -->
             <div class="flex flex-col gap-[16px] items-start relative w-full">
@@ -10557,7 +10505,7 @@ export function renderBluetoothScaleSettings(settings) {
                         <!-- Manually-added WiFi endpoints populated by renderManualWifiEndpoints() -->
                     </div>
                     <div class="modal-action">
-                        <button class="btn text-[24px] font-semibold" onclick="document.getElementById('wifi-scale-modal').close()" data-i18n-key="Close">Close</button>
+                        <button class="btn text-[24px] font-semibold h-[62px] px-[32px]" onclick="document.getElementById('wifi-scale-modal').close()" data-i18n-key="Close">Close</button>
                     </div>
                 </div>
             </dialog>
@@ -10567,7 +10515,7 @@ export function renderBluetoothScaleSettings(settings) {
                     <h3 id="scale-device-settings-title" class="font-semibold text-[30px] text-[var(--text-primary)] mb-2"></h3>
                     <div id="scale-device-settings-content"></div>
                     <div class="modal-action">
-                        <button class="btn text-[24px] font-semibold" onclick="document.getElementById('scale-device-settings-modal').close()" data-i18n-key="Close">${escapeHtml(getTranslation('Close'))}</button>
+                        <button class="btn text-[24px] font-semibold h-[62px] px-[32px]" onclick="document.getElementById('scale-device-settings-modal').close()" data-i18n-key="Close">${escapeHtml(getTranslation('Close'))}</button>
                     </div>
                 </div>
             </dialog>
@@ -10701,9 +10649,9 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
             // discovery — not a direct connect, which would fail with no
             // transport). Forget removes it from the remembered registry.
             actions = `
-                <button class="border-2 border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] hover:bg-[var(--button-primary-bg)] hover:text-white h-[62px] px-[28px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200"
+                <button class="border-2 border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] hover:bg-[var(--button-primary-bg)] hover:text-white h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200"
                         onclick="window.handleDeviceRescan()" data-i18n-key="Reconnect">Reconnect</button>
-                <button class="border-2 border-red-500 text-red-500 hover:bg-red-500 hover:text-white h-[62px] px-[28px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200"
+                <button class="border-2 border-red-500 text-red-500 hover:bg-red-500 hover:text-white h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200"
                         onclick="window.handleForgetDevice('${safeId}', '${safeName}')" data-i18n-key="Remove">Remove</button>`;
         } else {
             const buttonText = isConnected ? 'Disconnect' : 'Connect';
@@ -10747,7 +10695,7 @@ function renderSingleDeviceList(devices, preferredId = '', settingKey = '', type
                     ${type === 'Scale' && hasSkaleUsbSetting(settingsCache.rea, device) ? `
                     <button aria-label="${escapeHtml(getTranslation('Settings'))}: ${escapeHtml(device.name)}"
                             data-device-id="${escapeHtml(device.id || '')}"
-                            class="border-2 border-[#385a92] text-[#385a92] hover:bg-[#385a92] hover:text-white h-[62px] px-[24px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200"
+                            class="border-2 border-[#385a92] text-[#385a92] hover:bg-[#385a92] hover:text-white h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200"
                             onclick="window.openScaleDeviceSettings(this.dataset.deviceId)" data-i18n-key="Settings">${escapeHtml(getTranslation('Settings'))}</button>
                     ` : ''}
                     ${actions}
@@ -10948,7 +10896,7 @@ export function renderKeyboardShortcutsSettings() {
                 <div class="flex items-center gap-[20px]">
                     <span id="kb-current-${state}" class="font-normal text-[var(--text-primary)] text-[24px] w-[80px] text-center">${keyDisplayName(currentKey)}</span>
                     <button id="kb-btn-${state}" onclick="window.startKeyRebind('${state}')"
-                        class="bg-[var(--button-primary-bg)] rounded-[10px] px-[20px] h-[52px] text-white text-[24px] font-bold min-w-[140px]" data-i18n-key="Rebind">
+                        class="bg-[var(--button-primary-bg)] rounded-[10px] px-[32px] h-[62px] text-white text-[24px] font-bold min-w-[140px]" data-i18n-key="Rebind">
                         Rebind
                     </button>
                 </div>
@@ -10956,11 +10904,10 @@ export function renderKeyboardShortcutsSettings() {
     }).join('');
 
     return `
-        <div class="content-stretch flex flex-col gap-[40px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Keyboard Shortcuts">Keyboard Shortcuts</p>
             </div>
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
             <p class="font-normal leading-[1.4] not-italic relative text-[var(--text-primary)] text-[24px] w-full">
                 Click <strong data-i18n-key="Rebind">Rebind</strong> next to an action, then press any key to assign it.
             </p>
@@ -10968,7 +10915,7 @@ export function renderKeyboardShortcutsSettings() {
                 ${rows}
             </div>
             <button onclick="window.resetKeyboardBindings()"
-                class="border border-[var(--mimoja-blue-v2)] rounded-[10px] px-[30px] h-[52px] text-[var(--mimoja-blue-v2)] text-[24px] font-bold">
+                class="border border-[var(--mimoja-blue-v2)] rounded-[10px] px-[32px] h-[62px] text-[var(--mimoja-blue-v2)] text-[24px] font-bold">
                 ${getTranslation('Reset to default')}
             </button>
         </div>`;
@@ -11066,10 +11013,9 @@ export function renderHomeAssistantSettings() {
 
     return `
         <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
-            <div class="flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+            <div class="settings-page-title mb-[30px] flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
                 <p class="leading-[1.2]" data-i18n-key="Home Assistant">Home Assistant</p>
             </div>
-            <div class="h-0 relative w-full"><hr class="border-t border-[var(--border-primary)] w-full" /></div>
 
             <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full">
                 ${getTranslation('Copy the blocks below into your Home Assistant configuration, restart Home Assistant, then add the DE1 Machine switch and sensors to a dashboard. No MQTT broker is needed.')}
@@ -11081,10 +11027,10 @@ export function renderHomeAssistantSettings() {
                 </span>
                 <input id="haHostInput" type="text" value="${escapeHtml(host)}" placeholder="192.168.1.50"
                        oninput="window.haSetHost(this.value)"
-                       class="flex-1 rounded-[10px] border border-[var(--border-primary)] bg-[var(--box-color)] px-4 h-[52px] text-[24px] text-[var(--text-primary)]" />
+                       class="flex-1 rounded-[10px] border border-[var(--border-primary)] bg-[var(--box-color)] px-4 h-[62px] text-[24px] text-[var(--text-primary)]" />
                 <span class="font-normal text-[24px] text-[var(--text-primary)]">:${port}</span>
             </div>
-            <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[20px] w-full opacity-70">
+            <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full">
                 ${getTranslation('Use the IP address or hostname Home Assistant can reach this tablet on. A static IP or DHCP reservation is recommended so the address does not change.')}
             </p>
 

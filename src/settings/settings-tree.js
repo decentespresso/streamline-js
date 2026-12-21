@@ -9,10 +9,10 @@ export const SETTINGS_TREE = {
             { id: 'steam', name: 'Steam', settingsCategory: 'steam' },
             { id: 'hotwater', name: 'Hot Water', settingsCategory: 'hotwater' },
             { id: 'flush', name: 'Flush', settingsCategory: 'flush' },
-            { id: 'watertank', name: 'Water tank and refill kit', settingsCategory: 'watertank' },
+            { id: 'watertank', name: 'Water Tank and Refill Kit', settingsCategory: 'watertank' },
             { id: 'cupwarmer', name: 'Cup Warmer', settingsCategory: 'cupwarmer', i18nKey: 'Cup Warmer', bengleOnly: true },
             { id: 'ledstrip', name: 'Lighting', settingsCategory: 'ledstrip', i18nKey: 'Lighting', bengleOnly: true },
-            { id: 'wakeschedules', name: 'Sleep and wake', settingsCategory: 'wakeschedules' },
+            { id: 'wakeschedules', name: 'Sleep and Wake', settingsCategory: 'wakeschedules' },
             { id: 'machineadvancedsettings', name: 'Advanced Brewing Settings', settingsCategory: 'de1advanced' },
             { id: 'machineinfo', name: 'Machine Information', settingsCategory: 'machineinfo', i18nKey: 'Machine Info' }
         ]

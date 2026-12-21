@@ -112,7 +112,7 @@ function otherList(others, failed) {
     const toggle = entry => {
         const hidden = storedPlacement(entry.plugin.id, entry.surface.id) === 'hidden';
         const label = hidden ? 'Hidden' : 'Show';
-        return `<button type="button" data-toggle="${esc(keyOf(entry))}" aria-pressed="${!hidden}" class="shrink-0 w-[160px] h-[56px] rounded-[67.5px] border-2 text-[22px] font-bold ${hidden
+        return `<button type="button" data-toggle="${esc(keyOf(entry))}" aria-pressed="${!hidden}" class="shrink-0 min-w-[160px] px-[20px] h-[62px] rounded-[67.5px] border-2 text-[24px] font-bold ${hidden
             ? 'border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)]'
             : 'border-[var(--button-primary-bg)] bg-[var(--button-primary-bg)] text-white'}" data-i18n-key="${label}">${label}</button>`;
     };
@@ -127,14 +127,14 @@ function otherList(others, failed) {
 }
 
 function view(entries, failed, selected) {
-    const title = `<p class="w-full text-center font-semibold not-italic text-[var(--text-primary)] text-[36px] leading-[1.2]" data-i18n-key="Plugin Surfaces">Plugin Surfaces</p>`;
+    const title = `<p class="settings-page-title mb-[28px] flex flex-col justify-center w-full text-center font-semibold not-italic text-[var(--text-primary)] text-[36px] leading-[1.2]" data-i18n-key="Plugin Surfaces">Plugin Surfaces</p>`;
     const tiles = entries.filter(entry => isPlaceable(entry.surface));
     const others = entries.filter(entry => !isPlaceable(entry.surface));
     const rest = others.length || failed.length ? `${HR}
         <p class="w-full font-semibold not-italic text-[var(--text-primary)] text-[30px] leading-[1.2]" data-i18n-key="Other surfaces">Other surfaces</p>
         <div class="flex flex-col gap-[32px] w-full">${otherList(others, failed)}</div>` : '';
     if (!tiles.length) {
-        return `<div class="flex flex-col gap-[32px] items-start w-full">${title}${HR}
+        return `<div class="flex flex-col gap-[32px] items-start w-full">${title}
             <p class="${BODY} opacity-60" data-i18n-key="No plugin shows anything on the tiles.">No plugin shows anything on the tiles.</p>${rest}</div>`;
     }
     const owners = slotOwners(entries, storedPlacement);
@@ -144,7 +144,7 @@ function view(entries, failed, selected) {
     const pill = (value, label) => `<button type="button" data-place="${value}" aria-pressed="${current === value}" class="${PILL} ${current === value
         ? 'border-[var(--button-primary-bg)] bg-[var(--button-primary-bg)] text-white'
         : 'border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)]'}" data-i18n-key="${label}">${label}</button>`;
-    return `<div class="flex flex-col gap-[32px] items-start w-full">${title}${HR}
+    return `<div class="flex flex-col gap-[32px] items-start w-full">${title}
         <div class="flex gap-[40px] items-start w-full">
             <div class="flex flex-col gap-[32px] flex-1 min-w-0">
                 ${surfaceList(tiles, selected, owners)}

@@ -98,8 +98,9 @@ function renderSkeleton() {
     if (!content) return null;
     content.innerHTML = `
         <div class="flex flex-col gap-[28px] w-full" role="status" aria-busy="true">
-            <div class="h-[44px] w-[42%] mx-auto rounded-[6px] bg-[var(--profile-button-background-color)]"></div>
-            <div class="h-px w-full bg-[var(--border-color)]"></div>
+            <div class="settings-page-title flex flex-col justify-center">
+                <div class="h-[44px] w-[42%] mx-auto rounded-[6px] bg-[var(--profile-button-background-color)]"></div>
+            </div>
             <div class="h-[190px] w-[590px] mx-auto rounded-[6px] bg-[var(--profile-button-background-color)]"></div>
             <div class="h-[190px] w-[590px] mx-auto rounded-[6px] bg-[var(--profile-button-background-color)]"></div>
             <span class="sr-only">Loading settings</span>
@@ -130,7 +131,7 @@ async function renderCategory(mainCategory, category) {
         nav.done();
     } catch (error) {
         if (sequence !== renderSequence) return;
-        content.innerHTML = `<div class="flex flex-col items-center justify-center h-full gap-[24px]" role="alert"><p class="text-red-500 text-[24px]" data-i18n-key="Failed to load settings">Failed to load settings</p><button type="button" data-retry-category class="bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[10px] text-white text-[24px] font-bold" data-i18n-key="Retry">Retry</button></div>`;
+        content.innerHTML = `<div class="flex flex-col items-center justify-center h-full gap-[24px]" role="alert"><p class="text-red-500 text-[24px]" data-i18n-key="Failed to load settings">Failed to load settings</p><button type="button" data-retry-category class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold" data-i18n-key="Retry">Retry</button></div>`;
         translatePage();
         content.querySelector('[data-retry-category]')?.addEventListener('click', () => renderCategory(mainCategory, category), { once: true });
     }

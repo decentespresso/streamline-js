@@ -138,6 +138,26 @@
     overscroll-behavior-y: contain;
 }
 
+#settings-body {
+    --settings-header-height: 111px;
+    --settings-panel-padding: 24px;
+}
+
+#settings-search-header {
+    box-sizing: border-box;
+    height: var(--settings-header-height);
+    flex-shrink: 0;
+}
+
+.settings-page-title {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: calc(var(--settings-header-height) - var(--settings-panel-padding));
+    padding-bottom: var(--settings-panel-padding);
+    border-bottom: 1px solid var(--border-primary);
+    flex-shrink: 0;
+}
+
 /* Fixed h-[790px] in the markup is 116 + 675 at design height; let it track the
    chart column instead so the two stay flush when the canvas grows. */
 #ghc-controls {

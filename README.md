@@ -616,7 +616,7 @@ panels to resize them. **SAVE** and **CANCEL** sit at the top right.
 ![The settings screen with the help overlay showing](docs/media/settings-help.jpg)
 
 ### 1. Quick Adjustments
-Sub-pages for **Steam**, **Hot Water**, **Flush**, **Water tank and refill kit** and
+Sub-pages for **Steam**, **Hot Water**, **Flush**, **Water Tank and Refill Kit** and
 **Advanced Brewing Settings**, which includes **Shot control**.
 
 The two **Look-ahead** settings under Shot control are worth understanding if your shots stop slightly early or late:
@@ -676,7 +676,7 @@ the DE1 estimates flow rather than measuring it, and this scales that estimate. 
 a shot doesn't match what is in the cup, this is the setting to adjust, not the Look-ahead settings.
 
 ### 4. Machine
-Sub-pages for **Sleep and wake** (sleep timeout and wake schedules), **Machine Info**, and — on Bengle machines only — **Cup
+Sub-pages for **Sleep and Wake** (sleep timeout and wake schedules), **Machine Info**, and — on Bengle machines only — **Cup
 Warmer** and **Lighting** (LED strip).
 
 The machine serial number is on **Machine Info**.

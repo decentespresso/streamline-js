@@ -56,8 +56,8 @@ function deviceCard(device, preferred, info) {
             : '<span class="text-[20px] font-bold px-[16px] py-[6px] rounded-full bg-[var(--muted-pill-bg)] text-[var(--text-primary)] opacity-50" style="text-transform:capitalize" data-i18n-key="available">available</span>';
     const id = esc(device.id);
     const actions = unavailable
-        ? `<button type="button" data-rescan class="border-2 border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] hover:bg-[var(--button-primary-bg)] hover:text-white h-[62px] px-[28px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200" data-i18n-key="Reconnect">Reconnect</button>
-           <button type="button" data-forget="${id}" data-name="${esc(device.name)}" class="border-2 border-red-500 text-red-500 hover:bg-red-500 hover:text-white h-[62px] px-[28px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200" data-i18n-key="Remove">Remove</button>`
+        ? `<button type="button" data-rescan class="border-2 border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] hover:bg-[var(--button-primary-bg)] hover:text-white h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200" data-i18n-key="Reconnect">Reconnect</button>
+           <button type="button" data-forget="${id}" data-name="${esc(device.name)}" class="border-2 border-red-500 text-red-500 hover:bg-red-500 hover:text-white h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200" data-i18n-key="Remove">Remove</button>`
         : `<button type="button" data-${connected ? 'disconnect' : 'connect'}="${id}" class="${connected ? 'border-2 border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] hover:bg-[var(--button-primary-bg)] hover:text-white' : 'bg-[var(--button-primary-bg)] text-white hover:bg-[#2c4a7a]'} h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200" data-i18n-key="${connected ? 'Disconnect' : 'Connect'}">${connected ? 'Disconnect' : 'Connect'}</button>`;
     return `<div class="flex items-center justify-between w-full bg-[var(--box-color)] border border-[var(--profile-button-outline-color)] rounded-[18px] px-[28px] py-[24px] mb-[16px] ${unavailable ? 'opacity-60' : ''}">
         <div class="flex items-center gap-[16px] flex-1 min-w-0">
@@ -91,7 +91,7 @@ function surfaceLinks(info) {
         const href = deviceSurfaceUrl(surface?.href, origin);
         if (!href) return '';
         const label = esc(surface.label || surface.role);
-        return `<button type="button" data-surface="${esc(href)}" data-label="${label}" aria-haspopup="dialog" class="border-2 border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] hover:bg-[var(--button-primary-bg)] hover:text-white h-[62px] px-[28px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200 inline-flex items-center">${label}</button>`;
+        return `<button type="button" data-surface="${esc(href)}" data-label="${label}" aria-haspopup="dialog" class="border-2 border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] hover:bg-[var(--button-primary-bg)] hover:text-white h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold transition-colors duration-200 inline-flex items-center">${label}</button>`;
     }).join('');
 }
 
@@ -104,13 +104,12 @@ function view({ devices, info, preferred, scanning }) {
             <div class="w-[14px] h-[14px] rounded-full bg-[var(--profile-button-outline-color)] flex-shrink-0"></div>
             <p class="text-[24px] text-[var(--text-primary)]" data-i18n-key="No grinder found. Install its Decaid plugin, then tap Search.">No grinder found. Install its Decaid plugin, then tap Search.</p>
         </div>`;
-    return `<div class="flex flex-col gap-[32px] items-start relative w-full max-w-full overflow-x-hidden">
-        <div class="flex items-center w-full">
+    return `<div class="flex flex-col gap-[60px] items-start relative w-full max-w-full overflow-x-hidden">
+        <div class="settings-page-title flex items-center w-full">
             <div class="w-[139px] shrink-0"></div>
             <p class="flex-1 text-center font-semibold not-italic text-[var(--text-primary)] text-[36px] leading-[1.2]" data-i18n-key="Grinder">Grinder</p>
             <button type="button" data-search class="w-[139px] shrink-0 ${OUTLINE_BTN} ${scanning ? 'opacity-50' : ''}" ${scanning ? 'disabled' : ''} data-i18n-key="${scanning ? 'Searching' : 'Search'}">${scanning ? 'Searching' : 'Search'}</button>
         </div>
-        ${HR}
         <div class="flex flex-col gap-[16px] items-start relative w-full">
             <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--mimoja-blue-v2)] text-[30px]">
                 <p class="leading-[1.2]" data-i18n-key="Connected Device">Connected Device</p>

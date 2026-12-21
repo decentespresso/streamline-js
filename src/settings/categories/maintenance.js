@@ -40,7 +40,7 @@ const CAPTION_TONES = {
     error: 'text-red-500 font-bold',
 };
 
-const PRIMARY_BTN = 'bg-[var(--button-primary-bg)] h-[72px] px-[48px] rounded-[72px] text-white text-[24px] font-bold';
+const PRIMARY_BTN = 'bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold';
 const DIALOG_BTN = 'bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold';
 const DIALOG_CANCEL_BTN = 'border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] h-[62px] rounded-[67.5px] border px-[32px] text-[24px] font-bold';
 
@@ -67,8 +67,7 @@ function stepDots(milestone, labels) {
 function procedureView({ title, action, description, confirmation, extra = '', confirmExtra = '', confirmLabel = 'Start' }) {
     return `
         <div class="flex flex-col gap-[60px] items-start w-full">
-            <h2 class="font-semibold text-[var(--text-primary)] text-[36px] text-center w-full" data-i18n-key="${title}">${title}</h2>
-            <hr class="border-t border-[var(--border-primary)] w-full">
+            <h2 class="settings-page-title flex flex-col justify-center font-semibold text-[var(--text-primary)] text-[36px] text-center w-full" data-i18n-key="${title}">${title}</h2>
             <div class="flex flex-col gap-[30px] w-full">
                 <div class="flex items-center justify-between w-full">
                     <p class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px]" data-i18n-key="${title}">${title}</p>
