@@ -25,8 +25,12 @@
 .derek-coach button { font: inherit; color: inherit; text-align: start; background: none; border: 0; cursor: pointer; }
 .derek-coach .coach-reading { min-height: 58px; font-size: 23px; padding: 0 6px; border-bottom: 3px solid transparent; }
 .derek-coach .coach-reading[aria-pressed="true"] { border-color: var(--mimoja-blue-v2); background: rgba(120,145,173,.18); }
-.derek-coach .coach-note { display: block; width: 100%; font-size: 25px; padding: 12px 0 0; line-height: 1.4; }
-.derek-coach .coach-note strong { display: block; margin-top: 6px; }
+.derek-coach .coach-note { display: flex; align-items: flex-start; gap: 14px; width: 100%; font-size: 25px; padding: 18px 0 0; line-height: 1.4; }
+.derek-coach .coach-avatar { width: 44px; height: 44px; margin-top: 12px; }
+.derek-coach .coach-bubble { position: relative; flex: 1; min-width: 0; padding: 14px 20px; border-radius: 16px; background: rgba(128,128,128,.15); }
+.derek-coach .coach-bubble::before { content: ''; position: absolute; top: -12px; left: 26px; border: 0 solid transparent; border-width: 0 12px 12px; border-bottom-color: rgba(128,128,128,.15); }
+.derek-coach .coach-bubble strong { display: block; margin-top: 8px; }
+.derek-coach .coach-bubble .coach-next { margin-top: 12px; padding: 10px 16px; border-left: 5px solid var(--mimoja-blue-v2); border-radius: 0 10px 10px 0; background: var(--box-color, #fff); }
 .derek-coach .coach-sources { padding: 14px 28px; font-size: 22px; overflow-wrap: anywhere; }
 .derek-coach .coach-sources summary { cursor: pointer; }
 .derek-coach button:focus-visible { outline: 3px solid var(--mimoja-blue-v2); outline-offset: 3px; }

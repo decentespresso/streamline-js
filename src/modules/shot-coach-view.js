@@ -168,13 +168,18 @@ export function mountShotCoach(log, { shot, points }) {
                 touched = true;
                 select(finding.step_id, finding.focus);
             });
-            const text = element(note, 'span', '', [finding.explanation, finding.possible_cause, finding.cup_effect]
+            const avatar = element(note, 'img', 'derek-avatar coach-avatar');
+            avatar.src = 'src/ui/derek.webp';
+            avatar.alt = 'Derek';
+            const bubble = element(note, 'span', 'coach-bubble');
+            const text = element(bubble, 'span', '', [finding.explanation, finding.possible_cause, finding.cup_effect]
                 .filter(Boolean).join(' '));
             const numbers = (finding.sources || []).map(n => '[' + n + ']').join(' ');
             element(text, 'span', 'coach-ref', ' ' + numbers);
             if (finding.suggestion) {
                 const priority = finding.step_id === review.priority_step_id;
-                element(note, 'strong', '', (priority ? t('NEXT SHOT') + ': ' : '') + finding.suggestion);
+                element(bubble, 'strong', priority ? 'coach-next' : '',
+                    (priority ? t('NEXT SHOT') + ': ' : '') + finding.suggestion);
             }
         }
         if (citations?.length) {
