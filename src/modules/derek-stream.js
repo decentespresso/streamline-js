@@ -46,8 +46,6 @@ export function buildTranscript(entries) {
         .join('\n\n---\n\n');
 }
 
-export const DEREK_WEB_ORIGIN = 'https://derek.decentespresso.com';
-
 export const DEREK_STALL_MS = 45000;
 
 export function createStallWatchdog(onStall, stallMs = DEREK_STALL_MS) {
@@ -61,10 +59,75 @@ export function createStallWatchdog(onStall, stallMs = DEREK_STALL_MS) {
     return { touch, stop };
 }
 
-// A share_path comes back from a server, so treat it as untrusted: only
-// "/share/<id>" becomes a URL, anything else (absolute URL, traversal, empty)
-// returns '' and the caller stays on the plain Derek page.
-export function buildShareUrl(sharePath) {
-    if (typeof sharePath !== 'string') return '';
-    return /^\/share\/[A-Za-z0-9_-]+$/.test(sharePath) ? DEREK_WEB_ORIGIN + sharePath : '';
+export const CONVERSATION_PAGE = 'src/derek-conversation.html';
+
+export function conversationPageBase({ host, port, skinId }) {
+    if (host) return `http://${port ? `${host}:${port}` : host}/${CONVERSATION_PAGE}`;
+    return `http://localhost:8080/api/v1/webui/skin-assets/${encodeURIComponent(skinId)}/${CONVERSATION_PAGE}`;
+}
+
+export function buildConversationUrl(base, conversation) {
+    return base + '#' + encodeURIComponent(JSON.stringify(conversation));
+}
+
+export function readConversation(hash) {
+    try {
+        const conversation = JSON.parse(decodeURIComponent(String(hash).replace(/^#/, '')));
+        return conversation && typeof conversation === 'object' ? conversation : null;
+    } catch {
+        return null;
+    }
+}
+
+const twoDecimals = (value) => Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+
+export function thinPoints(points, max = 200) {
+    const every = Math.max(1, Math.ceil(points.length / max));
+    const kept = points.filter((_, i) => i % every === 0 || i === points.length - 1);
+    return kept.map((p) => [twoDecimals(p.t), twoDecimals(p.pressure), twoDecimals(p.flow)]);
+}
+
+export function renderMarkdown(el, text) {
+    el.textContent = '';
+    let list = null;
+    for (const raw of text.split('\n')) {
+        const line = raw.trim();
+        const bullet = line.match(/^[-*]\s+(.*)/);
+        if (!line) { list = null; continue; }
+        let target;
+        if (bullet) {
+            if (!list) list = el.appendChild(document.createElement('ul'));
+            target = list.appendChild(document.createElement('li'));
+        } else {
+            list = null;
+            target = el.appendChild(document.createElement('p'));
+        }
+        for (const part of splitBold((bullet ? bullet[1] : line).replace(/^#+\s*/, ''))) {
+            const node = document.createElement(part.bold ? 'strong' : 'span');
+            node.textContent = part.text;
+            target.appendChild(node);
+        }
+    }
+}
+
+export const CONVERSATION_NAMESPACE = 'derek-conversations';
+export const CONVERSATIONS_KEPT = 10;
+const CONVERSATION_ID = /^[0-9a-z]{9}-[0-9a-f]{8}$/;
+
+export function newConversationId(now = Date.now()) {
+    const random = globalThis.crypto.getRandomValues(new Uint8Array(4));
+    return now.toString(36).padStart(9, '0') + '-' + Array.from(random, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export const isConversationId = (id) => typeof id === 'string' && CONVERSATION_ID.test(id);
+
+export function conversationsToDrop(keys, kept = CONVERSATIONS_KEPT) {
+    const ids = keys.filter(isConversationId).sort();
+    return ids.slice(0, Math.max(0, ids.length - kept));
+}
+
+export const shortConversationUrl = (base, id) => `${base}?id=${id}`;
+
+export function conversationStoreUrl(host, id) {
+    return `http://${host}:8080/api/v1/store/${CONVERSATION_NAMESPACE}/${id}`;
 }

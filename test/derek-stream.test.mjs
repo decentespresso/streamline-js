@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSse, buildFollowUpQuery, splitBold, buildTranscript, buildShareUrl, createStallWatchdog } from '../src/modules/derek-stream.js';
+import { parseSse, buildFollowUpQuery, splitBold, buildTranscript, createStallWatchdog, conversationPageBase, buildConversationUrl, readConversation, thinPoints, newConversationId, isConversationId, conversationsToDrop, shortConversationUrl, conversationStoreUrl } from '../src/modules/derek-stream.js';
 
 test('stall watchdog fires only after a full quiet period and never once stopped', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -53,11 +53,37 @@ test('buildTranscript joins labelled turns and drops empty ones', () => {
     assert.equal(buildTranscript([]), '');
 });
 
-test('buildShareUrl accepts only a /share/<id> path from the server', () => {
-    assert.equal(buildShareUrl('/share/j4U2cTAuh5Q3uge0ZwRZExB-8LxLJyEB'),
-        'https://derek.decentespresso.com/share/j4U2cTAuh5Q3uge0ZwRZExB-8LxLJyEB');
-    for (const bad of ['', '/share/', '/share/a/b', '/other/abc', 'https://evil.example/share/abc',
-        '//evil.example/share/abc', '/share/../admin', null, undefined, 42]) {
-        assert.equal(buildShareUrl(bad), '', `rejected: ${bad}`);
-    }
+test('conversation page link uses the wifi address, else the local skin assets route', () => {
+    assert.equal(conversationPageBase({ host: '192.168.3.103', port: '25409', skinId: 'streamline.js' }),
+        'http://192.168.3.103:25409/src/derek-conversation.html');
+    assert.equal(conversationPageBase({ host: '', port: '25409', skinId: 'streamline.js' }),
+        'http://localhost:8080/api/v1/webui/skin-assets/streamline.js/src/derek-conversation.html');
+});
+
+test('conversation survives the link fragment, and a broken fragment reads as none', () => {
+    const conversation = { title: 'Derek', messages: [{ from: 'you', text: 'Bitter? 100% #1 & <b>' }] };
+    const url = buildConversationUrl('http://h/p.html', conversation);
+    assert.deepEqual(readConversation(new URL(url).hash), conversation);
+    for (const bad of ['', '#', '#%E0%A4%A', '#null', '#42']) assert.equal(readConversation(bad), null, bad);
+});
+
+test('thinPoints keeps the last point, rounds, and caps the count', () => {
+    const points = Array.from({ length: 1001 }, (_, i) => ({ t: i / 10, pressure: i / 3, flow: null }));
+    const thin = thinPoints(points, 200);
+    assert.ok(thin.length <= 201);
+    assert.deepEqual(thin.at(-1), [100, 333.33, null]);
+    assert.deepEqual(thinPoints(points.slice(0, 3)), [[0, 0, null], [0.1, 0.33, null], [0.2, 0.67, null]]);
+});
+
+test('saved conversations get sortable ids and only the newest are kept', () => {
+    const older = newConversationId(1_700_000_000_000);
+    const newer = newConversationId(1_800_000_000_000);
+    assert.ok(isConversationId(older) && isConversationId(newer));
+    assert.ok(older < newer);
+    for (const bad of ['', '../x', 'abc', older + 'x', null]) assert.equal(isConversationId(bad), false, String(bad));
+    const ids = Array.from({ length: 12 }, (_, i) => newConversationId(1_700_000_000_000 + i * 1000));
+    assert.deepEqual(conversationsToDrop([...ids].reverse().concat('other-key'), 10), ids.slice(0, 2));
+    assert.deepEqual(conversationsToDrop(ids.slice(0, 3), 10), []);
+    assert.equal(shortConversationUrl('http://h:1/p.html', older), `http://h:1/p.html?id=${older}`);
+    assert.equal(conversationStoreUrl('10.0.0.5', older), `http://10.0.0.5:8080/api/v1/store/derek-conversations/${older}`);
 });

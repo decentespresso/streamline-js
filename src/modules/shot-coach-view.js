@@ -1,6 +1,7 @@
 import { loadECharts } from './echarts-loader.js';
 import { getTranslation as t } from './i18n.js';
 import { chartFocus } from './shot-coach.js';
+import { thinPoints } from './derek-stream.js';
 
 const format = value => String(Math.round(value * 100) / 100);
 const time = value => format(value) + ' s';
@@ -84,6 +85,33 @@ function measurements(step) {
     return items;
 }
 
+const stepTitle = step => step.id + '. ' + step.name;
+
+function stepMode(step) {
+    if (step.control === 'unknown') return '';
+    const setting = step.programmed_target != null
+        ? ' ' + format(step.programmed_target) + ' ' + units[step.control] : '';
+    return label(step.control) + setting;
+}
+
+function noteParts(finding, review) {
+    const priority = finding.step_id === review.priority_step_id;
+    return {
+        text: [finding.explanation, finding.possible_cause, finding.cup_effect].filter(Boolean).join(' '),
+        refs: (finding.sources || []).map(n => '[' + n + ']').join(' '),
+        suggestion: finding.suggestion ? (priority ? t('NEXT SHOT') + ': ' : '') + finding.suggestion : '',
+        next: priority,
+    };
+}
+
+const sourceLine = source => ((source.source_numbers || []).map(n => '[' + n + ']').join(' ') + ' ' +
+    (source.section_title || source.citation_url)).trim();
+
+export const sourceLinks = citations => (Array.isArray(citations) ? citations : []).map(source => ({
+    text: sourceLine(source),
+    url: /^https:\/\//.test(source.citation_url || '') ? source.citation_url : '',
+}));
+
 export function mountShotCoach(log, { shot, points }) {
     const root = document.createElement('div');
     root.className = 'derek-coach';
@@ -123,14 +151,10 @@ export function mountShotCoach(log, { shot, points }) {
     const list = element(log, 'div', 'derek-coach-steps');
     for (const step of shot.steps) {
         const row = element(list, 'section', 'derek-coach-step');
-        const title = step.id + '. ' + step.name;
+        const title = stepTitle(step);
         const heading = element(row, 'div', 'coach-step-heading');
         element(heading, 'strong', '', title);
-        if (step.control !== 'unknown') {
-            const setting = step.programmed_target != null
-                ? ' ' + format(step.programmed_target) + ' ' + units[step.control] : '';
-            element(heading, 'span', 'coach-mode', label(step.control) + setting);
-        }
+        if (stepMode(step)) element(heading, 'span', 'coach-mode', stepMode(step));
         const values = element(row, 'div', 'coach-values');
         const buttons = new Map();
         for (const [key, text] of measurements(step)) {
@@ -158,7 +182,10 @@ export function mountShotCoach(log, { shot, points }) {
         }
     }).catch(() => { graph.hidden = true; });
 
+    let presented = null;
+
     function present(review, citations) {
+        presented = { review, citations: citations || [] };
         for (const finding of review.findings) {
             const current = steps.get(finding.step_id);
             if (!current || !current.buttons.has(finding.focus)) continue;
@@ -172,23 +199,15 @@ export function mountShotCoach(log, { shot, points }) {
             avatar.src = 'src/ui/derek.webp';
             avatar.alt = 'Derek';
             const bubble = element(note, 'span', 'coach-bubble');
-            const text = element(bubble, 'span', '', [finding.explanation, finding.possible_cause, finding.cup_effect]
-                .filter(Boolean).join(' '));
-            const numbers = (finding.sources || []).map(n => '[' + n + ']').join(' ');
-            element(text, 'span', 'coach-ref', ' ' + numbers);
-            if (finding.suggestion) {
-                const priority = finding.step_id === review.priority_step_id;
-                element(bubble, 'strong', priority ? 'coach-next' : '',
-                    (priority ? t('NEXT SHOT') + ': ' : '') + finding.suggestion);
-            }
+            const parts = noteParts(finding, review);
+            const text = element(bubble, 'span', '', parts.text);
+            element(text, 'span', 'coach-ref', ' ' + parts.refs);
+            if (parts.suggestion) element(bubble, 'strong', parts.next ? 'coach-next' : '', parts.suggestion);
         }
         if (citations?.length) {
             const details = element(list, 'details', 'coach-sources');
             element(details, 'summary', '', t('Source'));
-            for (const source of citations) {
-                const numbers = (source.source_numbers || []).map(n => '[' + n + ']').join(' ');
-                element(details, 'p', '', numbers + ' ' + (source.section_title || source.citation_url));
-            }
+            for (const source of citations) element(details, 'p', '', sourceLine(source));
         }
         if (!touched) {
             const first = review.findings.find(f => f.step_id === review.priority_step_id) || review.findings[0];
@@ -197,8 +216,26 @@ export function mountShotCoach(log, { shot, points }) {
         }
     }
 
+    function snapshot() {
+        const findings = presented?.review.findings || [];
+        return {
+            totals: totals(shot),
+            legend: { pressure: label('pressure') + ' (bar)', flow: label('flow') + ' (ml/s)' },
+            points: thinPoints(points),
+            steps: shot.steps.map(step => ({
+                title: stepTitle(step),
+                mode: stepMode(step),
+                readings: measurements(step).map(([, text]) => text),
+                notes: findings.filter(f => f.step_id === step.id).map(f => noteParts(f, presented.review)),
+            })),
+            sourcesLabel: t('Source'),
+            sources: sourceLinks(presented?.citations),
+        };
+    }
+
     return {
         present,
+        snapshot,
         dispose() {
             disposed = true;
             observer?.disconnect();

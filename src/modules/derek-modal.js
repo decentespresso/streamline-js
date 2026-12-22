@@ -1,37 +1,21 @@
-import { streamDerekAnswer, shareDerekAnswer } from './api.js';
-import { getTranslation, getCurrentLanguage } from './i18n.js';
+import { streamDerekAnswer, API_BASE_URL, setKVValue, getKVKeys, deleteKVValue, decodeKVKey } from './api.js';
+import { getTranslation } from './i18n.js';
 import { loadStyle } from './vendor-loader.js';
-import { buildShotQuery, buildFollowUpQuery, splitBold, buildTranscript, buildShareUrl, createStallWatchdog, DEREK_STALL_MS, DEREK_WEB_ORIGIN } from './derek-stream.js';
+import { buildShotQuery, buildFollowUpQuery, buildTranscript, createStallWatchdog, DEREK_STALL_MS, renderMarkdown, conversationPageBase, buildConversationUrl,
+    CONVERSATION_NAMESPACE, newConversationId, conversationsToDrop, shortConversationUrl } from './derek-stream.js';
+import { SKIN_ID } from '../version.js';
 import { buildShotReview, coachRequest, createCoachSession, isCoachAnswer, COACH_STALL_MS } from './shot-coach.js';
 import { generateShotSummary } from './shotSummary.js';
-import { mountShotCoach } from './shot-coach-view.js';
+import { mountShotCoach, sourceLinks } from './shot-coach-view.js';
 import { logger } from './logger.js';
 
 let overlayEl = null;
 let abortCtl = null;
 let coachView = null;
 
-function renderMarkdown(el, text) {
-    el.textContent = '';
-    let list = null;
-    for (const raw of text.split('\n')) {
-        const line = raw.trim();
-        const bullet = line.match(/^[-*]\s+(.*)/);
-        if (!line) { list = null; continue; }
-        let target;
-        if (bullet) {
-            if (!list) list = el.appendChild(document.createElement('ul'));
-            target = list.appendChild(document.createElement('li'));
-        } else {
-            list = null;
-            target = el.appendChild(document.createElement('p'));
-        }
-        for (const part of splitBold((bullet ? bullet[1] : line).replace(/^#+\s*/, ''))) {
-            const node = part.bold ? document.createElement('strong') : document.createElement('span');
-            node.textContent = part.text;
-            target.appendChild(node);
-        }
-    }
+async function forgetOldConversations() {
+    const keys = (await getKVKeys(CONVERSATION_NAMESPACE)).map(decodeKVKey);
+    for (const id of conversationsToDrop(keys)) await deleteKVValue(CONVERSATION_NAMESPACE, id);
 }
 
 function closeDerekModal() {
@@ -70,10 +54,6 @@ export function openDerekModal(shot, { onCopyText } = {}) {
     const q = (s) => modal.querySelector(s);
     q('.derek-modal-title span').textContent = 'Derek';
     q('.derek-modal-close').textContent = getTranslation('Close');
-    // Plain same-frame anchor: the host opens the OS browser (no target=_blank,
-    // it dies in the webview). app.js's external-link interceptor checks
-    // defaultPrevented, so preventing here leaves the navigation to us -- we
-    // need it after an await anyway.
     q('.derek-modal-external').textContent = getTranslation('Open in browser');
     q('.derek-modal-external').addEventListener('click', (e) => {
         e.preventDefault();
@@ -94,39 +74,48 @@ export function openDerekModal(shot, { onCopyText } = {}) {
     let conversationId = 'new';
     let coaching = Boolean(review);
 
-    // Mirrors the chat as plain text so it can leave the webview: the clipboard
-    // is the only route out when sharing is unavailable (no share sheet, no print).
     const transcript = [];
     const copyConversation = () => onCopyText?.(buildTranscript(transcript));
 
-    // "Open in browser" hands the shot over instead of making you paste it:
-    // Derek mints a read-only /share/<id> page from the answer it just gave, so
-    // the browser lands on this conversation, ready to print or save. Needs
-    // Decaid's relay (Derek's server sends no CORS headers); without it -- old
-    // Decaid, no network, no answer yet -- fall back to the clipboard and the
-    // plain Derek page. One tap makes one share, never an answer on its own.
-    let lastAnswerId = '';
-    let sharing = false;
+    let opening = false;
     async function openInBrowser() {
-        if (sharing) return;
-        let url = '';
-        if (lastAnswerId) {
-            const external = q('.derek-modal-external');
-            const label = external.textContent;
-            sharing = true;
-            external.textContent = getTranslation('Preparing…');
-            try {
-                url = buildShareUrl(await shareDerekAnswer(lastAnswerId, getCurrentLanguage()));
-            } catch (e) {
-                logger.warn?.('Derek share failed', e);
-            } finally {
-                sharing = false;
-                if (overlayEl?.isConnected) external.textContent = label;
-            }
+        if (opening) return;
+        opening = true;
+        let host = '';
+        try {
+            const response = await fetch(`${API_BASE_URL}/info`);
+            if (response.ok) host = ((await response.json())?.localIp || '').trim();
+        } catch (e) {
+            logger.warn?.('Derek page: no wifi address', e);
         }
-        if (!modal.isConnected) return;
-        if (!url) copyConversation();
-        window.location.assign(url || `${DEREK_WEB_ORIGIN}/`);
+        if (!modal.isConnected) {
+            opening = false;
+            return;
+        }
+        const conversation = {
+            title: 'Derek',
+            ...coachView?.snapshot(),
+            messages: transcript.filter((e) => e.text.trim() && !e.review)
+                .map(({ from, text, citations }) => ({ from, text, sources: sourceLinks(citations) })),
+            download: getTranslation('Download'),
+            phone: {
+                button: getTranslation('Open on your phone'),
+                hint: getTranslation("Scan with your phone's camera. It must be on the same wifi as this tablet."),
+            },
+        };
+        const base = conversationPageBase({ host, port: window.location.port, skinId: SKIN_ID });
+        let url;
+        try {
+            const id = newConversationId();
+            await setKVValue(CONVERSATION_NAMESPACE, id, conversation);
+            url = shortConversationUrl(base, id);
+            forgetOldConversations().catch((e) => logger.warn?.('Derek page: old conversations not removed', e));
+        } catch (e) {
+            logger.warn?.('Derek page: conversation not saved, sending it in the link', e);
+            url = buildConversationUrl(base, conversation);
+        }
+        opening = false;
+        if (modal.isConnected) window.location.assign(url);
     }
 
     function addMsg(cls, text) {
@@ -198,16 +187,17 @@ export function openDerekModal(shot, { onCopyText } = {}) {
                     if (coached && initial) {
                         coachView.present(data.shot_review, data.citations);
                         entry.text = data.answer_text;
+                        entry.review = true;
                         reply.parentElement.remove();
                     } else if (data.answer_text) {
                         show(data.answer_text);
                     }
+                    entry.citations = data.citations;
                     if (coached) {
                         conversationId = data.conversation_id || 'new';
                         coaching = conversationId !== 'new';
                     }
                     answered = Boolean(entry.text);
-                    if (data.answer_id) lastAnswerId = data.answer_id;
                 }
             }, attempt.signal);
         } catch {
@@ -236,7 +226,7 @@ export function openDerekModal(shot, { onCopyText } = {}) {
         const initial = question === undefined;
         if (!initial) {
             addMsg('derek-msg-user', question);
-            transcript.push({ label: getTranslation('You'), text: question });
+            transcript.push({ from: 'you', label: getTranslation('You'), text: question });
         }
         const thinking = getTranslation('Derek is thinking…');
         const reply = addMsg('derek-msg-derek derek-msg-status', thinking);
@@ -244,7 +234,7 @@ export function openDerekModal(shot, { onCopyText } = {}) {
             log.prepend(reply.parentElement);
             log.scrollTop = 0;
         }
-        const entry = { label: 'Derek', text: '' };
+        const entry = { from: 'derek', label: 'Derek', text: '' };
         transcript.push(entry);
 
         const coached = coaching;

@@ -390,6 +390,21 @@ export async function getScaleCalibrationState() {
     return await response.json();
 }
 
+/** GET /machine/capabilities -> string[]; empty on a plain DE1. */
+export async function getMachineCapabilities() {
+    const response = await fetch(`${API_BASE_URL}/machine/capabilities`);
+    if (!response.ok) throw new Error(`Failed to read machine capabilities. Status: ${response.status}`);
+    const { capabilities } = await response.json();
+    return Array.isArray(capabilities) ? capabilities : [];
+}
+
+/** GET /machine/pistonPurge -> { required, cause, stage, lastResult }. 404 when unsupported. */
+export async function getPistonPurgeStatus() {
+    const response = await fetch(`${API_BASE_URL}/machine/pistonPurge`);
+    if (!response.ok) throw new Error(`Failed to read pump purge status. Status: ${response.status}`);
+    return await response.json();
+}
+
 async function pollScaleCalibration(command) {
     // ponytail: loaded on demand. Load-cell calibration is a Bengle-only
     // Settings flow, so its helpers have no business on the boot graph.
@@ -3576,26 +3591,6 @@ export async function submitFeedback(payload) {
         throw error;
     }
     return body || {};
-}
-
-// Turn an answered question into a shareable Derek page. Derek's own server
-// sends no CORS headers (OPTIONS -> 405), so the skin cannot POST to it from
-// the browser; this needs the same server-side relay treatment as the stream.
-// Decaid builds older than that route answer 404, which the caller treats as
-// "no share available" and falls back to the clipboard.
-export async function shareDerekAnswer(answerId, uiLanguage = 'en') {
-    const res = await fetch(`${API_BASE_URL}/derek/shared-conversations`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ answer_id: answerId, ui_language: uiLanguage }),
-    });
-    const body = await res.json().catch(() => null);
-    if (!res.ok) {
-        const error = new Error(body?.error || body?.detail || `HTTP ${res.status}`);
-        error.status = res.status;
-        throw error;
-    }
-    return body?.share_path || '';
 }
 
 // Stream a Derek answer through Decaid's relay. Calls onEvent({event, data})
