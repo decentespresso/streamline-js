@@ -2,6 +2,8 @@ import {
     currentMachineState,
     ensureMachineSnapshotSocket,
     getLastMachineSnapshot,
+    getMachineCapabilities,
+    getPistonPurgeStatus,
     MachineState,
     setMachineState,
     setSteamHeaterEnabled,
@@ -11,12 +13,16 @@ import {
     CLEANING_PROCEDURE,
     DESCALE_STEAM_MAX_C,
     DESCALING_PROCEDURE,
+    PISTON_PURGE_PROCEDURE,
+    PISTON_PURGE_SETTLE_MS,
     STEAM_COOLDOWN_TIMEOUT_MS,
     WAKE_TIMEOUT_MS,
     advanceProcedureState,
+    formatElapsed,
     initialProcedureState,
     isAwake,
     isProcedureActive,
+    pistonPurgeVerdict,
     procedureIndicatorView,
     shouldWakeBeforeStart,
     startedProcedureState,
@@ -45,17 +51,18 @@ const DIALOG_BTN = 'bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67
 const DIALOG_CANCEL_BTN = 'border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] h-[62px] rounded-[67.5px] border px-[32px] text-[24px] font-bold';
 
 /** Dots + connectors, mirroring calStepIndicator() in the legacy settings module. */
-function stepDots(milestone, labels) {
+function stepDots(milestone, labels, showLabels = false) {
     return labels.map((label, i) => {
         const isDone = i < milestone;
         const isActive = i === milestone;
         const background = isDone ? STEP_DONE : (isActive ? STEP_ACTIVE : STEP_PENDING);
         const color = (isDone || isActive) ? '#ffffff' : '#959595';
         const dot = `<div class="rounded-full flex items-center justify-center text-[24px] font-bold shrink-0" style="width:44px;height:44px;background:${background};color:${color}" title="${getTranslation(label)}">${isDone ? '&#10003;' : i + 1}</div>`;
-        const bar = i < labels.length - 1
-            ? `<div class="shrink-0" style="width:40px;height:3px;background:${i < milestone ? STEP_DONE : STEP_PENDING}"></div>`
-            : '';
-        return dot + bar;
+        const barStyle = `width:40px;height:3px;background:${i < milestone ? STEP_DONE : STEP_PENDING}${showLabels ? ';align-self:flex-start;margin-top:20px' : ''}`;
+        const bar = i < labels.length - 1 ? `<div class="shrink-0" style="${barStyle}"></div>` : '';
+        if (!showLabels) return dot + bar;
+        const labelTone = isActive ? 'text-[var(--text-primary)] font-semibold' : 'text-[#959595]';
+        return `<div class="flex flex-col items-center gap-[8px]">${dot}<span class="text-[18px] whitespace-nowrap ${labelTone}">${getTranslation(label)}</span></div>${bar}`;
     }).join('');
 }
 
@@ -133,12 +140,31 @@ function airPurge() {
     });
 }
 
-const VIEWS = { maint_airpurge: airPurge, maint_cleaning: cleaning, maint_descaling: descaling };
+const PURGE_INSTRUCTIONS = 'Fill the water tank halfway. The purge takes 3–5 minutes. Water returns to the tank.';
+const PURGE_REQUIRED = 'Your machine needs a pump purge before it can make drinks or clean.';
+const PURGE_UNSUPPORTED = "This machine's firmware does not support pump purge.";
+const PURGE_FAILED = 'The pump purge did not finish. Try again.';
+
+function pistonPurge() {
+    const notice = (attr, text) =>
+        `<p ${attr} hidden class="font-semibold leading-[1.4] text-red-500 text-[24px] w-full" data-i18n-key="${text}">${text}</p>`;
+    return procedureView({
+        title: 'Pump Purge',
+        action: 'piston-purge',
+        description: PURGE_INSTRUCTIONS,
+        confirmation: PURGE_INSTRUCTIONS,
+        extra: notice('data-purge-required', PURGE_REQUIRED) + notice('data-purge-unsupported', PURGE_UNSUPPORTED),
+    });
+}
+
+const VIEWS = { maint_airpurge: airPurge, maint_cleaning: cleaning, maint_descaling: descaling, maint_pistonpurge: pistonPurge };
 const PROCEDURES = {
     maint_cleaning: CLEANING_PROCEDURE,
     maint_descaling: DESCALING_PROCEDURE,
     maint_airpurge: AIR_PURGE_PROCEDURE,
+    maint_pistonpurge: PISTON_PURGE_PROCEDURE,
 };
+const PURGE_RECHECK_MS = 2000;
 const PROCEDURE_TICK_MS = 1000;
 
 export async function mountSettingsCategory({ container, category }) {
@@ -151,10 +177,48 @@ export async function mountSettingsCategory({ container, category }) {
     // holds the latest reading so the caption can count it down.
     let coolingTemp = null;
     let steamHeaterOff = false;
+    let runStartedAt = null;
+    let purgeOutcome = null;
+    let purgeSupported = true;
     container.innerHTML = (VIEWS[category] ?? descaling)();
     translatePage();
 
     const steamTemperature = () => getLastMachineSnapshot()?.steamTemperature ?? null;
+
+    const elapsedSuffix = () => (runStartedAt === null ? '' : ` (${formatElapsed(Date.now() - runStartedAt)})`);
+
+    const purgeView = () => {
+        if (!procedure?.showElapsed) return null;
+        if (isProcedureActive(procedureState) && !procedureState.stale) {
+            return { ...procedureIndicatorView(procedureState, procedure), suffix: elapsedSuffix() };
+        }
+        if (procedureState.phase !== 'done') return null;
+        const last = procedure.milestones.length - 1;
+        if (purgeOutcome === 'failed') return { milestone: last, labels: procedure.milestones, caption: PURGE_FAILED, tone: 'error' };
+        if (purgeOutcome !== 'cleared') return { milestone: last, labels: procedure.milestones, caption: procedure.milestones[last], tone: 'progress', suffix: elapsedSuffix() };
+        return null;
+    };
+
+    const checkPurgeOutcome = async () => {
+        purgeOutcome = 'checking';
+        const deadline = Date.now() + PISTON_PURGE_SETTLE_MS;
+        while (active && procedureState.phase === 'done') {
+            let status = null;
+            try {
+                status = await getPistonPurgeStatus();
+            } catch (error) {
+                logger.warn('Reading pump purge status failed:', error);
+            }
+            const verdict = pistonPurgeVerdict(status);
+            if (verdict !== 'pending' || Date.now() > deadline) {
+                purgeOutcome = verdict === 'cleared' ? 'cleared' : 'failed';
+                runStartedAt = null;
+                renderProcedure();
+                return;
+            }
+            await new Promise(resolve => setTimeout(resolve, PURGE_RECHECK_MS));
+        }
+    };
 
     // The cooldown is our wait, not the firmware's, so it gets its own caption
     // instead of a milestone: no dot is lit and the live reading is appended to
@@ -176,15 +240,21 @@ export async function mountSettingsCategory({ container, category }) {
         if (!panel || !procedure) return;
 
         // No indicator at all until a cycle is under way.
-        const view = coolingView() ?? procedureIndicatorView(procedureState, procedure);
+        const view = coolingView() ?? purgeView() ?? procedureIndicatorView(procedureState, procedure);
         panel.hidden = !view;
         if (view) {
-            container.querySelector('[data-procedure-dots]').innerHTML = stepDots(view.milestone, view.labels);
+            container.querySelector('[data-procedure-dots]').innerHTML = stepDots(view.milestone, view.labels, procedure.showLabels);
             const caption = container.querySelector('[data-procedure-caption]');
             caption.className = `text-center text-[24px] w-full ${CAPTION_TONES[view.tone]}`;
             caption.dataset.i18nKey = view.caption;
             caption.textContent = getTranslation(view.caption) + (view.suffix ?? '');
         }
+
+        const required = container.querySelector('[data-purge-required]');
+        const checkingPurge = purgeOutcome === 'checking';
+        if (required) required.hidden = getLastMachineSnapshot()?.pumpPurgeRequired !== true || isProcedureActive(procedureState) || checkingPurge;
+        const unsupported = container.querySelector('[data-purge-unsupported]');
+        if (unsupported) unsupported.hidden = purgeSupported;
 
         const photo = container.querySelector('[data-procedure-photo]');
         if (photo) photo.src = isProcedureActive(procedureState) ? TRANSPORT_PHOTOS.running : TRANSPORT_PHOTOS.idle;
@@ -194,6 +264,8 @@ export async function mountSettingsCategory({ container, category }) {
         const label = isProcedureActive(procedureState) ? 'Stop' : 'Start';
         button.dataset.i18nKey = label;
         button.textContent = getTranslation(label);
+        button.disabled = checkingPurge || (!purgeSupported && !isProcedureActive(procedureState));
+        button.classList.toggle('opacity-50', button.disabled);
     };
 
     // A sleeping DE1 drops the cleaning request on the floor, so wake it first
@@ -250,6 +322,13 @@ export async function mountSettingsCategory({ container, category }) {
                 substate: getLastMachineSnapshot()?.state?.substate ?? null,
                 tickMs: PROCEDURE_TICK_MS,
             }, procedure);
+            if (isProcedureActive(procedureState) && runStartedAt === null) runStartedAt = Date.now();
+            if (procedure.showElapsed) {
+                if (procedureState.phase === 'done' && previous.phase !== 'done') checkPurgeOutcome();
+                if (procedureState.phase === 'timeout') runStartedAt = null;
+                renderProcedure();
+                return;
+            }
             if (procedureState === previous) return;
             if (procedureState.phase === 'done') restoreSteamHeater();
             renderProcedure();
@@ -263,7 +342,7 @@ export async function mountSettingsCategory({ container, category }) {
             container.querySelector('[data-procedure-confirm]')?.close();
             return;
         }
-        if (action === 'clean' || action === 'descale' || action === 'air-purge') {
+        if (action === 'clean' || action === 'descale' || action === 'air-purge' || action === 'piston-purge') {
             // The same button stops a run in flight, matching the tap-anywhere
             // abort the DE1 tablet app puts over its cleaning and descaling
             // screens.
@@ -277,6 +356,7 @@ export async function mountSettingsCategory({ container, category }) {
                     await setMachineState('idle');
                     if (!active) return;
                     procedureState = initialProcedureState();
+                    runStartedAt = null;
                     renderProcedure();
                 } catch (error) {
                     logger.error(`Stopping ${procedure.state} failed:`, error);
@@ -297,6 +377,8 @@ export async function mountSettingsCategory({ container, category }) {
             // and a button that does nothing in the meantime reads as broken.
             const token = ++startToken;
             procedureState = startedProcedureState();
+            purgeOutcome = null;
+            runStartedAt = null;
             renderProcedure();
             try {
                 if (shouldWakeBeforeStart(currentMachineState)) {
@@ -314,6 +396,7 @@ export async function mountSettingsCategory({ container, category }) {
                 restoreSteamHeater();
                 logger.error(`Starting ${procedure.state} failed:`, error);
                 procedureState = initialProcedureState();
+                runStartedAt = null;
                 renderProcedure();
                 ui.showToast(`${getTranslation('Failed to start')}: ${error.message}`, 5000, 'error');
             }
@@ -328,6 +411,16 @@ export async function mountSettingsCategory({ container, category }) {
         // "the machine never started" while it was mid-cycle.
         ensureMachineSnapshotSocket();
         watchProcedure();
+    }
+
+    if (procedure === PISTON_PURGE_PROCEDURE) {
+        getMachineCapabilities()
+            .then(capabilities => { purgeSupported = capabilities.includes('pistonPurge'); })
+            .catch(error => {
+                purgeSupported = false;
+                logger.warn('Reading machine capabilities failed:', error);
+            })
+            .finally(() => { if (active) renderProcedure(); });
     }
 
     container.addEventListener('click', onClick);

@@ -7,11 +7,14 @@ import {
     CLEANING_PROCEDURE,
     DESCALING_PROCEDURE,
     MAINTENANCE_START_TIMEOUT_MS,
+    PISTON_PURGE_PROCEDURE,
     WAKE_TIMEOUT_MS,
     advanceProcedureState,
+    formatElapsed,
     initialProcedureState,
     isAwake,
     isProcedureActive,
+    pistonPurgeVerdict,
     procedureIndicatorView,
     shouldWakeBeforeStart,
     startedProcedureState,
@@ -235,6 +238,7 @@ test('milestone labels and captions are translation-sheet keys, or declared new'
         ...CLEANING_PROCEDURE.milestones,
         ...DESCALING_PROCEDURE.milestones,
         ...AIR_PURGE_PROCEDURE.milestones,
+        ...PISTON_PURGE_PROCEDURE.milestones,
         ...['waiting', 'running', 'done', 'timeout'].map(phase =>
             procedureIndicatorView({ phase, milestone: 0, stale: false }, CLEANING_PROCEDURE).caption),
     ]);
@@ -309,4 +313,40 @@ test('a run that follows a finished one starts the strip over', () => {
     assert.equal(clean.phase, 'done');
     clean = run(clean, { state: 'cleaning', substate: 'cleaningStart' }, CLEANING_PROCEDURE);
     assert.equal(caption(clean, CLEANING_PROCEDURE), 'Starting');
+});
+
+test('pump purge walks Starting -> Filling -> Purging -> Flush and never rewinds on a repeated stage', () => {
+    const p = PISTON_PURGE_PROCEDURE;
+    let state = startedProcedureState();
+    assert.equal(caption(state, p), 'Starting');
+
+    const seen = [];
+    for (const substate of ['purgeCheck', 'purgeOpen', 'purgeFill', 'purgeFast', 'purgeBottom',
+        'purgeRetractM1', 'purgeWalkM1', 'purgeSeatM1', 'purgeFill', 'purgeRetractM2', 'purgeSeatM2',
+        'purgeRetractSlow', 'purgeFlush', 'purgeDone', 'purgeUnknown']) {
+        state = run(state, { state: 'pistonPurge', substate }, p);
+        seen.push(caption(state, p));
+    }
+    assert.deepEqual([...new Set(seen)], ['Starting', 'Filling', 'Purging', 'Flush']);
+    assert.equal(seen[8], 'Purging', 'a repeated fill stage keeps the strip on Purging');
+
+    state = run(state, { state: 'idle' }, p);
+    assert.equal(state.phase, 'done');
+    assert.equal(caption(state, p), 'Finished');
+});
+
+test('only a fresh clear with a Done result counts as a cleared pump purge', () => {
+    assert.equal(pistonPurgeVerdict({ required: false, lastResult: 1 }), 'cleared');
+    assert.equal(pistonPurgeVerdict({ required: true, lastResult: 1 }), 'pending', 'still parking');
+    assert.equal(pistonPurgeVerdict({ required: false, lastResult: 0 }), 'pending');
+    assert.equal(pistonPurgeVerdict({ required: true, lastResult: 12 }), 'failed');
+    assert.equal(pistonPurgeVerdict({ required: false, lastResult: 3 }), 'failed', 'stopped is not a finish');
+    assert.equal(pistonPurgeVerdict({ required: false, lastResult: 99 }), 'pending', 'unknown code is not success');
+    assert.equal(pistonPurgeVerdict(null), 'pending');
+});
+
+test('the purge timer reads m:ss', () => {
+    assert.equal(formatElapsed(0), '0:00');
+    assert.equal(formatElapsed(65_400), '1:05');
+    assert.equal(formatElapsed(-5), '0:00');
 });

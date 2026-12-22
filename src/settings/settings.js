@@ -582,7 +582,7 @@ function highlightSearchInContent() {
 // too — so route these categories to the same module instead of keeping a
 // second copy of the screens here. A category with no case at all would fall
 // through to renderGeneralSettings().
-const MAINTENANCE_CATEGORIES = new Set(['maint_cleaning', 'maint_descaling', 'maint_airpurge']);
+const MAINTENANCE_CATEGORIES = new Set(['maint_cleaning', 'maint_descaling', 'maint_airpurge', 'maint_pistonpurge']);
 let maintenanceCleanup = null;
 let maintenanceSequence = 0;
 
@@ -1102,6 +1102,7 @@ export function renderSettingsContent(category) {
         case 'maint_cleaning':
         case 'maint_descaling':
         case 'maint_airpurge':
+        case 'maint_pistonpurge':
         case 'ble_grinder':
         case 'pluginsurfaces':
             // Mounted by the extracted category module, not rendered here.

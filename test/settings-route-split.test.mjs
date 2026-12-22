@@ -81,7 +81,7 @@ test('maintenance screens exist once, mounted from the extracted module by both 
     // The legacy switch hands these to categories/maintenance.js rather than
     // rendering a second copy that would drift from the extracted one.
     assert.match(legacy, /import\('\.\/categories\/maintenance\.js'\)/);
-    assert.match(legacy, /MAINTENANCE_CATEGORIES\s*=\s*new Set\(\['maint_cleaning', 'maint_descaling', 'maint_airpurge'\]\)/);
+    assert.match(legacy, /MAINTENANCE_CATEGORIES\s*=\s*new Set\(\['maint_cleaning', 'maint_descaling', 'maint_airpurge', 'maint_pistonpurge'\]\)/);
     assert.doesNotMatch(legacy, /renderMainDescalingSettings|renderMainAirPurgeSettings/);
     assert.doesNotMatch(legacy, /window\.startAirPurge|window\.startDescaling/);
     // A mount left running after navigating away keeps polling the machine.

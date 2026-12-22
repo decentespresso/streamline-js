@@ -96,6 +96,51 @@ export const AIR_PURGE_PROCEDURE = Object.freeze({
     doneCaption: 'Finished',
 });
 
+const PURGE_MILESTONE_BY_SUBSTATE = Object.freeze({
+    purgeCheck: 0,
+    purgeOpen: 0,
+    purgeFill: 1,
+    purgeFast: 1,
+    purgeBottom: 1,
+    purgeRetractM1: 2,
+    purgeWalkM1: 2,
+    purgeSeatM1: 2,
+    purgeRetractM2: 2,
+    purgeWalkM2: 2,
+    purgeSeatM2: 2,
+    purgeRetractSlow: 2,
+    purgeFlush: 3,
+    purgeDone: 3,
+});
+
+export const PISTON_PURGE_PROCEDURE = Object.freeze({
+    state: 'pistonPurge',
+    milestones: Object.freeze(['Starting', 'Filling', 'Purging', 'Flush']),
+    milestoneFor(substate, previous) {
+        return PURGE_MILESTONE_BY_SUBSTATE[substate] ?? previous;
+    },
+    doneCaption: 'Finished',
+    showLabels: true,
+    showElapsed: true,
+});
+
+export const PISTON_PURGE_DONE = 1;
+const PISTON_PURGE_FAILURES = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+
+export const PISTON_PURGE_SETTLE_MS = 30000;
+
+export function pistonPurgeVerdict(status) {
+    if (!status) return 'pending';
+    if (status.required === false && status.lastResult === PISTON_PURGE_DONE) return 'cleared';
+    if (PISTON_PURGE_FAILURES.has(status.lastResult)) return 'failed';
+    return 'pending';
+}
+
+export function formatElapsed(ms) {
+    const seconds = Math.max(0, Math.floor(ms / 1000));
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 /** Nothing has been started, and nothing observed. */
 export function initialProcedureState() {
     return { phase: 'idle', milestone: -1, entered: false, stale: false, waitedMs: 0 };

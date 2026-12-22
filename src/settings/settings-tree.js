@@ -41,7 +41,8 @@ export const SETTINGS_TREE = {
         subcategories: [
             { id: 'machinecleaning',  name: 'Clean',             settingsCategory: 'maint_cleaning' },
             { id: 'machinedescaling', name: 'Machine Descaling', settingsCategory: 'maint_descaling' },
-            { id: 'transportmode',    name: 'Transport Mode',    settingsCategory: 'maint_airpurge' }
+            { id: 'transportmode',    name: 'Transport Mode',    settingsCategory: 'maint_airpurge' },
+            { id: 'pumppurge',        name: 'Pump Purge',        settingsCategory: 'maint_pistonpurge', i18nKey: 'Pump Purge', bengleOnly: true }
         ]
     },
     'skin': {
