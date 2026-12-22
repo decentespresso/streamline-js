@@ -448,9 +448,17 @@ test('numpad input: a call asks for the number with the stock numpad; limits are
     assert.equal(parseNumpadInput({ min: 0, max: 10, title: 'x'.repeat(60), unit: 'y'.repeat(60) }).title.length, 24);
     assert.equal(parseNumpadInput({ min: 0, max: 10, unit: 'y'.repeat(60) }).unit.length, 6);
     for (const bad of [null, 'x', {}, { min: 5, max: 5 }, { min: 6, max: 5 }, { min: 0, max: 100000 }, { min: -100000, max: 1 },
-        { min: 0, max: 1, decimals: 3 }, { min: 0, max: 1, decimals: 0.5 }, { min: 'a', max: 1 }]) {
+        { min: 0, max: 1, decimals: 4 }, { min: 0, max: 1, decimals: 0.5 }, { min: 'a', max: 1 }]) {
         assert.equal(parseNumpadInput(bad), null, JSON.stringify(bad));
     }
+    const multiplier = { min: 0.35, max: 2, decimals: 3 };
+    for (const n of [0.35, 0.835, 1.025, 2]) {
+        assert.equal(parseNumpadInput({ ...multiplier, value: n }).value, n);
+        assert.equal(fitNumpadValue(multiplier, n), n);
+    }
+    assert.equal(fitNumpadValue(multiplier, 0.8354), 0.835);
+    assert.equal(fitNumpadValue(multiplier, 0.349), 0.35);
+    assert.equal(fitNumpadValue(multiplier, 2.001), 2);
     // rounding never leaves the range: 1.25 max with one decimal allows 1.2, and a range no grid number fits is dropped
     assert.equal(fitNumpadValue({ min: 0, max: 1.25, decimals: 1 }, 9), 1.2);
     assert.equal(parseNumpadInput({ min: 0, max: 1.25, decimals: 1, value: 1.25 }).value, 1.2);

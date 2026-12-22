@@ -557,13 +557,13 @@ An invalid action drops the action only; the surface still shows, inert.
   cannot call. Instead of `value`, a hint, a line or a `ratio-action` may carry `input`, which makes the tap open the
   skin's own full-screen numpad and send the number the user types:
   `{ "type": "call", "endpoint": "ratio", "field": "ratio", "input": { "title": "Ratio", "unit": "x", "min": 1, "max": 5, "decimals": 1, "value": 2.5 } }`.
-  `min` and `max` are required (`min` below `max`, each at most 99999 in size); `decimals` is 0 to 2 (default 0);
+  `min` and `max` are required (`min` below `max`, each at most 99999 in size); `decimals` is 0 to 3 (default 0);
   `value` is the number the numpad starts on (default `min`; clamped); `title` (24) and `unit` (6) are optional text.
   The typed number is rounded to `decimals` and then held inside `min` to `max` on that grid (a `max` of 1.25 with one
   decimal allows 1.2). A cancel sends nothing, and the numpad remembers the numbers entered for this surface as its
   previous-value pills. A bad `input` drops the action: that includes a range with no number on the grid, and a
   negative `min` with `decimals` above 0 (the numpad's sign key exists only for whole numbers). The numpad takes at
-  most five characters. A `tile-mode` has its
+  most five characters, the decimal point included, so three decimals can only be typed in full below 10. A `tile-mode` has its
   own numpad already and takes no `input`. The skin sends `POST /api/v1/plugins/{id}/{endpoint}` with the JSON body `{ "<field>": <number> }`. `endpoint`
   must be an http endpoint your manifest declares and is never one of `skin`, `settings`, `enable`, `disable`,
   `source`, `update` or `install` (Decaid serves those routes itself, so they never reach your endpoint).

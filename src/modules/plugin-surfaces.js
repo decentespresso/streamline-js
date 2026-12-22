@@ -279,11 +279,11 @@ export function formatStepSize(size, field) {
 const CALL_VALUE_MAX = 99999;
 
 // `input` asks the user for the number with the skin's own full-screen numpad:
-// { title (24), unit (6), min, max, decimals (0-2), value (the starting number) }.
+// { title (24), unit (6), min, max, decimals (0-3), value (the starting number) }.
 // Used by a call's `input` and by an overlay's `streamline:numpad` request, so both
 // are limited alike. Anything off drops it (null): a numpad with no usable range
 // would let a plugin put arbitrary numbers in front of the user.
-export const NUMPAD_LIMITS = { title: 24, unit: 6, bound: CALL_VALUE_MAX, decimals: 2 };
+export const NUMPAD_LIMITS = { title: 24, unit: 6, bound: CALL_VALUE_MAX, decimals: 3 };
 
 // The number the numpad may return: rounded to `decimals`, then held inside
 // [min, max] on that same grid (a max of 1.25 with one decimal allows 1.2, not 1.3).
