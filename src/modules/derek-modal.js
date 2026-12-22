@@ -167,7 +167,7 @@ export function openDerekModal(shot, { onCopyText } = {}) {
             if (coached) request = coachRequest(review.shot, session, conversationId, question);
             else {
                 const summary = generateShotSummary(shot);
-                request = initial ? buildShotQuery(summary) : buildFollowUpQuery(summary, question);
+                request = { query: initial ? buildShotQuery(summary) : buildFollowUpQuery(summary, question) };
             }
             request.ui_language = languageTag(getCurrentLanguage());
             await streamDerekAnswer(request, ({ event, data }) => {
