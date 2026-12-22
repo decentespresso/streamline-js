@@ -498,14 +498,13 @@ textarea,
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Touch devices fake a persistent :hover on whatever row a drag last crossed,
-   so dragging across the settings nav used to leave several rows looking
-   selected at once (issue #88). This is handled in tailwind.config.js now:
-   hoverOnlyWhenSupported wraps the nav rows' own hover: utilities in
-   @media (hover: hover), so no sticky hover reaches them. Do not re-add a neutralising @media (hover: none) override
-   here: the previous one had to restate the resting colour and used
-   `color: inherit`, which resolved to the body colour (#E8E8E8 in dark mode)
-   and left the dragged row's text looking as white as the open row's. */
+@media (hover: hover) and (pointer: fine) {
+  .settings-nav-btn.nav-hover:not(.text-white),
+  .settings-subnav-btn.nav-hover:not(.text-white) {
+    color: var(--text-primary);
+    background-color: var(--button-grey);
+  }
+}
 
 @keyframes button-flash {
     0% { background-color: var(--plus-minus-flash-on-color2); }

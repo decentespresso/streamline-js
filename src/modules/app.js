@@ -27,7 +27,7 @@ import { classifyStopReason, canonicalStopReason, STOP_TARGET_WEIGHT, STOP_TARGE
 import { resolveMilkProbePresence, MILK_PROBE_ABSENT_AFTER_MS, selectMilkProbeSensorId, steamDurationResyncable } from './steam-mode.js';
 import { readTimeToReadyFrame, heatingSecondsLeft } from './heating-countdown.js';
 import { workflowTileValues, tilesToPaint, profileChanged, WORKFLOW_EDIT_GUARD_MS } from './workflow-watch.js';
-import { cupWarmerIsOn, readCupWarmerTarget, resolvePrewarm, getCupWarmerState, setCupWarmerState, patchCupWarmerState, invalidateCupWarmerState, onCupWarmerStateChange, CUP_WARMER_TARGET_KEY } from './cup-warmer.js';
+import { cupWarmerIsOn, resolveCupWarmerTarget, resolvePrewarm, getCupWarmerState, refreshCupWarmerState, writeCupWarmerState, invalidateCupWarmerState, onCupWarmerStateChange, CUP_WARMER_TARGET_KEY } from './cup-warmer.js';
 import { openDB, getSetting, setSetting } from './idb.js';
 import { openContextMenu } from './context-menu.js';
 import { shouldHandleMachineShortcut } from './machine-shortcut.js';
@@ -2048,6 +2048,7 @@ async function refreshWorkflowTiles() {
     // longer held. The edit guard above is what protects an edit in progress.
     const force = true;
 
+    const writesBeforeRead = api.getWorkflowWriteCount();
     let workflow;
     try {
         workflow = await getWorkflow();
@@ -2065,7 +2066,7 @@ async function refreshWorkflowTiles() {
     // The user touched a tile while the read was in flight. Painting (or moving
     // the baseline) would overwrite that edit with the older server value, so
     // drop this read and keep the force for a retry after the guard.
-    if (tileEditPending()) {
+    if (tileEditPending() || api.getWorkflowWriteCount() !== writesBeforeRead) {
         refreshWorkflowTilesSoon();
         return;
     }
@@ -2148,8 +2149,7 @@ async function initCupWarmerToggle() {
     if (!el) return;
     el.style.display = '';
     try {
-        const data = await api.getCupWarmer();
-        setCupWarmerState(data || { temperature: 0 });
+        await refreshCupWarmerState(api.getCupWarmer);
     } catch (e) {
         // Model already said Bengle — keep the button. The snapshot stays null
         // (renders as "off") and the Settings page refetches on entry.
@@ -2182,8 +2182,7 @@ function startCupWarmerHeaderPoll() {
     if (cupWarmerHeaderPollTimer !== null) return; // idempotent across reconnects
     cupWarmerHeaderPollTimer = setInterval(async () => {
         try {
-            const data = await api.getCupWarmer();
-            if (data) setCupWarmerState(data);
+            await refreshCupWarmerState(api.getCupWarmer);
         } catch (e) {
             // Transient/disconnected: keep the last snapshot rather than
             // inventing an "off". A reconnect re-seeds it via initCupWarmerToggle.
@@ -2232,13 +2231,14 @@ function updateCupWarmerButton() {
 // rather than at the next ~60 s poll (the ui.js telemetry precedent).
 document.addEventListener('streamline:unitchange', () => updateCupWarmerButton());
 async function toggleCupWarmerFromHeader() {
-    const target = readCupWarmerTarget(localStorage.getItem(CUP_WARMER_TARGET_KEY));
-    const next = !cupWarmerIsOn(getCupWarmerState());
+    const state = getCupWarmerState();
+    const target = resolveCupWarmerTarget(state, localStorage.getItem(CUP_WARMER_TARGET_KEY));
+    const next = !cupWarmerIsOn(state);
     try {
-        await api.setCupWarmer(next ? target : 0);
-        // Store notify repaints this button and any open Settings page; merging
-        // keeps the last currentTemperature reading visible there.
-        patchCupWarmerState(next ? { temperature: target, enabled: true } : { enabled: false });
+        await writeCupWarmerState(
+            next ? { temperature: target, enabled: true } : { enabled: false },
+            async () => { await api.setCupWarmer(next ? target : 0); },
+        );
         ui.showToast(next ? 'Cup warmer on' : 'Cup warmer off', 2000, 'success');
     } catch (e) {
         ui.showToast('Failed to set cup warmer', 3000, 'error');

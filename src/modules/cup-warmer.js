@@ -56,6 +56,11 @@ export function readCupWarmerTarget(stored) {
     return (v >= 30 && v <= 80) ? v : 70;
 }
 
+export function resolveCupWarmerTarget(state, stored) {
+    const setpoint = Math.round(state?.temperature ?? 0);
+    return (setpoint >= 30 && setpoint <= 80) ? setpoint : readCupWarmerTarget(stored);
+}
+
 /** User-entered target → whole °C clamped into 30–80 (NaN and 0 fall to 70). */
 export function clampCupWarmerTarget(value) {
     return Math.max(30, Math.min(80, Math.round(value) || 70));
@@ -250,9 +255,59 @@ export function patchCupWarmerState(patch) {
     setCupWarmerState({ ...(cupWarmerState || {}), ...patch });
 }
 
+let changeGeneration = 0;
+let readInFlight = null;
+let writeQueue = Promise.resolve();
+
 /** Drop the snapshot on machine (re)connect so every reader refetches. */
 export function invalidateCupWarmerState() {
+    changeGeneration += 1;
+    readInFlight = null;
     setCupWarmerState(null);
+}
+
+/**
+ * Read the machine into the store, one read at a time. A read spans several
+ * slow register reads, so one that began before the latest write or reconnect
+ * describes an older machine and is dropped.
+ */
+export function refreshCupWarmerState(read) {
+    if (readInFlight) return readInFlight;
+    const current = (async () => {
+        const generation = changeGeneration;
+        await writeQueue;
+        if (generation !== changeGeneration) return;
+        const data = await read();
+        if (generation === changeGeneration) setCupWarmerState(data || { temperature: 0 });
+    })().finally(() => {
+        if (readInFlight === current) readInFlight = null;
+    });
+    readInFlight = current;
+    return current;
+}
+
+/**
+ * Show `change` at once, then send it after any earlier write. `send` may
+ * resolve to fields the machine echoed back. A failure restores the previous
+ * snapshot unless something newer has changed the store.
+ */
+export function writeCupWarmerState(change, send) {
+    const previous = cupWarmerState;
+    changeGeneration += 1;
+    const generation = changeGeneration;
+    patchCupWarmerState(change);
+    const result = writeQueue.then(send).then(
+        (echo) => {
+            if (echo && generation === changeGeneration) patchCupWarmerState(echo);
+            return echo;
+        },
+        (error) => {
+            if (generation === changeGeneration) setCupWarmerState(previous);
+            throw error;
+        },
+    );
+    writeQueue = result.catch(() => {});
+    return result;
 }
 
 /** Subscribe to snapshot changes; returns an unsubscribe function. */

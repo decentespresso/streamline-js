@@ -200,3 +200,89 @@ test('a partially staged block keeps the fetched duration', () => {
     const merged = mergeStagedOverFetched({ duration: 35, flow: 1 }, pending.steamSettings);
     assert.deepEqual(merged, { duration: 35, flow: 1.5 });
 });
+
+const pickSettings = (pattern) => {
+    const match = settingsSource.match(pattern);
+    assert.ok(match, `${pattern} not found in settings.js`);
+    return match[0].replace('export ', '');
+};
+const pickFunction = name => pickSettings(new RegExp(`(?:export )?(?:async )?function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\r?\\n\\}`));
+
+function createStagedSettings({ setDe1Settings, setReaSettings = async () => {}, getDe1Settings = async () => null }) {
+    return new Function(
+        'setDe1Settings', 'setReaSettings', 'getDe1Settings',
+        `const settingsCache = { rea: null, de1: null, de1Advanced: null, workflow: null };
+         const activeSettingsCategory = null;
+         const saveSettingsBackup = async () => {};
+         const setDe1AdvancedSettings = async () => {};
+         const getDe1AdvancedSettings = async () => null;
+         const readUserMachineSettings = async () => null;
+         const writeUserMachineSettings = async () => {};
+         const adoptFromMachine = () => null;
+         const rejectedWrites = () => [];
+         const shouldInvalidateScaleInfoAfterWrite = () => false;
+         const logger = { warn() {} };
+         ${pickSettings(/const noChanges = [^\n]+\nlet pendingChanges = [^\n]+\nlet savedSincePreload = [^\n]+/)}
+         ${['mergeStagedOverFetched', 'withoutSentChanges', 'addSavedChanges', 'withSavedChanges', 'withLocalChanges',
+        'flushPendingChanges', 'updateReaSetting', 'updateDe1Setting', 'syncMachineSettingsRecord'].map(pickFunction).join('\n')}
+         return { settingsCache, flushPendingChanges, updateReaSetting, updateDe1Setting, withLocalChanges, pending: () => pendingChanges };`,
+    )(setDe1Settings, setReaSettings, getDe1Settings);
+}
+
+test('a preload that began before a save cannot put the old value back', async () => {
+    const settings = createStagedSettings({ setDe1Settings: async () => {} });
+    settings.updateDe1Setting('fan', 45);
+    await settings.flushPendingChanges();
+    assert.deepEqual(settings.pending().de1, {});
+    assert.deepEqual(settings.withLocalChanges('de1', { fan: 40, usb: true }), { fan: 45, usb: true });
+});
+
+test('the read-back after a save wins over what was asked for', async () => {
+    const settings = createStagedSettings({ setDe1Settings: async () => {}, getDe1Settings: async () => ({ fan: 40 }) });
+    settings.updateDe1Setting('fan', 45);
+    await settings.flushPendingChanges();
+    assert.equal(settings.settingsCache.de1.fan, 40);
+    assert.equal(settings.withLocalChanges('de1', { fan: 38 }).fan, 40);
+});
+
+test('an edit made while a save is on the wire stays staged and shown', async () => {
+    let finish;
+    const settings = createStagedSettings({
+        setDe1Settings: () => new Promise(resolve => { finish = resolve; }),
+        getDe1Settings: async () => ({ fan: 45 }),
+    });
+    settings.updateDe1Setting('fan', 45);
+    const save = settings.flushPendingChanges();
+    settings.updateDe1Setting('fan', 50);
+    finish();
+    await save;
+    assert.deepEqual(settings.pending().de1, { fan: 50 });
+    assert.equal(settings.settingsCache.de1.fan, 50);
+});
+
+test('a failed save keeps the edit staged', async () => {
+    const settings = createStagedSettings({ setDe1Settings: async () => { throw new Error('offline'); } });
+    settings.updateDe1Setting('fan', 45);
+    await assert.rejects(settings.flushPendingChanges(), /offline/);
+    assert.deepEqual(settings.pending().de1, { fan: 45 });
+});
+
+test('staging an edit leaves the shared fetched object alone, so Cancel really discards it', () => {
+    const settings = createStagedSettings({ setDe1Settings: async () => {} });
+    const fetched = { nightModeEnabled: false };
+    settings.settingsCache.rea = fetched;
+    settings.updateReaSetting('nightModeEnabled', true);
+    assert.equal(settings.settingsCache.rea.nightModeEnabled, true);
+    assert.equal(fetched.nightModeEnabled, false);
+});
+
+test('a lighting write that fails is reported to the caller, never as saved', async () => {
+    const put = setLedStrip => new Function('setLedStrip',
+        `let ledPutTimer = null; let ledCommitted = 'old';
+         let ledState = { frontStrip: { awake: '1', sleeping: '2' }, backStrip: { awake: '3', sleeping: '4' } };
+         const ledEnqueue = op => Promise.resolve().then(op);
+         ${pickFunction('ledPutPalette')}
+         return ledPutPalette;`)(setLedStrip)();
+    await assert.rejects(put(async () => { throw new Error('offline'); }), /offline/);
+    assert.equal(JSON.parse(await put(async () => {})).frontSwitch.awake, '1');
+});

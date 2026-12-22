@@ -1658,6 +1658,8 @@ export async function getWorkflow() {
 // PUT /workflow requests on the wire. The dashboard's read-back waits for zero so
 // it never paints a value older than a write that has not landed yet.
 let workflowWritesInFlight = 0;
+let workflowWritesStarted = 0;
+export function getWorkflowWriteCount() { return workflowWritesStarted; }
 export function hasWorkflowWriteInFlight() { return workflowWritesInFlight > 0; }
 
 // The scale's latest weight, kept here so a plugin's "use the scale as the dose" tap can
@@ -1677,6 +1679,7 @@ export function getEspressoEndedAt() { return espressoEndedAt; }
 export async function updateWorkflow(data, writer) {
     assertDeclaredFields(writer, data);
     workflowWritesInFlight += 1;
+    workflowWritesStarted += 1;
     try {
         return await putWorkflow(data, writer);
     } finally {
@@ -2267,15 +2270,25 @@ async function readCupWarmerPrewarm() {
  * pre-warm needs a non-zero setpoint to heat towards while manual mode is off,
  * and a 0 would destroy it.
  */
-export async function setCupWarmer(temperature) {
-    const body = temperature > 0 ? { temperature, enabled: true } : { enabled: false };
+export function setCupWarmer(temperature) {
+    return putCupWarmer(temperature > 0 ? { temperature, enabled: true } : { enabled: false });
+}
+
+/**
+ * Change the setpoint of a mat that is off. `enabled: false` is required:
+ * Decaid turns the mat on when a temperature arrives without it.
+ */
+export function setCupWarmerSetpointWhileOff(temperature) {
+    return putCupWarmer({ temperature, enabled: false });
+}
+
+async function putCupWarmer(body) {
     const response = await fetch(`${API_BASE_URL}/machine/cupWarmer`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
     });
     if (!response.ok) throw new Error(`Failed to set cup warmer (status ${response.status})`);
-    return true;
 }
 
 /**
@@ -2460,6 +2473,7 @@ export async function setDe1Settings(settings) {
             throw new Error(`Failed to set DE1 settings. Status: ${response.status}, Body: ${errorBody}`);
         }
         de1SettingsCache.generation += 1;
+        if (de1SettingsCache.data) de1SettingsCache.data = { ...de1SettingsCache.data, ...settings };
         de1SettingsCache.timestamp = null; // expire, but keep data for the mid-flash and error fallbacks
         logger.info('DE1 settings updated successfully:', settings);
     } catch (error) {
@@ -2550,6 +2564,7 @@ export async function setDe1AdvancedSettings(settings) {
             throw new Error(`Failed to set DE1 advanced settings. Status: ${response.status}, Body: ${errorBody}`);
         }
         de1AdvancedSettingsCache.generation += 1;
+        if (de1AdvancedSettingsCache.data) de1AdvancedSettingsCache.data = { ...de1AdvancedSettingsCache.data, ...settings };
         de1AdvancedSettingsCache.timestamp = null; // expire, but keep data for the mid-flash and error fallbacks
         logger.info('DE1 advanced settings updated successfully:', settings);
     } catch (error) {

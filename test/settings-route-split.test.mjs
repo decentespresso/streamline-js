@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SETTINGS_TREE } from '../src/settings/settings-tree.js';
 import { celsiusLabelText, lowercaseCelsius } from '../src/settings/celsius-label.js';
+import { trackNavHover } from '../src/settings/nav-hover.js';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -99,6 +100,37 @@ test('the settings nav lists its categories in the canonical order, numbered fro
         const subnav = read(path).match(/class="settings-subnav-btn[^"]*"/)[0];
         assert.doesNotMatch(subnav, /\bflex\b/, `${path}: a flex sub-category button drops the space after its number`);
         assert.match(read(path), /const prefix = `\$\{index \+ 1\}\. `;/, `${path}: sub-category pages are numbered by position`);
+    }
+});
+
+test('nav hover follows mousemove and ignores mouseover, which macOS reports 32px too low', () => {
+    const handlers = {};
+    const root = { addEventListener: (type, handler) => { handlers[type] = handler; } };
+    const row = () => {
+        const classes = new Set();
+        const element = { classList: { add: name => classes.add(name), remove: name => classes.delete(name) } };
+        element.closest = () => element;
+        return { element, hovered: () => classes.has('nav-hover') };
+    };
+    const first = row();
+    const second = row();
+    trackNavHover(root);
+    assert.deepEqual(Object.keys(handlers).sort(), ['mouseleave', 'mousemove']);
+
+    handlers.mousemove({ target: first.element });
+    assert.deepEqual([first.hovered(), second.hovered()], [true, false]);
+    handlers.mousemove({ target: second.element });
+    assert.deepEqual([first.hovered(), second.hovered()], [false, true]);
+    handlers.mousemove({ target: { closest: () => null } });
+    assert.equal(second.hovered(), false);
+    handlers.mousemove({ target: first.element });
+    handlers.mouseleave();
+    assert.equal(first.hovered(), false);
+
+    for (const path of ['src/settings/settings.html', 'src/settings/settings-shell.js', 'src/settings/settings.js']) {
+        for (const [markup] of read(path).matchAll(/class="settings-(?:sub)?nav-btn[^"]*"/g)) {
+            assert.doesNotMatch(markup, /hover:/, `${path}: nav rows must not use CSS :hover`);
+        }
     }
 });
 

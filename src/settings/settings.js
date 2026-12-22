@@ -1,5 +1,5 @@
 import { isEcoSteamEnabled, setEcoSteamEnabled } from '../modules/eco-steam.js';
-import {  getReaSettings, getDe1Settings, getDe1AdvancedSettings, setReaSettings, setDe1Settings, setDe1AdvancedSettings, resetDe1Settings, setMachineState, connectScaleDevice, connectDeviceWebSocket, sendDeviceCommand, awaitDeviceConnectResult, dimDisplay, restoreDisplay, isBlackScreenSaver, setBlackScreenSaver as apiSetBlackScreenSaver, rememberBrightness, getLastDisplayState, currentMachineState, signalHeartbeat, MachineState, getDeviceWebSocket, initDeviceWebSocketWithCallback, saveScaleDeviceId, getScaleDeviceId, connectDisplayWebSocket, sendDisplayCommand, connectUpdateWebSocket, sendUpdateCommand, enableWakeLock, disableWakeLock, isWakeLockEnabled, isWakeProfileEnabled, getWakeProfileId, getPresenceSettings, setPresenceSettings, getPresenceSchedules, createPresenceSchedule, updatePresenceSchedule, deletePresenceSchedule, getAppInfo, getMachineInfo, getWorkflow, updateWorkflow, getAllSkins, getDefaultSkin, updateSkins, uploadFirmware, applyFirmware, cancelFirmwareUpdate, getFirmwareCatalog, setWaterLevels, API_BASE_URL, listWifiScales, addWifiScale, removeWifiScale, forgetDevice, getLedStrip, setLedStrip, commitLedStrip, previewLedStrip, clearLedStripPreview, getCupWarmer, setCupWarmer, setCupWarmerPrewarm, calibrateScale, tareScale, getSensorCalibration, setSensorCalibration, getMachineCalibration, setMachineCalibration, getLastMachineSnapshot, ensureMachineSnapshotSocket, connectScaleWebSocket, setFirmwareFlashInFlight, persistSharedValue, readSharedValue, MILK_STOP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, getPlugins, getDecentAccountStatus, getPluginSettings, setPluginSettings, callPluginEndpoint, enablePlugin, getScaleInfo, getDevices, syncScaleBatteryWebSockets } from '../modules/api.js';
+import {  getReaSettings, getDe1Settings, getDe1AdvancedSettings, setReaSettings, setDe1Settings, setDe1AdvancedSettings, resetDe1Settings, setMachineState, connectScaleDevice, connectDeviceWebSocket, sendDeviceCommand, awaitDeviceConnectResult, dimDisplay, restoreDisplay, isBlackScreenSaver, setBlackScreenSaver as apiSetBlackScreenSaver, rememberBrightness, getLastDisplayState, currentMachineState, signalHeartbeat, MachineState, getDeviceWebSocket, initDeviceWebSocketWithCallback, saveScaleDeviceId, getScaleDeviceId, connectDisplayWebSocket, sendDisplayCommand, connectUpdateWebSocket, sendUpdateCommand, enableWakeLock, disableWakeLock, isWakeLockEnabled, isWakeProfileEnabled, getWakeProfileId, getPresenceSettings, setPresenceSettings, getPresenceSchedules, createPresenceSchedule, updatePresenceSchedule, deletePresenceSchedule, getAppInfo, getMachineInfo, getWorkflow, updateWorkflow, getAllSkins, getDefaultSkin, updateSkins, uploadFirmware, applyFirmware, cancelFirmwareUpdate, getFirmwareCatalog, setWaterLevels, API_BASE_URL, listWifiScales, addWifiScale, removeWifiScale, forgetDevice, getLedStrip, setLedStrip, commitLedStrip, previewLedStrip, clearLedStripPreview, getCupWarmer, setCupWarmer, setCupWarmerSetpointWhileOff, setCupWarmerPrewarm, calibrateScale, tareScale, getSensorCalibration, setSensorCalibration, getMachineCalibration, setMachineCalibration, getLastMachineSnapshot, ensureMachineSnapshotSocket, connectScaleWebSocket, setFirmwareFlashInFlight, persistSharedValue, readSharedValue, MILK_STOP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, getPlugins, getDecentAccountStatus, getPluginSettings, setPluginSettings, callPluginEndpoint, enablePlugin, getScaleInfo, getDevices, syncScaleBatteryWebSockets } from '../modules/api.js';
 import { WATER_ALERT_LEVELS, snapWaterAlertLevel, displayWaterAlertLevel, stepTankTemp } from '../modules/water-tank.js';
 import { isCustomSaverBrightness, setCustomSaverBrightnessEnabled, getSaverBrightness, setSaverBrightness, SAVER_BRIGHTNESS_DEFAULT } from '../modules/api.js';
 import { disablePlugin, getMachineState, probePluginManagement, withMilkModeDuration } from '../modules/api.js';
@@ -20,7 +20,7 @@ import { setScreensaverSuppressed, isMachineAsleep } from '../modules/screensave
 import { wakeProfileChoices } from '../modules/wake-profile.js';
 import { SCREENSAVER_CLOCK_FORMATS, SCREENSAVER_CLOCK_POSITIONS, SCREENSAVER_DATE_FORMATS, resolveScreensaverDateFormat, resolveScreensaverClockFormat, resolveScreensaverClockPosition } from '../modules/screensaver-clock.js';
 import { ledRgbToColor16, ledColor16ToHex8, ledHexToRgb, ledPreviewPayload, ledValueOf, ledWithValue } from '../modules/led-color.js';
-import { cupWarmerIsOn, readCupWarmerTarget, clampCupWarmerTarget, clampPrewarmMinutes, resolvePrewarm, prewarmWarnings, prewarmShapeSignature, cupWarmerViewMode, formatCurrentMatTemp, getCupWarmerState, setCupWarmerState, patchCupWarmerState, onCupWarmerStateChange, CUP_WARMER_TARGET_KEY, PREWARM_MIN_MINUTES, PREWARM_MAX_MINUTES } from '../modules/cup-warmer.js';
+import { cupWarmerIsOn, resolveCupWarmerTarget, clampCupWarmerTarget, clampPrewarmMinutes, resolvePrewarm, prewarmWarnings, prewarmShapeSignature, cupWarmerViewMode, formatCurrentMatTemp, getCupWarmerState, refreshCupWarmerState, writeCupWarmerState, onCupWarmerStateChange, CUP_WARMER_TARGET_KEY, PREWARM_MIN_MINUTES, PREWARM_MAX_MINUTES } from '../modules/cup-warmer.js';
 import { clampCalWeight, calActionState, CAL_WEIGHT_DEFAULT_G, CAL_WEIGHT_MIN_G, CAL_WEIGHT_MAX_G } from '../modules/loadcell-cal.js';
 import { SENSOR_CAL_TARGETS, sensorCalTarget, parseSensorCalInput, previewCalibration, absoluteSetCorrection, formatCalValue, snapshotReading, averageReadings, correctionBlocked, SENSOR_CAL_SAMPLE_WINDOW_MS, clampFlowMultiplier, FLOW_MULTIPLIER_STEP } from '../modules/sensor-cal.js';
 import { APP_VERSION, SKIN_ID } from '../version.js';
@@ -317,8 +317,10 @@ function displayState() { return displayStateCache ?? getLastDisplayState(); }
 let activeSettingsCategory = null; // New global variable to track the currently active category
 let settingsLanguageListenerInstalled = false;
 
-let pendingChanges = { rea: {}, de1: {}, de1Advanced: {}, workflow: {} };
-function resetPendingChanges() { pendingChanges = { rea: {}, de1: {}, de1Advanced: {}, workflow: {} }; }
+const noChanges = () => ({ rea: {}, de1: {}, de1Advanced: {}, workflow: {} });
+let pendingChanges = noChanges();
+let savedSincePreload = noChanges();
+function resetPendingChanges() { pendingChanges = noChanges(); }
 function hasPendingChanges() {
     return Object.keys(pendingChanges.rea).length > 0 ||
         Object.keys(pendingChanges.de1).length > 0 ||
@@ -339,6 +341,32 @@ export function mergeStagedOverFetched(fetched, staged) {
     return { ...fetched, ...staged };
 }
 
+export function withoutSentChanges(pending, sent) {
+    return Object.fromEntries(Object.entries(pending).map(([section, values]) => [
+        section,
+        Object.fromEntries(Object.entries(values).filter(([key, value]) => !Object.is(value, sent[section][key]))),
+    ]));
+}
+
+export function addSavedChanges(saved, sent) {
+    const workflow = { ...saved.workflow };
+    for (const [block, fields] of Object.entries(sent.workflow)) workflow[block] = { ...workflow[block], ...fields };
+    return {
+        rea: { ...saved.rea, ...sent.rea },
+        de1: { ...saved.de1, ...sent.de1 },
+        de1Advanced: { ...saved.de1Advanced, ...sent.de1Advanced },
+        workflow,
+    };
+}
+
+function withSavedChanges(section, fetched) {
+    return mergeStagedOverFetched(fetched, savedSincePreload[section]);
+}
+
+function withLocalChanges(section, fetched) {
+    return mergeStagedOverFetched(withSavedChanges(section, fetched), pendingChanges[section]);
+}
+
 // Stage one field of a workflow block (steamSettings / hotWaterData). Only the
 // edited keys are staged, so a flush never rewrites fields the user left alone
 // with a stale snapshot from the cache.
@@ -347,6 +375,12 @@ export function stageWorkflowField(pending, block, key, value) {
 }
 
 async function flushPendingChanges() {
+    const sent = {
+        rea: { ...pendingChanges.rea },
+        de1: { ...pendingChanges.de1 },
+        de1Advanced: { ...pendingChanges.de1Advanced },
+        workflow: { ...pendingChanges.workflow },
+    };
     const tasks = [];
     const usbPowerSettingsChanged = Object.prototype.hasOwnProperty.call(
         pendingChanges.rea,
@@ -393,8 +427,10 @@ async function flushPendingChanges() {
     if (pendingChanges.workflow.rinseData) {
         tasks.push(updateWorkflow({ rinseData: pendingChanges.workflow.rinseData }, 'settings.rinse'));
     }
-    const written = { de1: { ...pendingChanges.de1 }, de1Advanced: { ...pendingChanges.de1Advanced } };
+    const written = { de1: sent.de1, de1Advanced: sent.de1Advanced };
     if (tasks.length) await Promise.all(tasks);
+    pendingChanges = withoutSentChanges(pendingChanges, sent);
+    savedSincePreload = addSavedChanges(savedSincePreload, sent);
     saveSettingsBackup();
     // Only after the writes resolved: a rejected write never reached the
     // machine, and recording it would make the next visit offer to restore
@@ -402,7 +438,6 @@ async function flushPendingChanges() {
     if (Object.keys(written.de1).length || Object.keys(written.de1Advanced).length) {
         await syncMachineSettingsRecord(written);
     }
-    resetPendingChanges();
 }
 
 // Live device state cache from WebSocket
@@ -793,16 +828,14 @@ function areSettingsLoaded() {
 
 // Update settings
 export function updateReaSetting(key, value, rerender = true) {
-    if (!settingsCache.rea) settingsCache.rea = {};
-    settingsCache.rea[key] = value;
+    settingsCache.rea = { ...settingsCache.rea, [key]: value };
     pendingChanges.rea[key] = value;
     if (rerender && activeSettingsCategory) updateSettingsContentArea(activeSettingsCategory);
 }
 
 // Update DE1 settings
 export function updateDe1Setting(key, value) {
-    if (!settingsCache.de1) settingsCache.de1 = {};
-    settingsCache.de1[key] = value;
+    settingsCache.de1 = { ...settingsCache.de1, [key]: value };
     pendingChanges.de1[key] = value;
     if (activeSettingsCategory) updateSettingsContentArea(activeSettingsCategory);
 }
@@ -816,11 +849,8 @@ export function updateDe1AdvancedSetting(key, value) {
 // time at the end -- a preset that writes four fields should not rebuild the
 // content area four times.
 export function updateDe1AdvancedSettings(values) {
-    if (!settingsCache.de1Advanced) settingsCache.de1Advanced = {};
-    for (const [key, value] of Object.entries(values)) {
-        settingsCache.de1Advanced[key] = value;
-        pendingChanges.de1Advanced[key] = value;
-    }
+    settingsCache.de1Advanced = { ...settingsCache.de1Advanced, ...values };
+    Object.assign(pendingChanges.de1Advanced, values);
     if (activeSettingsCategory) updateSettingsContentArea(activeSettingsCategory);
 }
 
@@ -957,8 +987,14 @@ async function writeUserMachineSettings(record) {
 async function syncMachineSettingsRecord(written = {}) {
     try {
         const [de1, de1Advanced] = await Promise.all([getDe1Settings(), getDe1AdvancedSettings()]);
-        settingsCache.de1 = de1;
-        settingsCache.de1Advanced = de1Advanced;
+        if (de1) {
+            savedSincePreload.de1 = { ...de1 };
+            settingsCache.de1 = mergeStagedOverFetched(de1, pendingChanges.de1);
+        }
+        if (de1Advanced) {
+            savedSincePreload.de1Advanced = { ...de1Advanced };
+            settingsCache.de1Advanced = mergeStagedOverFetched(de1Advanced, pendingChanges.de1Advanced);
+        }
         const existing = await readUserMachineSettings();
         await writeUserMachineSettings(adoptFromMachine(existing, { de1, de1Advanced }, written));
         // Only the save path passes `written`, so every other caller stays silent.
@@ -3579,9 +3615,8 @@ function patchCupWarmerCurrentTemp(currentTemperature) {
 // told the user to go update their firmware. See cupWarmerViewMode().
 async function revalidateCupWarmer() {
     try {
-        const data = await getCupWarmer();
+        await refreshCupWarmerState(getCupWarmer);
         cupWarmerLoadFailed = false;
-        setCupWarmerState(data || { temperature: 0 });
     } catch (e) {
         if (getCupWarmerState() !== null) return;   // last good snapshot stands; next tick retries
         if (cupWarmerLoadFailed) return;            // already saying so — don't repaint over it
@@ -3633,14 +3668,12 @@ export function renderCupWarmerSettings() {
         );
     }
 
-    const machineTemp = Math.round(cupWarmer.temperature ?? 0);
     const enabled = cupWarmerIsOn(cupWarmer);
     // The machine's setpoint is truth whenever it holds one — turning the mat
     // off leaves it standing, so pre-warm keeps a target to heat towards. Only
     // a machine with no setpoint at all falls back to the stored desired
     // target. Either way the display stays within the 30–80 UI range.
-    let target = machineTemp > 0 ? machineTemp : readCupWarmerTarget(localStorage.getItem(CUP_WARMER_TARGET_KEY));
-    if (!(target >= 30 && target <= 80)) target = 70;
+    const target = resolveCupWarmerTarget(cupWarmer, localStorage.getItem(CUP_WARMER_TARGET_KEY));
     // Pre-warm is seeded from the MACHINE, never from localStorage: the firmware
     // owns the schedule-driven pre-warm and persists these two settings in flash,
     // so a local mirror could only ever disagree with it. `supported === false`
@@ -3759,14 +3792,13 @@ export function renderCupWarmerSettings() {
 // strings, so interactivity must go through window-scoped inline handlers.
 // Toggling / editing applies live via PUT /machine/cupWarmer.
 window.toggleCupWarmer = async function(on) {
-    const target = readCupWarmerTarget(localStorage.getItem(CUP_WARMER_TARGET_KEY));
-    const temp = on ? target : 0;
+    const target = resolveCupWarmerTarget(getCupWarmerState(), localStorage.getItem(CUP_WARMER_TARGET_KEY));
     try {
-        await setCupWarmer(temp);
-        // Merge keeps currentTemperature visible across toggles;
-        // the store notify also repaints app.js's header quick-toggle. Turning
-        // off writes CupWarmerMode only, so the setpoint stays as it was.
-        patchCupWarmerState(on ? { temperature: temp, enabled: true } : { enabled: false });
+        // Turning off writes CupWarmerMode only, so the setpoint stays as it was.
+        await writeCupWarmerState(
+            on ? { temperature: target, enabled: true } : { enabled: false },
+            async () => { await setCupWarmer(on ? target : 0); },
+        );
         ui.showToast(on ? getTranslation('Cup warmer on') : getTranslation('Cup warmer off'), 2000, 'success');
     } catch (e) {
         ui.showToast(getTranslation('Failed to set cup warmer'), 3000, 'error');
@@ -3787,11 +3819,18 @@ window.adjustCupWarmerTemp = function(change) {
 window.setCupWarmerTarget = async function(value) {
     const v = clampCupWarmerTarget(value);
     try { localStorage.setItem(CUP_WARMER_TARGET_KEY, String(v)); } catch (e) { /* non-fatal */ }
-    // Apply live only if the warmer is currently on — editing the target while
-    // off must not power the mat.
-    if (cupWarmerIsOn(getCupWarmerState())) {
-        try { await setCupWarmer(v); patchCupWarmerState({ temperature: v, enabled: true }); }
-        catch (e) { ui.showToast(getTranslation('Failed to set cup warmer'), 3000, 'error'); }
+    const state = getCupWarmerState();
+    const on = cupWarmerIsOn(state);
+    // Without an `enabled` field a setpoint alone powers the mat, so on that
+    // Decaid a target edited while off stays in the skin.
+    if (!on && typeof state?.enabled !== 'boolean') return;
+    try {
+        await writeCupWarmerState(
+            { temperature: v, enabled: on },
+            async () => { await (on ? setCupWarmer(v) : setCupWarmerSetpointWhileOff(v)); },
+        );
+    } catch (e) {
+        ui.showToast(getTranslation('Failed to set cup warmer'), 3000, 'error');
     }
 };
 
@@ -3807,11 +3846,13 @@ window.setCupWarmerTarget = async function(value) {
 // toggle that silently springs back.
 async function applyCupWarmerPrewarm(enabled, leadMinutes, okToast) {
     try {
-        const applied = await setCupWarmerPrewarm(enabled, leadMinutes);
-        patchCupWarmerState({
-            prewarmEnabled: applied?.prewarmEnabled ?? null,
-            prewarmLeadMinutes: applied?.prewarmLeadMinutes ?? null,
-        });
+        const applied = await writeCupWarmerState(
+            { prewarmEnabled: enabled, prewarmLeadMinutes: leadMinutes },
+            async () => {
+                const echo = await setCupWarmerPrewarm(enabled, leadMinutes);
+                return { prewarmEnabled: echo.prewarmEnabled, prewarmLeadMinutes: echo.prewarmLeadMinutes };
+            },
+        );
         if (applied?.prewarmEnabled == null) {
             // A 200 is not proof the setting took: this firmware has no pre-warm.
             ui.showToast(getTranslation("This machine's firmware doesn't support pre-warm"), 3000, 'error');
@@ -3943,7 +3984,7 @@ export function renderLedSettings() {
     }
     if (ledState === null && !ledError) {
         getLedStrip()
-            .then((data) => { ledState = ledNormalize(data); ledCommitted = JSON.stringify(ledState); if (activeSettingsCategory === 'ledstrip') updateSettingsContentArea('ledstrip'); })
+            .then((data) => { if (ledState !== null) return; ledState = ledNormalize(data); ledCommitted = JSON.stringify(ledState); if (activeSettingsCategory === 'ledstrip') updateSettingsContentArea('ledstrip'); })
             .catch(() => { ledError = true; if (activeSettingsCategory === 'ledstrip') updateSettingsContentArea('ledstrip'); });
         return renderLoadingState(getTranslation('Lighting'));
     }
@@ -4274,12 +4315,13 @@ function ledCommitEdit() {
 
 function ledPutPalette() {
     if (ledPutTimer) { clearTimeout(ledPutTimer); ledPutTimer = null; }
-    if (!ledState) return Promise.resolve();
-    return ledEnqueue(() => {
-        if (!ledState) return;
+    return ledEnqueue(async () => {
+        if (!ledState) return ledCommitted;
         // The front-switch LED can't be set independently — it mirrors the front strip.
         ledState.frontSwitch = { awake: ledState.frontStrip.awake, sleeping: ledState.frontStrip.sleeping };
-        return setLedStrip(ledState).catch(() => { /* non-fatal */ });
+        const sent = JSON.stringify(ledState);
+        await setLedStrip(ledState);
+        return sent;
     });
 }
 
@@ -4414,10 +4456,13 @@ window.ledSetPower = function(on) {
 async function ledSaveOnExit() {
     if (ledState && ledCommitted !== JSON.stringify(ledState)) {
         try {
-            await ledPutPalette();
+            const sent = await ledPutPalette();
             await commitLedStrip();
-            ledCommitted = JSON.stringify(ledState);
-        } catch (e) { /* non-fatal -- the preview is still cleared below */ }
+            ledCommitted = sent;
+        } catch (e) {
+            logger.error('Failed to save lighting:', e);
+            ui.showToast(getTranslation('Failed to save lighting'), 5000, 'error');
+        }
     }
     ledRestoreStrip();
 }
@@ -4428,10 +4473,10 @@ window.ledSave = async function() {
     // while awake) must stop being lit at that point, not linger until the next
     // sleep/wake transition.
     try {
-        await ledPutPalette();
+        const sent = await ledPutPalette();
         await commitLedStrip();
         ledRestoreStrip();
-        ledCommitted = JSON.stringify(ledState);
+        ledCommitted = sent;
         ui.showToast(getTranslation('Lighting saved'), 2000, 'success');
     } catch (e) { ui.showToast(getTranslation('Failed to save lighting'), 3000, 'error'); }
 };
@@ -7603,7 +7648,7 @@ export function renderSubcategories(mainCategoryKey) {
         // escaped here like every other manifest string that reaches innerHTML.
         subcategoryItems += `
             <li>
-                <button class="settings-subnav-btn w-full text-left px-4 py-3 rounded-lg text-[24px] text-[#959595] [&:not(.text-white)]:hover:text-[var(--text-primary)] [&:not(.text-white)]:hover:bg-[var(--button-grey)]"
+                <button class="settings-subnav-btn w-full text-left px-4 py-3 rounded-lg text-[24px] text-[#959595]"
                         data-category="${escapeHtml(subcat.settingsCategory)}">
                     ${prefix}<span data-i18n-key="${escapeHtml(subcat.i18nKey || label)}">${escapeHtml(label)}</span>
                 </button>
@@ -7631,6 +7676,7 @@ export async function preloadSettings() {
 
 // Internal function to preload all settings
 async function _preloadSettingsInternal() {
+    savedSincePreload = noChanges();
     try {
         await openDB();
         // Only show "Loading" state if we have no stale IDB data to display
@@ -7665,7 +7711,7 @@ async function _preloadSettingsInternal() {
 
         if (reaSettingsResult.status === 'fulfilled') {
             reaSettings = reaSettingsResult.value;
-            try { await setSetting('settings-rea', reaSettings); } catch(e) { /* non-fatal */ }
+            try { await setSetting('settings-rea', withSavedChanges('rea', reaSettings)); } catch(e) { /* non-fatal */ }
         } else {
             console.error('Error loading Decaid settings:', reaSettingsResult.reason);
             settingsCache.reaError = reaSettingsResult.reason?.message;
@@ -7708,7 +7754,10 @@ async function _preloadSettingsInternal() {
         if (workflowResult.status === 'fulfilled') {
             const workflow = workflowResult.value;
             if (workflow && typeof workflow === 'object') {
-                setSetting('settings-workflow', workflow).catch(() => {});
+                for (const [block, fields] of Object.entries(savedSincePreload.workflow)) {
+                    workflow[block] = mergeStagedOverFetched(workflow[block] || {}, fields);
+                }
+                setSetting('settings-workflow', { ...workflow }).catch(() => {});
                 // Steam and hot water stage only the edited keys, laid over the
                 // fetched block so untouched fields keep the machine's value.
                 if (pendingChanges.workflow.steamSettings) {
@@ -7729,7 +7778,7 @@ async function _preloadSettingsInternal() {
             console.error('Error loading workflow data:', workflowResult.reason);
         }
 
-        if (reaSettings) settingsCache.rea = mergeStagedOverFetched(reaSettings, pendingChanges.rea);
+        if (reaSettings) settingsCache.rea = withLocalChanges('rea', reaSettings);
         settingsCache.appInfo = appInfo;
         settingsCache.machineInfo = machineInfo;
         // Keep the shared Bengle gate fresh (the machine may have changed since
@@ -7745,7 +7794,7 @@ async function _preloadSettingsInternal() {
 
         if (de1SettingsResult.status === 'fulfilled') {
             de1Settings = de1SettingsResult.value;
-            try { await setSetting('settings-de1', de1Settings); } catch(e) { /* non-fatal */ }
+            try { await setSetting('settings-de1', withSavedChanges('de1', de1Settings)); } catch(e) { /* non-fatal */ }
         } else {
             console.error('Error loading DE1 settings:', de1SettingsResult.reason);
             settingsCache.de1Error = de1SettingsResult.reason?.message;
@@ -7755,7 +7804,7 @@ async function _preloadSettingsInternal() {
 
         if (de1AdvancedSettingsResult.status === 'fulfilled') {
             de1AdvancedSettings = de1AdvancedSettingsResult.value;
-            try { await setSetting('settings-de1Advanced', de1AdvancedSettings); } catch(e) { /* non-fatal */ }
+            try { await setSetting('settings-de1Advanced', withSavedChanges('de1Advanced', de1AdvancedSettings)); } catch(e) { /* non-fatal */ }
         } else {
             console.error('Error loading DE1 advanced settings:', de1AdvancedSettingsResult.reason);
             settingsCache.de1AdvancedError = de1AdvancedSettingsResult.reason?.message;
@@ -7788,8 +7837,8 @@ async function _preloadSettingsInternal() {
             ui.showToast('Some settings loaded from cache — showing last known values', 4000, 'warning');
         }
 
-        settingsCache.de1 = mergeStagedOverFetched(de1Settings, pendingChanges.de1);
-        settingsCache.de1Advanced = mergeStagedOverFetched(de1AdvancedSettings, pendingChanges.de1Advanced);
+        settingsCache.de1 = withLocalChanges('de1', de1Settings);
+        settingsCache.de1Advanced = withLocalChanges('de1Advanced', de1AdvancedSettings);
         settingsCache.de1Loading = false;
         settingsCache.de1AdvancedLoading = false;
 
@@ -7848,6 +7897,9 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
     const restoredCategory = initialCategory
         || (savedLocation?.mainCategory === restoredMainCategory ? savedLocation.category : null);
     resetPendingChanges();
+    ledState = null;
+    ledCommitted = null;
+    ledError = false;
     // Pre-seed cache from IDB backup for instant render, then fetch from network in background
     await preSeedFromIDB();
     Object.entries(initialReaChanges).forEach(([key, value]) => updateReaSetting(key, value, false));
@@ -9504,7 +9556,9 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
     };
 
     let _waterAlertDebounce = null;
+    let _waterAlertBeforeEdit = null;
     window.commitWaterAlert = function(value) {
+        _waterAlertBeforeEdit ??= getWaterAlertLevel();
         const snapped = snapWaterAlertLevel(value);
         const input = document.getElementById('waterAlertInput');
         if (input && parseInt(input.value, 10) !== snapped) {
@@ -9513,11 +9567,20 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
         localStorage.setItem('waterRefillLevel', String(snapped));
         clearTimeout(_waterAlertDebounce);
         _waterAlertDebounce = setTimeout(async () => {
+            const previous = _waterAlertBeforeEdit;
+            _waterAlertBeforeEdit = null;
             try {
                 await setWaterLevels(snapped);
                 logger.info(`Water refill level set to ${snapped}mm`);
             } catch (err) {
                 logger.error('Failed to set water refill level:', err);
+                if (_waterAlertBeforeEdit === null) {
+                    localStorage.setItem('waterRefillLevel', String(previous));
+                    const shown = document.getElementById('waterAlertInput');
+                    if (shown) shown.value = previous;
+                } else {
+                    _waterAlertBeforeEdit = previous;
+                }
                 ui.showToast('Failed to update water alert level', 4000, 'error');
             }
         }, 400);
@@ -10205,11 +10268,14 @@ window.handlePresenceToggle = async function(enabled) {
         ui.showToast(`${getTranslation('Sleep timeout')} ${enabled ? getTranslation('Enabled') : getTranslation('Disabled')}`, 3000, 'success');
     } catch (error) {
         console.error('Error toggling presence detection:', error);
+        const toggle = document.getElementById('presence-enabled-toggle');
+        if (toggle) toggle.checked = !enabled;
         ui.showToast('Failed to update sleep timeout', 5000, 'error');
     }
 };
 
 window.handleSleepTimeoutChange = async function(minutes) {
+    const input = document.getElementById('sleep-timeout-input');
     try {
         const value = parseInt(minutes, 10);
         if (value < 1 || value > 120) {
@@ -10217,9 +10283,11 @@ window.handleSleepTimeoutChange = async function(minutes) {
             return;
         }
         await setPresenceSettings({ sleepTimeoutMinutes: value });
+        if (input) input.defaultValue = String(value);
         ui.showToast('Sleep timeout updated', 3000, 'success');
     } catch (error) {
         console.error('Error updating sleep timeout:', error);
+        if (input) input.value = input.defaultValue;
         ui.showToast('Failed to update sleep timeout', 5000, 'error');
     }
 };

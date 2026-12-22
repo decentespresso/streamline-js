@@ -97,3 +97,24 @@ test('a REA write prevents an older read from repopulating the cache', async () 
     assert.equal((await api.getReaSettings()).value, 'new');
     assert.equal(reads, 2);
 });
+
+test('a failed read after a machine write falls back to the written value, not the older one', async () => {
+    let offline = false;
+    const fetch = async (url, options = {}) => {
+        if (options.method === 'POST') return { ok: true };
+        if (offline) throw new TypeError('Failed to fetch');
+        return { ok: true, json: async () => ({ fan: 40, usb: true }) };
+    };
+    const api = new Function(
+        'fetch', 'logger', 'API_BASE_URL', 'AbortController', 'setTimeout', 'clearTimeout', 'firmwareFlashInFlight',
+        `${cacheSource}\n${functionSource}\nreturn { getDe1Settings, setDe1Settings, getDe1AdvancedSettings, setDe1AdvancedSettings };`,
+    )(fetch, { info() {}, error() {} }, 'http://decaid/api/v1', AbortController, setTimeout, clearTimeout, false);
+
+    for (const [get, set] of [[api.getDe1Settings, api.setDe1Settings], [api.getDe1AdvancedSettings, api.setDe1AdvancedSettings]]) {
+        offline = false;
+        await get();
+        await set({ fan: 45 });
+        offline = true;
+        assert.deepEqual(await get(), { fan: 45, usb: true });
+    }
+});

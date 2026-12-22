@@ -70,6 +70,7 @@ Use `node scripts/i18n_audit.mjs` as an audit, not as an automatic rewrite. Revi
 - Preserve host fullscreen detection and browser fallbacks.
 - Test touch and mouse paths for controls that support both.
 - Avoid hover-only affordances.
+- The macOS WebView sends `mouseover`/`mouseout` 32px too low (decaid#1474), so CSS `:hover` jumps between stacked rows. Settings nav rows take their highlight from `mousemove` in `src/settings/nav-hover.js`; do not put `hover:` utilities back on them.
 - Consider virtual-keyboard viewport changes for editor and numeric-input work.
 - Do not put an extension `accept` filter on a `<input type="file">`. On Android it becomes a MIME filter the document provider has to agree with, and Downloads/Drive report uncommon extensions (`.tcl`, `.dat`) as `application/octet-stream`, so the picker greys out the file the user came for. Sniff the format after the pick instead -- profile uploads go through `parseProfileFile` in `src/modules/tcl-profile.js`.
 - Use semantic buttons and labels even when the visual design is custom.

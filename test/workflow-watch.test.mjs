@@ -109,15 +109,16 @@ test('a profile switch shows up as a title change', () => {
     const match = source.match(/async function refreshWorkflowTiles\(\) \{[\s\S]*?\r?\n\}/);
     if (!match) throw new Error('refreshWorkflowTiles not found in app.js');
 
-    const build = ({ baseline, workflow, msSinceEdit = 60_000, subPage = false, force = false, editAfterRead = false, getWorkflowImpl } = {}) => {
+    const build = ({ baseline, workflow, msSinceEdit = 60_000, subPage = false, force = false, editAfterRead = false, writeAfterRead = false, getWorkflowImpl } = {}) => {
         const calls = { painted: [], reloads: 0, fetches: 0, retries: 0 };
         const state = { force };
         let sinceEdit = msSinceEdit;
+        let writes = 0;
         const refresh = new Function(
             'isSubPage', 'ui', 'getWorkflow', 'logger', 'loadInitialData',
             'workflowTileValues', 'tilesToPaint', 'profileChanged',
             'WORKFLOW_REFRESH_MIN_GAP_MS', 'tileEditPending', 'WORKFLOW_TILE_PAINTERS',
-            'refreshWorkflowTilesSoon', 'syncWorkflowGrindStep', 'seed', 'calls', 'state',
+            'refreshWorkflowTilesSoon', 'syncWorkflowGrindStep', 'seed', 'calls', 'state', 'api',
             `let lastWorkflowTiles = seed;
              let lastWorkflowRefreshAt = 0;
              let pendingForcedRefresh = state.force;
@@ -128,7 +129,7 @@ test('a profile switch shows up as a title change', () => {
             () => subPage,
             { msSinceTileInteraction: () => sinceEdit },
             getWorkflowImpl ? async () => { calls.fetches++; if (editAfterRead) sinceEdit = 100; return getWorkflowImpl(); }
-                : async () => { calls.fetches++; if (editAfterRead) sinceEdit = 100; return workflow; },
+                : async () => { calls.fetches++; if (editAfterRead) sinceEdit = 100; if (writeAfterRead) writes++; return workflow; },
             { info() {}, warn() {} },
             async () => { calls.reloads++; },
             workflowTileValues,
@@ -142,6 +143,7 @@ test('a profile switch shows up as a title change', () => {
             baseline,
             calls,
             state,
+            { getWorkflowWriteCount: () => writes },
         );
         return { refresh, calls, state };
     };
@@ -204,6 +206,14 @@ test('a profile switch shows up as a title change', () => {
 
         await refresh();
         assert.ok(calls.painted.some(([k, v]) => k === 'steamFlow' && v === 0.4));
+    });
+
+    test('a write that finished during the read discards the older values and reads again', async () => {
+        const { refresh, calls } = build({ baseline: workflowTileValues(base()), workflow: base(), writeAfterRead: true });
+
+        await refresh();
+        assert.deepEqual(calls.painted, []);
+        assert.equal(calls.retries, 1);
     });
 
     test('a moved secondary tile is painted with the rest', async () => {

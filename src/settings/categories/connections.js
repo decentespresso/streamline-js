@@ -109,6 +109,7 @@ async function mountGrinder(container) {
     let pressed = false;
     let scanning = false;
     let painted = '';
+    let preferred = null;
     const press = () => { pressed = true; };
     const release = () => { pressed = false; };
 
@@ -118,7 +119,8 @@ async function mountGrinder(container) {
             getReaSettings().catch(() => null),
         ]);
         const info = devices.some(d => d.state === 'connected') ? await getGrinderInfo() : null;
-        return { devices, info, preferred: settings?.preferredGrinderDeviceId ?? null, scanning };
+        if (settings) preferred = settings.preferredGrinderDeviceId ?? null;
+        return { devices, info, preferred, scanning };
     };
 
     const render = async () => {
@@ -140,6 +142,7 @@ async function mountGrinder(container) {
         if (input.dataset.prefer !== undefined) {
             try { await setReaSettings({ preferredGrinderDeviceId: input.checked ? input.dataset.prefer : null }); }
             catch (error) { logger.warn('Could not save the preferred grinder:', error); toast('Could not save', 3000, 'error'); }
+            painted = '';
             return render();
         }
     };
