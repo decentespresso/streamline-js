@@ -1,5 +1,6 @@
 import { streamDerekAnswer, API_BASE_URL, setKVValue, getKVKeys, deleteKVValue, decodeKVKey } from './api.js';
-import { getTranslation } from './i18n.js';
+import { getTranslation, getCurrentLanguage } from './i18n.js';
+import { languageTag } from './i18n-parser.js';
 import { loadStyle } from './vendor-loader.js';
 import { buildShotQuery, buildFollowUpQuery, buildTranscript, createStallWatchdog, DEREK_STALL_MS, renderMarkdown, conversationPageBase, buildConversationUrl,
     CONVERSATION_NAMESPACE, newConversationId, conversationsToDrop, shortConversationUrl } from './derek-stream.js';
@@ -168,6 +169,7 @@ export function openDerekModal(shot, { onCopyText } = {}) {
                 const summary = generateShotSummary(shot);
                 request = initial ? buildShotQuery(summary) : buildFollowUpQuery(summary, question);
             }
+            request.ui_language = languageTag(getCurrentLanguage());
             await streamDerekAnswer(request, ({ event, data }) => {
                 if (attempt.signal.aborted) return;
                 watchdog.touch();
