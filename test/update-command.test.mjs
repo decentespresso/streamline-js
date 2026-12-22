@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { appUpdateAvailability, compareVersions } from '../src/modules/skin-version.js';
+import { appUpdateAvailability, compareVersions, isUpdateCheckUnsupported } from '../src/modules/skin-version.js';
 
 const apiSource = readFileSync(new URL('../src/modules/api.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const apiStart = apiSource.indexOf('export function connectUpdateWebSocket');
@@ -82,13 +82,14 @@ const loadInit = () => {
     };
     new Function(
         'window', 'settingsCache', 'sendUpdateCommand', 'connectUpdateWebSocket',
-        'ui', 'refuseWhileUpdating', 'refreshUpdateButtons',
+        'ui', 'refuseWhileUpdating', 'refreshUpdateButtons', 'isUpdateCheckUnsupported',
         `${initSource}\ninitAppUpdateSection();`,
     )(
         window, settingsCache, sendUpdateCommand, connectUpdateWebSocket,
         { showToast: (...args) => toasts.push(args) },
         () => state.blocked,
         () => {},
+        isUpdateCheckUnsupported,
     );
     return { settingsCache, commands, toasts, window, state };
 };
@@ -122,6 +123,13 @@ test('install sends nothing while another update is running', () => {
     state.blocked = false;
     window.installAppUpdate();
     assert.deepEqual(commands, [{ command: 'install' }]);
+});
+
+test('a build that cannot check for updates hides the card instead of toasting', () => {
+    const { toasts, state, settingsCache } = loadInit();
+    state.onData({ error: 'App update checks are not supported on this build', url: 'https://example/releases' });
+    assert.deepEqual(toasts, []);
+    assert.equal(settingsCache.appUpdateUnsupported, true);
 });
 
 test('a command-level error reply is surfaced with its url', () => {

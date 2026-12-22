@@ -1,6 +1,6 @@
 import {
     compareVersions, shouldPromptReload, skinUpdateFailureText, SKIN_UPDATE_TOKEN_REFUSED,
-    switchSkinNatively, skinUpdateOutcome, appUpdateAvailability, runningUpdate,
+    switchSkinNatively, skinUpdateOutcome, appUpdateAvailability, isUpdateCheckUnsupported, runningUpdate,
 } from '../src/modules/skin-version.js';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
@@ -113,6 +113,13 @@ test('app update: no latest version is never an update, whatever the phase', () 
     }
     assert.equal(appUpdateAvailability(null, '0.9.2').available, false);
     assert.equal(appUpdateAvailability(undefined, undefined).available, false);
+});
+
+test('app update: only Decaid\'s refusal to check counts as unsupported', () => {
+    assert.equal(isUpdateCheckUnsupported({ error: 'App update checks are not supported on this build', url: 'https://x/releases' }), true);
+    assert.equal(isUpdateCheckUnsupported({ error: 'In-app install is not supported on this platform' }), false);
+    assert.equal(isUpdateCheckUnsupported({ phase: 'error', error: 'Could not check for the app update' }), false);
+    assert.equal(isUpdateCheckUnsupported(null), false);
 });
 
 test('app update: an equal or older latest version is not an update', () => {

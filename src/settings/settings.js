@@ -24,7 +24,7 @@ import { cupWarmerIsOn, readCupWarmerTarget, clampCupWarmerTarget, clampPrewarmM
 import { clampCalWeight, calActionState, CAL_WEIGHT_DEFAULT_G, CAL_WEIGHT_MIN_G, CAL_WEIGHT_MAX_G } from '../modules/loadcell-cal.js';
 import { SENSOR_CAL_TARGETS, sensorCalTarget, parseSensorCalInput, previewCalibration, absoluteSetCorrection, formatCalValue, snapshotReading, averageReadings, correctionBlocked, SENSOR_CAL_SAMPLE_WINDOW_MS, clampFlowMultiplier, FLOW_MULTIPLIER_STEP } from '../modules/sensor-cal.js';
 import { APP_VERSION, SKIN_ID } from '../version.js';
-import { compareVersions, skinUpdateFailureText, switchSkinNatively, skinUpdateOutcome, appUpdateAvailability, runningUpdate } from '../modules/skin-version.js';
+import { compareVersions, skinUpdateFailureText, switchSkinNatively, skinUpdateOutcome, appUpdateAvailability, isUpdateCheckUnsupported, runningUpdate } from '../modules/skin-version.js';
 import { openNotesModal } from '../modules/notes-modal.js';
 import { openDB, getSetting, setSetting, addEmails, getAllEmails, getLatestEmailTimestamp } from '../modules/idb.js';
 import { openModal, shouldUseNumpad, initializeNumpadModal } from '../modules/numpad-modal.js';
@@ -212,7 +212,10 @@ function refreshUpdateButtons() {
         skinButton.textContent = getTranslation(skinUpdateInFlight ? 'Updating' : 'Update');
     }
     const appSection = document.getElementById('app-update-section');
-    if (appSection) appSection.innerHTML = renderAppUpdateBlock(settingsCache.appUpdateState, { blocked: Boolean(running) });
+    if (appSection) {
+        appSection.hidden = settingsCache.appUpdateUnsupported;
+        appSection.innerHTML = renderAppUpdateBlock(settingsCache.appUpdateState, { blocked: Boolean(running) });
+    }
 }
 
 // Which button started the in-flight operation. Distinguishes "the manual
@@ -300,7 +303,8 @@ let settingsCache = {
     allSkins: null,
     allSkinsLoading: false,
     allSkinsError: null,
-    appUpdateState: null
+    appUpdateState: null,
+    appUpdateUnsupported: false
 };
 
 // Latest DisplayState from ws/v1/display (REA replays a snapshot on connect via
@@ -607,8 +611,24 @@ async function mountMaintenanceCategory(category, container) {
 // Which category the content area currently shows, so a re-render can tell
 // itself apart from a navigation and keep the scroll offset.
 let lastRenderedCategory = null;
+let renderedCacheSignature = null;
+
+function settingsCacheSignature() {
+    const c = settingsCache;
+    return JSON.stringify([
+        c.rea, c.de1, c.de1Advanced, c.workflow, c.appInfo, c.machineInfo, c.skinInfo, c.allSkins,
+        c.reaLoading, c.de1Loading, c.de1AdvancedLoading,
+        c.reaError, c.de1Error, c.de1AdvancedError, c.appInfoError, c.machineInfoError,
+    ]);
+}
+
+function refreshActiveCategoryIfChanged() {
+    if (!activeSettingsCategory || settingsCacheSignature() === renderedCacheSignature) return;
+    updateSettingsContentArea(activeSettingsCategory);
+}
 
 function updateSettingsContentArea(category, nav = null) {
+    renderedCacheSignature = settingsCacheSignature();
     // Always tear the previous maintenance mount down, including when moving
     // between two maintenance pages — its poller and listeners are per-mount.
     maintenanceSequence += 1;
@@ -839,15 +859,29 @@ export function updateRinseSetting(key, value) {
 async function preSeedFromIDB() {
     try {
         await openDB();
-        const backup = await getSetting('settingsBackup');
-        if (!backup?.ts || (Date.now() - backup.ts) > 30 * 24 * 60 * 60 * 1000) return false;
-        if (backup.rea)         { settingsCache.rea         = backup.rea;         settingsCache.reaLoading         = false; }
-        if (backup.de1)         { settingsCache.de1         = backup.de1;         settingsCache.de1Loading         = false; }
-        if (backup.de1Advanced) { settingsCache.de1Advanced = backup.de1Advanced; settingsCache.de1AdvancedLoading = false; }
-        if (backup.steamSettings || backup.hotWaterData) {
+        const [backup, rea, de1, de1Advanced, workflow, appInfo, machineInfo, skinInfo, allSkins] = await Promise.all([
+            'settingsBackup', 'settings-rea', 'settings-de1', 'settings-de1Advanced', 'settings-workflow',
+            'settings-appInfo', 'settings-machineInfo', 'settings-skinInfo', 'settings-allSkins',
+        ].map(key => getSetting(key).catch(() => null)));
+        const fresh = backup?.ts && (Date.now() - backup.ts) <= 30 * 24 * 60 * 60 * 1000 ? backup : {};
+        const seed = (field, value) => {
+            if (!value) return;
+            settingsCache[field] = value;
+            settingsCache[`${field}Loading`] = false;
+        };
+        seed('rea', rea || fresh.rea);
+        seed('de1', de1 || fresh.de1);
+        seed('de1Advanced', de1Advanced || fresh.de1Advanced);
+        seed('appInfo', appInfo);
+        seed('machineInfo', machineInfo);
+        seed('skinInfo', skinInfo);
+        seed('allSkins', allSkins);
+        if (workflow && typeof workflow === 'object') {
+            settingsCache.workflow = workflow;
+        } else if (fresh.steamSettings || fresh.hotWaterData) {
             settingsCache.workflow = settingsCache.workflow || {};
-            if (backup.steamSettings) settingsCache.workflow.steamSettings = backup.steamSettings;
-            if (backup.hotWaterData)  settingsCache.workflow.hotWaterData  = backup.hotWaterData;
+            if (fresh.steamSettings) settingsCache.workflow.steamSettings = fresh.steamSettings;
+            if (fresh.hotWaterData)  settingsCache.workflow.hotWaterData  = fresh.hotWaterData;
         }
         return true;
     } catch (e) {
@@ -859,6 +893,12 @@ async function preSeedFromIDB() {
 async function saveSettingsBackup() {
     try {
         await openDB();
+        await Promise.all([
+            ['settings-rea', settingsCache.rea],
+            ['settings-de1', settingsCache.de1],
+            ['settings-de1Advanced', settingsCache.de1Advanced],
+            ['settings-workflow', settingsCache.workflow],
+        ].filter(([, value]) => value).map(([key, value]) => setSetting(key, { ...value })));
         await setSetting('settingsBackup', {
             ts: Date.now(),
             rea:         settingsCache.rea         ? { ...settingsCache.rea }         : null,
@@ -1270,7 +1310,7 @@ function renderDecaidVersionCards() {
                         <p class="text-[24px] font-normal">${appInfo.version} (${appInfo.buildNumber})</p>
                         <p class="text-[20px] text-[var(--text-secondary)]">${appInfo.fullVersion} &middot; ${formatBuildTimestamp(appInfo.buildTime)}</p>
                     </div>
-                    <div id="app-update-section" class="rounded-[10px] border border-[var(--border-primary)] px-4 py-3 bg-[var(--box-color)]">${renderAppUpdateBlock(settingsCache.appUpdateState, { blocked: Boolean(currentUpdate()) })}</div>
+                    <div id="app-update-section" ${settingsCache.appUpdateUnsupported ? 'hidden' : ''} class="rounded-[10px] border border-[var(--border-primary)] px-4 py-3 bg-[var(--box-color)]">${renderAppUpdateBlock(settingsCache.appUpdateState, { blocked: Boolean(currentUpdate()) })}</div>
                 </div>
             ` : `
                 <div class="grid gap-[12px] sm:grid-cols-2">
@@ -1278,7 +1318,7 @@ function renderDecaidVersionCards() {
                         <p class="text-[20px] font-bold text-[var(--mimoja-blue-v2)]" data-i18n-key="Version">Version</p>
                         <p class="text-[24px] font-normal" data-i18n-key="Fetching build metadata...">Fetching build metadata...</p>
                     </div>
-                    <div id="app-update-section" class="rounded-[10px] border border-[var(--border-primary)] px-4 py-3 bg-[var(--box-color)]">${renderAppUpdateBlock(settingsCache.appUpdateState, { blocked: Boolean(currentUpdate()) })}</div>
+                    <div id="app-update-section" ${settingsCache.appUpdateUnsupported ? 'hidden' : ''} class="rounded-[10px] border border-[var(--border-primary)] px-4 py-3 bg-[var(--box-color)]">${renderAppUpdateBlock(settingsCache.appUpdateState, { blocked: Boolean(currentUpdate()) })}</div>
                 </div>
             `;
 }
@@ -7464,10 +7504,6 @@ function renderAppUpdateBlock(state, { blocked = false } = {}) {
 }
 
 // Connect ws/v1/update and keep #app-update-section in sync with AppUpdateState.
-// This is now the ONLY source for the whole panel -- badge, offered version,
-// install button and progress. The check on open is what populates them; it is
-// deliberately silent, since on macOS Decaid answers it with nothing at all
-// (Sparkle owns updates there) and the panel then simply shows no badge.
 function initAppUpdateSection() {
     const send = (command) => {
         try {
@@ -7486,6 +7522,11 @@ function initAppUpdateSection() {
         if (data && data.error && !data.phase) {
             if (data.reason === 'local_approval_required') {
                 settingsCache.appUpdateNeedsApproval = true;
+                refreshUpdateButtons();
+                return;
+            }
+            if (isUpdateCheckUnsupported(data)) {
+                settingsCache.appUpdateUnsupported = true;
                 refreshUpdateButtons();
                 return;
             }
@@ -7562,7 +7603,7 @@ export function renderSubcategories(mainCategoryKey) {
         // escaped here like every other manifest string that reaches innerHTML.
         subcategoryItems += `
             <li>
-                <button class="settings-subnav-btn w-full text-left px-4 py-3 rounded-lg text-[24px] text-[#959595] hover:text-white hover:bg-[#2c4a7a]"
+                <button class="settings-subnav-btn w-full text-left px-4 py-3 rounded-lg text-[24px] text-[#959595] [&:not(.text-white)]:hover:text-[var(--text-primary)] [&:not(.text-white)]:hover:bg-[var(--button-grey)]"
                         data-category="${escapeHtml(subcat.settingsCategory)}">
                     ${prefix}<span data-i18n-key="${escapeHtml(subcat.i18nKey || label)}">${escapeHtml(label)}</span>
                 </button>
@@ -7604,11 +7645,9 @@ async function _preloadSettingsInternal() {
         settingsCache.de1AdvancedError = null;
         settingsCache.appInfoError = null;
 
-        // Fetch all settings in parallel using Promise.allSettled to handle individual failures
-        const [reaSettingsResult, de1SettingsResult, de1AdvancedSettingsResult, appInfoResult, machineInfoResult, skinInfoResult, allSkinsResult, workflowResult] = await Promise.allSettled([
+        const de1Requests = Promise.allSettled([getDe1Settings(), getDe1AdvancedSettings()]);
+        const [reaSettingsResult, appInfoResult, machineInfoResult, skinInfoResult, allSkinsResult, workflowResult] = await Promise.allSettled([
             getReaSettings(),
-            getDe1Settings(),
-            getDe1AdvancedSettings(),
             getAppInfo(),
             getMachineInfo(),
             getDefaultSkin(),
@@ -7616,7 +7655,6 @@ async function _preloadSettingsInternal() {
             getWorkflow()
         ]);
 
-        // Process results and handle errors appropriately
         let reaSettings = null;
         let de1Settings = null;
         let de1AdvancedSettings = null;
@@ -7625,7 +7663,6 @@ async function _preloadSettingsInternal() {
 
         let usedCache = false;
 
-        // Handle REA settings result — fall back to IDB on any failure
         if (reaSettingsResult.status === 'fulfilled') {
             reaSettings = reaSettingsResult.value;
             try { await setSetting('settings-rea', reaSettings); } catch(e) { /* non-fatal */ }
@@ -7636,7 +7673,76 @@ async function _preloadSettingsInternal() {
             if (reaSettings) usedCache = true;
         }
 
-        // Handle DE1 settings result — fall back to IDB on any failure
+        if (appInfoResult.status === 'fulfilled') {
+            appInfo = appInfoResult.value;
+            setSetting('settings-appInfo', appInfo).catch(() => {});
+        } else {
+            console.error('Error loading app info:', appInfoResult.reason);
+            settingsCache.appInfoError = appInfoResult.reason?.message || 'Failed to load update information';
+        }
+
+        if (machineInfoResult.status === 'fulfilled') {
+            machineInfo = machineInfoResult.value;
+            setSetting('settings-machineInfo', machineInfo).catch(() => {});
+        } else {
+            console.error('Error loading machine info:', machineInfoResult.reason);
+            settingsCache.machineInfoError = machineInfoResult.reason?.message || 'Failed to load machine details';
+        }
+
+        if (skinInfoResult.status === 'fulfilled') {
+            settingsCache.skinInfo = skinInfoResult.value;
+            setSetting('settings-skinInfo', skinInfoResult.value).catch(() => {});
+        } else {
+            console.error('Error loading skin info:', skinInfoResult.reason);
+            settingsCache.skinInfoError = skinInfoResult.reason?.message || 'Failed to load skin info';
+        }
+
+        if (allSkinsResult.status === 'fulfilled') {
+            settingsCache.allSkins = allSkinsResult.value;
+            setSetting('settings-allSkins', allSkinsResult.value).catch(() => {});
+        } else {
+            console.error('Error loading all skins:', allSkinsResult.reason);
+            settingsCache.allSkinsError = allSkinsResult.reason?.message || 'Failed to load skins';
+        }
+
+        if (workflowResult.status === 'fulfilled') {
+            const workflow = workflowResult.value;
+            if (workflow && typeof workflow === 'object') {
+                setSetting('settings-workflow', workflow).catch(() => {});
+                // Steam and hot water stage only the edited keys, laid over the
+                // fetched block so untouched fields keep the machine's value.
+                if (pendingChanges.workflow.steamSettings) {
+                    workflow.steamSettings = mergeStagedOverFetched(
+                        workflow.steamSettings || {}, pendingChanges.workflow.steamSettings);
+                }
+                if (pendingChanges.workflow.hotWaterData) {
+                    workflow.hotWaterData = mergeStagedOverFetched(
+                        workflow.hotWaterData || {}, pendingChanges.workflow.hotWaterData);
+                }
+                if (pendingChanges.workflow.rinseData) {
+                    workflow.rinseData = mergeStagedOverFetched(
+                        workflow.rinseData || {}, pendingChanges.workflow.rinseData);
+                }
+            }
+            settingsCache.workflow = workflow;
+        } else {
+            console.error('Error loading workflow data:', workflowResult.reason);
+        }
+
+        if (reaSettings) settingsCache.rea = mergeStagedOverFetched(reaSettings, pendingChanges.rea);
+        settingsCache.appInfo = appInfo;
+        settingsCache.machineInfo = machineInfo;
+        // Keep the shared Bengle gate fresh (the machine may have changed since
+        // boot); a failed fetch keeps the last known model rather than wiping it.
+        if (machineInfo) setMachineModel(machineInfo.model);
+        settingsCache.reaLoading = false;
+        settingsCache.appInfoLoading = false;
+        settingsCache.machineInfoLoading = false;
+        settingsCache.skinInfoLoading = false;
+        refreshActiveCategoryIfChanged();
+
+        const [de1SettingsResult, de1AdvancedSettingsResult] = await de1Requests;
+
         if (de1SettingsResult.status === 'fulfilled') {
             de1Settings = de1SettingsResult.value;
             try { await setSetting('settings-de1', de1Settings); } catch(e) { /* non-fatal */ }
@@ -7647,7 +7753,6 @@ async function _preloadSettingsInternal() {
             if (de1Settings) usedCache = true;
         }
 
-        // Handle DE1 advanced settings result — fall back to IDB on any failure
         if (de1AdvancedSettingsResult.status === 'fulfilled') {
             de1AdvancedSettings = de1AdvancedSettingsResult.value;
             try { await setSetting('settings-de1Advanced', de1AdvancedSettings); } catch(e) { /* non-fatal */ }
@@ -7683,80 +7788,10 @@ async function _preloadSettingsInternal() {
             ui.showToast('Some settings loaded from cache — showing last known values', 4000, 'warning');
         }
 
-        // Handle App Info result
-        if (appInfoResult.status === 'fulfilled') {
-            appInfo = appInfoResult.value;
-        } else {
-            console.error('Error loading app info:', appInfoResult.reason);
-            settingsCache.appInfoError = appInfoResult.reason?.message || 'Failed to load update information';
-        }
-
-        // Handle Machine Info result
-        if (machineInfoResult.status === 'fulfilled') {
-            machineInfo = machineInfoResult.value;
-        } else {
-            console.error('Error loading machine info:', machineInfoResult.reason);
-            settingsCache.machineInfoError = machineInfoResult.reason?.message || 'Failed to load machine details';
-        }
-
-        // Handle Skin Info result
-        if (skinInfoResult.status === 'fulfilled') {
-            settingsCache.skinInfo = skinInfoResult.value;
-        } else {
-            console.error('Error loading skin info:', skinInfoResult.reason);
-            settingsCache.skinInfoError = skinInfoResult.reason?.message || 'Failed to load skin info';
-        }
-
-        // Handle All Skins result
-        if (allSkinsResult.status === 'fulfilled') {
-            settingsCache.allSkins = allSkinsResult.value;
-        } else {
-            console.error('Error loading all skins:', allSkinsResult.reason);
-            settingsCache.allSkinsError = allSkinsResult.reason?.message || 'Failed to load skins';
-        }
-
-
-        // Handle Workflow result
-        if (workflowResult.status === 'fulfilled') {
-            const workflow = workflowResult.value;
-            // Steam and hot water stage only the edited keys, laid over the
-            // fetched block so untouched fields keep the machine's value.
-            if (workflow && typeof workflow === 'object') {
-                if (pendingChanges.workflow.steamSettings) {
-                    workflow.steamSettings = mergeStagedOverFetched(
-                        workflow.steamSettings || {}, pendingChanges.workflow.steamSettings);
-                }
-                if (pendingChanges.workflow.hotWaterData) {
-                    workflow.hotWaterData = mergeStagedOverFetched(
-                        workflow.hotWaterData || {}, pendingChanges.workflow.hotWaterData);
-                }
-                if (pendingChanges.workflow.rinseData) {
-                    workflow.rinseData = mergeStagedOverFetched(
-                        workflow.rinseData || {}, pendingChanges.workflow.rinseData);
-                }
-            }
-            settingsCache.workflow = workflow;
-        } else {
-            console.error('Error loading workflow data:', workflowResult.reason);
-        }
-
-        // Update cache with results
-        settingsCache.rea = mergeStagedOverFetched(reaSettings, pendingChanges.rea);
         settingsCache.de1 = mergeStagedOverFetched(de1Settings, pendingChanges.de1);
         settingsCache.de1Advanced = mergeStagedOverFetched(de1AdvancedSettings, pendingChanges.de1Advanced);
-        settingsCache.appInfo = appInfo;
-        settingsCache.machineInfo = machineInfo;
-        // Keep the shared Bengle gate fresh (the machine may have changed since
-        // boot); a failed fetch keeps the last known model rather than wiping it.
-        if (machineInfo) setMachineModel(machineInfo.model);
-
-        // Update loading flags
-        settingsCache.reaLoading = false;
         settingsCache.de1Loading = false;
         settingsCache.de1AdvancedLoading = false;
-        settingsCache.appInfoLoading = false;
-        settingsCache.machineInfoLoading = false;
-        settingsCache.skinInfoLoading = false;
 
         return { reaSettings, de1Settings, de1AdvancedSettings, appInfo, machineInfo };
     } catch (error) {
@@ -7819,7 +7854,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
     machineDriftChecked = false;
     preloadSettings().then(() => {
         if (document.getElementById('settings-search')) indexSettingsPageText();
-        if (activeSettingsCategory) updateSettingsContentArea(activeSettingsCategory);
+        refreshActiveCategoryIfChanged();
         // After the network values are in: the IDB pre-seed is the skin's own
         // last snapshot, so comparing against it would only ever compare the
         // record with itself.

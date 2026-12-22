@@ -99,6 +99,9 @@ export function appUpdateAvailability(state, runningVersion) {
     };
 }
 
+export const isUpdateCheckUnsupported = (reply) =>
+    !reply?.phase && /^App update checks are not supported/.test(reply?.error || '');
+
 export function runningUpdate({ firmwareInFlight, firmwareState, skinInFlight, appPhase } = {}) {
     if (firmwareInFlight || (firmwareState && firmwareState !== 'idle')) return 'firmware';
     if (skinInFlight) return 'skin';

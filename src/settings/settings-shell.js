@@ -88,7 +88,7 @@ function renderSubcategories(mainCategory) {
     panel.innerHTML = `<ul class="space-y-1">${items.map(([name, category], index) => {
         const label = name.replace(/^\d+\.\s*/, '');
         const prefix = `${index + 1}. `;
-        return `<li><button class="settings-subnav-btn w-full text-left px-4 py-3 rounded-lg text-[24px] text-[#959595] hover:text-white hover:bg-[#2c4a7a]" data-category="${category}">${prefix}<span data-i18n-key="${label}">${label}</span></button></li>`;
+        return `<li><button class="settings-subnav-btn w-full text-left px-4 py-3 rounded-lg text-[24px] text-[#959595] [&:not(.text-white)]:hover:text-[var(--text-primary)] [&:not(.text-white)]:hover:bg-[var(--button-grey)]" data-category="${category}">${prefix}<span data-i18n-key="${label}">${label}</span></button></li>`;
     }).join('')}</ul>`;
     translatePage();
 }
