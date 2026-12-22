@@ -320,6 +320,20 @@ Derek (see the manual) is not a plugin — Decaid proxies it directly:
 Proxying it through Decaid means a skin never needs the upstream address or its own network path to
 it.
 
+Only that route is relayed. Derek's `/api/shared-conversations` has no Decaid route, so a call from
+the tablet returns 404; a share there also holds just one question and answer.
+
+Streamline.js adds `ui_language` to every request: the user's language tag from
+`languageTag()` in `src/modules/i18n-parser.js` (`en`, `de`, `zh-hans`, …), the field name Derek's
+share pages use. As of 2026-12-22 `mode: "shot_coach"` ignores it and reviews in English; honouring
+it is a Derek server change.
+
+**Open in browser** saves the conversation in the Decaid store namespace `derek-conversations`
+(key `<base36 time>-<8 hex>`, newest 10 kept) and opens `src/derek-conversation.html?id=<key>` at the
+tablet's wifi address, so Decaid sends it to the system browser and a phone on the same wifi can open
+it from the page's QR code. The page reads the record from `http://<host>:8080/api/v1/store/…`. If
+saving fails, the conversation goes in the link's `#` fragment instead and the QR code is hidden.
+
 ---
 
 ## 9. Skins and the web UI server

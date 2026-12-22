@@ -552,9 +552,18 @@ Derek answers questions about your DE1 and your equipment, and can look at a spe
 
 ![Derek answering a question about the shot on screen](docs/media/derek-chat.jpg)
 
-**Close** ends the chat. **Open in browser** hands the conversation to
-`derek.decentespresso.com` and copies the shot summary to your clipboard on the way, so you can
-paste it there.
+**Close** ends the chat. **Open in browser** opens the whole conversation as one page in the
+tablet's browser: the shot, its pressure and flow graph, Derek's notes for each step, and every
+follow-up with its sources. On that page:
+
+- **Open on your phone** shows a QR code. Scan it with your phone's camera to open the same page on
+  your phone. The phone must be on the same wifi as the tablet.
+- The **download** icon opens the browser's print screen, where you can save the conversation as a
+  PDF.
+
+The tablet keeps the 10 most recent conversations opened this way.
+
+Derek's shot reviews are in English for now, whatever language Streamline is set to.
 
 The same long-press menu offers **Copy Shot Summary** if you only want the text.
 
