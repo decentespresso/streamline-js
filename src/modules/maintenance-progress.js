@@ -206,8 +206,8 @@ export function advanceProcedureState(previous, frame, procedure) {
     if (prev.phase !== 'waiting') return prev.stale ? { ...prev, stale: false } : prev;
 
     // Count only frames we could actually see, so time spent waiting on the
-    // socket does not burn the machine's window to enter the state.
-    const waitedMs = prev.waitedMs + tickMs;
+    // socket or on a waking machine does not burn its window to enter the state.
+    const waitedMs = prev.waitedMs + (state === 'busy' ? 0 : tickMs);
     if (waitedMs >= MAINTENANCE_START_TIMEOUT_MS) {
         return { phase: 'timeout', milestone: -1, entered: false, stale: false, waitedMs };
     }
@@ -226,9 +226,6 @@ export function isProcedureActive(procedureState) {
  */
 export const DESCALE_STEAM_MAX_C = 60;
 
-/** How long to wait for the steam boiler to fall before giving up on a descale. */
-export const STEAM_COOLDOWN_TIMEOUT_MS = 150 * 60 * 1000;
-
 /**
  * Whether the steam boiler is cool enough to descale.
  *
@@ -241,7 +238,7 @@ export function steamCoolEnoughToDescale(steamTemperature) {
         || steamTemperature <= DESCALE_STEAM_MAX_C;
 }
 
-export const COOLDOWN_MAX_MINUTES = 95;
+export const COOLDOWN_MAX_MINUTES = 135;
 const COOLDOWN_AMBIENT_C = 35;
 const COOLDOWN_WINDOW_MS = 10 * 60 * 1000;
 const COOLDOWN_MIN_SPAN_MS = 2 * 60 * 1000;
@@ -269,8 +266,8 @@ export function cooldownMinutesLeft(samples, now, previous = COOLDOWN_MAX_MINUTE
     return Math.min(previous, Math.max(1, Math.ceil(left / 60000)));
 }
 
-/** How long to give the machine to leave `sleeping` before starting anyway. */
-export const WAKE_TIMEOUT_MS = 15000;
+/** How long to give the machine to wake before starting anyway. A Bengle takes about 23 s. */
+export const WAKE_TIMEOUT_MS = 35000;
 
 /**
  * Whether to send a wake before the start request.
@@ -283,9 +280,9 @@ export function shouldWakeBeforeStart(state) {
     return state === 'sleeping';
 }
 
-/** True once the machine has left sleep — the wake landed. */
+/** True once the wake has finished. A waking machine reports `busy` until it can take a request. */
 export function isAwake(state) {
-    return state != null && state !== 'sleeping';
+    return state != null && state !== 'sleeping' && state !== 'busy';
 }
 
 /**

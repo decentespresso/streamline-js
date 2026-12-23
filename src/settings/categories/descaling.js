@@ -1,5 +1,6 @@
 import {
     currentMachineState,
+    dimDisplay,
     ensureMachineSnapshotSocket,
     getLastMachineSnapshot,
     getWorkflow,
@@ -19,9 +20,9 @@ import {
     formatElapsed,
     initialProcedureState,
     startedProcedureState,
-    STEAM_COOLDOWN_TIMEOUT_MS,
     steamCoolEnoughToDescale,
 } from '../../modules/maintenance-progress.js';
+import { isMachineAsleep, setScreensaverSuppressed } from '../../modules/screensaver-policy.js';
 import { isSteamOff } from '../../modules/steam-mode.js';
 import { formatTemp } from '../../modules/units.js';
 import * as ui from '../../modules/ui.js';
@@ -147,6 +148,7 @@ export function mountDescaling(container) {
     let since = null;
     let stopping = false;
     let steamSwitchedOff = null;
+    let screenKeptOn = false;
     let token = 0;
     let painted = '';
 
@@ -205,6 +207,18 @@ export function mountDescaling(container) {
         enter('prepare');
     };
 
+    const keepScreenOn = () => {
+        screenKeptOn = true;
+        setScreensaverSuppressed(true);
+    };
+
+    const releaseScreen = () => {
+        if (!screenKeptOn) return;
+        screenKeptOn = false;
+        setScreensaverSuppressed(false);
+        if (isMachineAsleep(currentMachineState)) dimDisplay();
+    };
+
     const restoreSteam = () => {
         if (!steamSwitchedOff) return;
         const switchedOff = steamSwitchedOff;
@@ -215,6 +229,7 @@ export function mountDescaling(container) {
 
     const coolDown = async () => {
         const current = ++token;
+        keepScreenOn();
         enter('cooling');
         try {
             const earlier = steamSwitchedOff;
@@ -231,6 +246,7 @@ export function mountDescaling(container) {
     const cancel = () => {
         token += 1;
         restoreSteam();
+        releaseScreen();
         enter(solutionInside ? 'between' : 'start');
     };
 
@@ -283,6 +299,7 @@ export function mountDescaling(container) {
         if (procedureState.phase === 'running' && phase !== 'running') {
             token += 1;
             solutionInside = true;
+            releaseScreen();
             enter('running');
         } else if (previous === 'running' && procedureState.phase === 'done') {
             if (!stopping) cycles += 1;
@@ -302,9 +319,6 @@ export function mountDescaling(container) {
             minutesLeft = cooldownMinutesLeft(samples, Date.now(), minutesLeft);
             if (steamCoolEnoughToDescale(steamTemperature())) {
                 enter(solutionInside ? 'between' : 'prepare');
-            } else if (Date.now() - since > STEAM_COOLDOWN_TIMEOUT_MS) {
-                cancel();
-                toastError('Cool down', `: ${getTranslation('Failed')}`);
             }
         }
         render();
@@ -315,7 +329,7 @@ export function mountDescaling(container) {
         cancel,
         descale,
         stop,
-        rinse: () => { restoreSteam(); enter('rinse'); },
+        rinse: () => { restoreSteam(); releaseScreen(); enter('rinse'); },
         finish: () => { cycles = 0; solutionInside = false; enter('start'); },
     };
     const onClick = event => actions[event.target.closest('[data-action]')?.dataset.action]?.();
@@ -331,5 +345,6 @@ export function mountDescaling(container) {
         clearInterval(timer);
         container.removeEventListener('click', onClick);
         restoreSteam();
+        releaseScreen();
     };
 }

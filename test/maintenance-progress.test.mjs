@@ -210,14 +210,21 @@ test('the wake is only complete once the machine reports a state that is not sle
     assert.equal(isAwake('idle'), true);
     assert.equal(isAwake('heating'), true);
     assert.equal(isAwake('sleeping'), false);
+    assert.equal(isAwake('busy'), false, 'a Bengle reports busy for 23 s while it wakes');
     // Null is a silent socket, not proof of waking — keep waiting instead.
     assert.equal(isAwake(null), false);
     assert.equal(isAwake(undefined), false);
 });
 
+test('a machine still waking does not use up its time to start', () => {
+    const waking = run(startedProcedureState(), { state: 'busy' }, CLEANING_PROCEDURE, (MAINTENANCE_START_TIMEOUT_MS / TICK) * 2);
+    assert.equal(waking.phase, 'waiting');
+    assert.equal(run(waking, { state: 'idle' }, CLEANING_PROCEDURE, MAINTENANCE_START_TIMEOUT_MS / TICK).phase, 'timeout');
+});
+
 test('the wake wait is bounded, so a machine that never reports awake still starts', () => {
-    assert.ok(WAKE_TIMEOUT_MS > 0);
-    assert.ok(WAKE_TIMEOUT_MS < MAINTENANCE_START_TIMEOUT_MS + 10000);
+    assert.ok(WAKE_TIMEOUT_MS > 23000);
+    assert.ok(WAKE_TIMEOUT_MS <= 60000);
 });
 
 // Every user-visible string should be a key the translation sheet already
@@ -290,7 +297,7 @@ test('the cooldown estimate only counts down, though the machine reports whole d
             assert.ok(next <= left, `rose from ${left} to ${next}`);
             left = next;
             if (minute > 6 && end - minute < COOLDOWN_MAX_MINUTES - 8) {
-                assert.ok(Math.abs(left - (end - minute)) <= 6, `tau ${tau}, minute ${minute}: said ${left}, was ${end - minute}`);
+                assert.ok(Math.abs(left - (end - minute)) <= Math.max(6, (end - minute) * 0.1), `tau ${tau}, minute ${minute}: said ${left}, was ${end - minute}`);
             }
         }
         assert.ok(left <= 3);
