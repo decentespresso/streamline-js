@@ -26,11 +26,11 @@ test('settings shell routes the extracted categories to their own modules', () =
     assert.match(shell, /maintenance:\s*\(\) => import\('\.\/categories\/maintenance\.js'\)/);
     assert.match(shell, /getElementById\('settings-body'\)\?\.parentElement/);
     assert.doesNotMatch(maintenance, /settings\.js/);
-    // Cleaning, descaling and transport mode share one templated view and one
-    // state machine, so the three cannot drift. Transport mode used to run its
+    // Cleaning and transport mode share one templated view and one state
+    // machine, so the two cannot drift. Transport mode used to run its
     // own bespoke flow with its own toasts: the literal state name is what that
     // looked like, and its absence is what keeps it folded in.
-    assert.match(maintenance, /action === 'clean' \|\| action === 'descale' \|\| action === 'air-purge'/);
+    assert.match(maintenance, /action === 'clean' \|\| action === 'air-purge'/);
     assert.match(maintenance, /setMachineState\(procedure\.state\)/);
     assert.doesNotMatch(maintenance, /setMachineState\('airPurge'\)/);
     assert.match(app, /addEventListener\('pointerdown',[\s\S]*prefetchSettingsPage/);

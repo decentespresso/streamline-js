@@ -380,6 +380,36 @@ test('writes show at once, go out in order, and roll back on failure', async () 
     assert.equal(getCupWarmerState(), null);
 });
 
+test('a failed write takes back only its own change', async () => {
+    const fail = async () => { throw new Error('504'); };
+    invalidateCupWarmerState();
+    setCupWarmerState({ temperature: 60, enabled: false });
+    await Promise.allSettled([
+        writeCupWarmerState({ enabled: true }, fail),
+        writeCupWarmerState({ temperature: 75, enabled: true }, fail),
+    ]);
+    assert.deepEqual(getCupWarmerState(), { temperature: 60, enabled: false });
+    await Promise.allSettled([
+        writeCupWarmerState({ enabled: true }, fail),
+        writeCupWarmerState({ prewarmEnabled: true }, async () => {}),
+    ]);
+    assert.deepEqual(getCupWarmerState(), { temperature: 60, enabled: false, prewarmEnabled: true });
+});
+
+test('a reconnect frees reads and writes from a request that never returned', async () => {
+    invalidateCupWarmerState();
+    const hung = deferred();
+    const stuck = writeCupWarmerState({ enabled: true }, () => hung.promise);
+    await tick();
+    invalidateCupWarmerState();
+    assert.equal(getCupWarmerState(), null);
+    await refreshCupWarmerState(async () => ({ temperature: 50, enabled: false }));
+    await writeCupWarmerState({ temperature: 55 }, async () => {});
+    hung.resolve();
+    await stuck;
+    assert.deepEqual(getCupWarmerState(), { temperature: 55, enabled: false });
+});
+
 test('an echo from the machine replaces what the write assumed', async () => {
     invalidateCupWarmerState();
     await writeCupWarmerState({ prewarmEnabled: true }, async () => ({ prewarmEnabled: null }));

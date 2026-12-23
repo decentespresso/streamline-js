@@ -6,38 +6,25 @@ import {
     getPistonPurgeStatus,
     MachineState,
     setMachineState,
-    setSteamHeaterEnabled,
 } from '../../modules/api.js';
 import {
     AIR_PURGE_PROCEDURE,
     CLEANING_PROCEDURE,
-    DESCALE_STEAM_MAX_C,
-    DESCALING_PROCEDURE,
     PISTON_PURGE_PROCEDURE,
     PISTON_PURGE_SETTLE_MS,
-    STEAM_COOLDOWN_TIMEOUT_MS,
-    WAKE_TIMEOUT_MS,
     advanceProcedureState,
     formatElapsed,
     initialProcedureState,
-    isAwake,
     isProcedureActive,
     pistonPurgeVerdict,
     procedureIndicatorView,
-    shouldWakeBeforeStart,
     startedProcedureState,
-    steamCoolEnoughToDescale,
 } from '../../modules/maintenance-progress.js';
 import { getTranslation, translatePage } from '../../modules/i18n.js';
 import { logger } from '../../modules/logger.js';
 import * as ui from '../../modules/ui.js';
-
-// Same palette as the load-cell calibration step indicator (calStepIndicator,
-// in the legacy settings module), so every multi-step machine procedure reads
-// as one design.
-const STEP_DONE = '#0ca581';
-const STEP_ACTIVE = 'var(--button-primary-bg)';
-const STEP_PENDING = 'var(--button-grey)';
+import { mountDescaling } from './descaling.js';
+import { PRIMARY_BTN, SECONDARY_BTN, stepDots, wakeMachine } from './procedure-ui.js';
 
 const CAPTION_TONES = {
     info: 'text-[#959595]',
@@ -46,28 +33,8 @@ const CAPTION_TONES = {
     error: 'text-red-500 font-bold',
 };
 
-const PRIMARY_BTN = 'bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold';
-const DIALOG_BTN = 'bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold';
-const DIALOG_CANCEL_BTN = 'border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] h-[62px] rounded-[67.5px] border px-[32px] text-[24px] font-bold';
-
-/** Dots + connectors, mirroring calStepIndicator() in the legacy settings module. */
-function stepDots(milestone, labels, showLabels = false) {
-    return labels.map((label, i) => {
-        const isDone = i < milestone;
-        const isActive = i === milestone;
-        const background = isDone ? STEP_DONE : (isActive ? STEP_ACTIVE : STEP_PENDING);
-        const color = (isDone || isActive) ? '#ffffff' : '#959595';
-        const dot = `<div class="rounded-full flex items-center justify-center text-[24px] font-bold shrink-0" style="width:44px;height:44px;background:${background};color:${color}" title="${getTranslation(label)}">${isDone ? '&#10003;' : i + 1}</div>`;
-        const barStyle = `width:40px;height:3px;background:${i < milestone ? STEP_DONE : STEP_PENDING}${showLabels ? ';align-self:flex-start;margin-top:20px' : ''}`;
-        const bar = i < labels.length - 1 ? `<div class="shrink-0" style="${barStyle}"></div>` : '';
-        if (!showLabels) return dot + bar;
-        const labelTone = isActive ? 'text-[var(--text-primary)] font-semibold' : 'text-[#959595]';
-        return `<div class="flex flex-col items-center gap-[8px]">${dot}<span class="text-[18px] whitespace-nowrap ${labelTone}">${getTranslation(label)}</span></div>${bar}`;
-    }).join('');
-}
-
 /**
- * Cleaning and descaling are the same page with different words: title, one
+ * Cleaning, transport mode and pump purge are the same page with different words: title, one
  * sentence, a Start button that becomes Stop, a confirmation, and the milestone
  * strip. Keeping them in one template is what stops the two drifting apart.
  */
@@ -93,8 +60,8 @@ function procedureView({ title, action, description, confirmation, extra = '', c
                     ${confirmExtra}
                     <p class="text-[20px] text-[var(--text-primary)] opacity-80 mb-4" data-i18n-key="${confirmation}">${confirmation}</p>
                     <div class="modal-action">
-                        <button type="button" data-action="cancel" class="${DIALOG_CANCEL_BTN}" data-i18n-key="Cancel">Cancel</button>
-                        <button type="button" data-action="confirm-procedure" class="${DIALOG_BTN}" data-i18n-key="${confirmLabel}">${confirmLabel}</button>
+                        <button type="button" data-action="cancel" class="${SECONDARY_BTN}" data-i18n-key="Cancel">Cancel</button>
+                        <button type="button" data-action="confirm-procedure" class="${PRIMARY_BTN}" data-i18n-key="${confirmLabel}">${confirmLabel}</button>
                     </div>
                 </div>
             </dialog>
@@ -107,16 +74,6 @@ function cleaning() {
         action: 'clean',
         description: 'Run a cleaning cycle to backflush the group head',
         confirmation: '3) Put a blind basket in the portafilter.',
-    });
-}
-
-function descaling() {
-    return procedureView({
-        title: 'Machine Descaling',
-        action: 'descale',
-        description: 'Run a descaling cycle to remove mineral buildup',
-        confirmation: 'Prepare to descale',
-        extra: `<a href="https://decentespresso.com/docs/de1_descaling_instructions" class="font-semibold text-[var(--mimoja-blue-v2)] underline text-[24px]" data-i18n-key="Descaling Instruction">Descaling Instruction</a>`,
     });
 }
 
@@ -157,10 +114,9 @@ function pistonPurge() {
     });
 }
 
-const VIEWS = { maint_airpurge: airPurge, maint_cleaning: cleaning, maint_descaling: descaling, maint_pistonpurge: pistonPurge };
+const VIEWS = { maint_airpurge: airPurge, maint_cleaning: cleaning, maint_pistonpurge: pistonPurge };
 const PROCEDURES = {
     maint_cleaning: CLEANING_PROCEDURE,
-    maint_descaling: DESCALING_PROCEDURE,
     maint_airpurge: AIR_PURGE_PROCEDURE,
     maint_pistonpurge: PISTON_PURGE_PROCEDURE,
 };
@@ -168,22 +124,17 @@ const PURGE_RECHECK_MS = 2000;
 const PROCEDURE_TICK_MS = 1000;
 
 export async function mountSettingsCategory({ container, category }) {
+    if (category === 'maint_descaling') return mountDescaling(container);
     let timer = 0;
     let active = true;
-    const procedure = PROCEDURES[category] ?? null;
+    const procedure = PROCEDURES[category];
     let procedureState = initialProcedureState();
     let startToken = 0;
-    // Non-null only while the steam boiler is being cooled before a descale:
-    // holds the latest reading so the caption can count it down.
-    let coolingTemp = null;
-    let steamHeaterOff = false;
     let runStartedAt = null;
     let purgeOutcome = null;
     let purgeSupported = true;
-    container.innerHTML = (VIEWS[category] ?? descaling)();
+    container.innerHTML = VIEWS[category]();
     translatePage();
-
-    const steamTemperature = () => getLastMachineSnapshot()?.steamTemperature ?? null;
 
     const elapsedSuffix = () => (runStartedAt === null ? '' : ` (${formatElapsed(Date.now() - runStartedAt)})`);
 
@@ -220,17 +171,6 @@ export async function mountSettingsCategory({ container, category }) {
         }
     };
 
-    // The cooldown is our wait, not the firmware's, so it gets its own caption
-    // instead of a milestone: no dot is lit and the live reading is appended to
-    // the translated label, which is the only part a CSV column can carry.
-    const coolingView = () => (coolingTemp === null ? null : {
-        milestone: -1,
-        labels: procedure.milestones,
-        caption: 'Cool down',
-        tone: 'progress',
-        suffix: ` ${Math.round(coolingTemp)}\u00b0C \u2192 ${DESCALE_STEAM_MAX_C}\u00b0C`,
-    });
-
     // The cycle runs on the machine, not here, so the only way to report it is
     // to keep reading the snapshot the socket already caches. See
     // maintenance-progress.js for why entry, exit and a silent socket each need
@@ -240,7 +180,7 @@ export async function mountSettingsCategory({ container, category }) {
         if (!panel || !procedure) return;
 
         // No indicator at all until a cycle is under way.
-        const view = coolingView() ?? purgeView() ?? procedureIndicatorView(procedureState, procedure);
+        const view = purgeView() ?? procedureIndicatorView(procedureState, procedure);
         panel.hidden = !view;
         if (view) {
             container.querySelector('[data-procedure-dots]').innerHTML = stepDots(view.milestone, view.labels, procedure.showLabels);
@@ -268,54 +208,11 @@ export async function mountSettingsCategory({ container, category }) {
         button.classList.toggle('opacity-50', button.disabled);
     };
 
-    // A sleeping DE1 drops the cleaning request on the floor, so wake it first
-    // and wait for the machine to confirm rather than firing both back to back.
-    // Best effort: on timeout the start request still goes out, and the cycle's
-    // own entry timeout reports it if the machine never enters.
-    const waitUntilAwake = async () => {
-        const deadline = Date.now() + WAKE_TIMEOUT_MS;
-        while (Date.now() < deadline && active) {
-            if (isAwake(currentMachineState)) return;
-            await new Promise(resolve => setTimeout(resolve, 250));
-        }
-    };
-
-    // Descaling runs descaler through the steam path, so the steam heater has to
-    // be off and the boiler down to DESCALE_STEAM_MAX_C before the cycle starts
-    // -- exactly the manual step in Decent's descaling instructions. The heater
-    // is switched back on (to its remembered temperature) when the cycle ends,
-    // is stopped, or the page is left, so descaling never silently kills steam.
-    const restoreSteamHeater = () => {
-        if (!steamHeaterOff) return;
-        steamHeaterOff = false;
-        setSteamHeaterEnabled(true).catch(error => logger.error('Restoring the steam heater failed:', error));
-    };
-
-    const coolSteamBoiler = async token => {
-        await setSteamHeaterEnabled(false);
-        steamHeaterOff = true;
-        const deadline = Date.now() + STEAM_COOLDOWN_TIMEOUT_MS;
-        while (active && token === startToken && !steamCoolEnoughToDescale(steamTemperature())) {
-            if (Date.now() > deadline) {
-                coolingTemp = null;
-                throw new Error(getTranslation('The steam boiler did not cool down. Try again once it is cold.'));
-            }
-            coolingTemp = steamTemperature();
-            renderProcedure();
-            await new Promise(resolve => setTimeout(resolve, 1000));
-        }
-        coolingTemp = null;
-        renderProcedure();
-    };
-
     // Runs for as long as the page is mounted rather than only after Start, so a
     // cycle begun on the machine itself shows up here too.
     const watchProcedure = () => {
         clearInterval(timer);
         timer = setInterval(() => {
-            // Nothing has been sent to the machine yet while cooling, so the
-            // entry timeout must not run. The cooldown loop does the rendering.
-            if (coolingTemp !== null) return;
             const previous = procedureState;
             procedureState = advanceProcedureState(procedureState, {
                 state: currentMachineState,
@@ -330,7 +227,6 @@ export async function mountSettingsCategory({ container, category }) {
                 return;
             }
             if (procedureState === previous) return;
-            if (procedureState.phase === 'done') restoreSteamHeater();
             renderProcedure();
         }, PROCEDURE_TICK_MS);
     };
@@ -342,16 +238,13 @@ export async function mountSettingsCategory({ container, category }) {
             container.querySelector('[data-procedure-confirm]')?.close();
             return;
         }
-        if (action === 'clean' || action === 'descale' || action === 'air-purge' || action === 'piston-purge') {
+        if (action === 'clean' || action === 'air-purge' || action === 'piston-purge') {
             // The same button stops a run in flight, matching the tap-anywhere
-            // abort the DE1 tablet app puts over its cleaning and descaling
-            // screens.
+            // abort the DE1 tablet app puts over its cleaning screen.
             if (isProcedureActive(procedureState)) {
                 // Invalidate a start still waiting on the machine to wake, so it
                 // cannot fire the cycle after the user has cancelled it.
                 startToken += 1;
-                coolingTemp = null;
-                restoreSteamHeater();
                 try {
                     await setMachineState('idle');
                     if (!active) return;
@@ -381,19 +274,13 @@ export async function mountSettingsCategory({ container, category }) {
             runStartedAt = null;
             renderProcedure();
             try {
-                if (shouldWakeBeforeStart(currentMachineState)) {
-                    await setMachineState('idle');
-                    await waitUntilAwake();
-                }
-                if (procedure === DESCALING_PROCEDURE) await coolSteamBoiler(token);
-                // Stop (or leaving the page) during the wake or the cooldown must
+                await wakeMachine(() => active);
+                // Stop (or leaving the page) during the wake must
                 // not be undone by the start request that was already in flight.
                 if (!active || token !== startToken) return;
                 await setMachineState(procedure.state);
             } catch (error) {
                 if (!active || token !== startToken) return;
-                coolingTemp = null;
-                restoreSteamHeater();
                 logger.error(`Starting ${procedure.state} failed:`, error);
                 procedureState = initialProcedureState();
                 runStartedAt = null;
@@ -426,8 +313,6 @@ export async function mountSettingsCategory({ container, category }) {
     container.addEventListener('click', onClick);
     return () => {
         active = false;
-        coolingTemp = null;
-        restoreSteamHeater();
         container.removeEventListener('click', onClick);
         if (timer) clearInterval(timer);
     };

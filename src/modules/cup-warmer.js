@@ -235,6 +235,8 @@ export function formatCurrentMatTemp(currentTemperature) {
 // or null meaning "not loaded / invalidated, refetch before trusting".
 // Deliberately DOM-free so node:test covers it (test/cup-warmer.test.mjs).
 let cupWarmerState = null;
+let confirmedState = null;
+let pendingChanges = [];
 const cupWarmerListeners = new Set();
 
 /** Current snapshot ({ temperature, currentTemperature? }) or null when unloaded/stale. */
@@ -244,7 +246,12 @@ export function getCupWarmerState() {
 
 /** Replace the snapshot and notify subscribers (null = invalidate). */
 export function setCupWarmerState(next) {
-    cupWarmerState = next;
+    confirmedState = next;
+    showCupWarmerState();
+}
+
+function showCupWarmerState() {
+    cupWarmerState = pendingChanges.reduce((state, change) => ({ ...state, ...change }), confirmedState);
     for (const listener of cupWarmerListeners) {
         try { listener(cupWarmerState); } catch (e) { /* one bad subscriber must not starve the rest */ }
     }
@@ -252,7 +259,7 @@ export function setCupWarmerState(next) {
 
 /** Merge fields into the snapshot — e.g. a setpoint PUT keeps the last currentTemperature visible. */
 export function patchCupWarmerState(patch) {
-    setCupWarmerState({ ...(cupWarmerState || {}), ...patch });
+    setCupWarmerState({ ...confirmedState, ...patch });
 }
 
 let changeGeneration = 0;
@@ -263,6 +270,8 @@ let writeQueue = Promise.resolve();
 export function invalidateCupWarmerState() {
     changeGeneration += 1;
     readInFlight = null;
+    writeQueue = Promise.resolve();
+    pendingChanges = [];
     setCupWarmerState(null);
 }
 
@@ -288,21 +297,26 @@ export function refreshCupWarmerState(read) {
 
 /**
  * Show `change` at once, then send it after any earlier write. `send` may
- * resolve to fields the machine echoed back. A failure restores the previous
- * snapshot unless something newer has changed the store.
+ * resolve to fields the machine echoed back. A failure takes only its own
+ * change off the snapshot; a reconnect drops every change still waiting.
  */
 export function writeCupWarmerState(change, send) {
-    const previous = cupWarmerState;
     changeGeneration += 1;
-    const generation = changeGeneration;
-    patchCupWarmerState(change);
+    pendingChanges = [...pendingChanges, change];
+    showCupWarmerState();
+    const settle = (confirmed) => {
+        if (!pendingChanges.includes(change)) return;
+        pendingChanges = pendingChanges.filter((pending) => pending !== change);
+        if (confirmed) confirmedState = { ...confirmedState, ...confirmed };
+        showCupWarmerState();
+    };
     const result = writeQueue.then(send).then(
         (echo) => {
-            if (echo && generation === changeGeneration) patchCupWarmerState(echo);
+            settle({ ...change, ...echo });
             return echo;
         },
         (error) => {
-            if (generation === changeGeneration) setCupWarmerState(previous);
+            settle(null);
             throw error;
         },
     );

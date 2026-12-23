@@ -664,6 +664,10 @@ function refreshActiveCategoryIfChanged() {
 
 function updateSettingsContentArea(category, nav = null) {
     renderedCacheSignature = settingsCacheSignature();
+    if (category === 'maint_descaling' && category === lastRenderedCategory && maintenanceCleanup) {
+        translatePage();
+        return;
+    }
     // Always tear the previous maintenance mount down, including when moving
     // between two maintenance pages — its poller and listeners are per-mount.
     maintenanceSequence += 1;

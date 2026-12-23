@@ -61,6 +61,7 @@ export const CLEANING_PROCEDURE = Object.freeze({
         if (substate === 'cleaningGroup') return previous >= 2 ? 3 : 1;
         return previous;
     },
+    interruptedBy: 'needsWater',
 });
 
 /**
@@ -81,6 +82,7 @@ export const DESCALING_PROCEDURE = Object.freeze({
         if (substate === 'cleaningSteam') return 2;
         return previous;
     },
+    interruptedBy: 'needsWater',
 });
 
 /**
@@ -179,7 +181,7 @@ export function advanceProcedureState(previous, frame, procedure) {
         // the strip the user is watching. A run that starts after one finished is
         // the exception -- carrying the completed milestone forward would index
         // past the last label and caption the strip `undefined`.
-        const from = prev.phase === 'done' ? 0 : Math.max(prev.milestone, 0);
+        const from = prev.phase === 'done' || prev.phase === 'interrupted' ? 0 : Math.max(prev.milestone, 0);
         const last = procedure.milestones.length - 1;
         const milestone = Math.min(last, Math.max(from, procedure.milestoneFor(substate, from)));
         if (prev.phase === 'running' && milestone === prev.milestone && !prev.stale) return prev;
@@ -188,6 +190,10 @@ export function advanceProcedureState(previous, frame, procedure) {
 
     // Was running on the previous frame, is not now: the firmware finished.
     if (prev.phase === 'running') {
+        const last = procedure.milestones.length - 1;
+        if (state === procedure.interruptedBy && prev.milestone < last) {
+            return { ...prev, phase: 'interrupted', stale: false };
+        }
         return {
             phase: 'done',
             milestone: procedure.milestones.length,
@@ -221,7 +227,7 @@ export function isProcedureActive(procedureState) {
 export const DESCALE_STEAM_MAX_C = 60;
 
 /** How long to wait for the steam boiler to fall before giving up on a descale. */
-export const STEAM_COOLDOWN_TIMEOUT_MS = 20 * 60 * 1000;
+export const STEAM_COOLDOWN_TIMEOUT_MS = 90 * 60 * 1000;
 
 /**
  * Whether the steam boiler is cool enough to descale.
@@ -233,6 +239,28 @@ export const STEAM_COOLDOWN_TIMEOUT_MS = 20 * 60 * 1000;
 export function steamCoolEnoughToDescale(steamTemperature) {
     return typeof steamTemperature !== 'number' || !Number.isFinite(steamTemperature)
         || steamTemperature <= DESCALE_STEAM_MAX_C;
+}
+
+const COOLDOWN_AMBIENT_C = 25;
+const COOLDOWN_WINDOW_MS = 5 * 60 * 1000;
+const COOLDOWN_MIN_SPAN_MS = 60 * 1000;
+const COOLDOWN_MIN_DROP_C = 2;
+
+export function addCooldownSample(samples, temperature, now) {
+    return [...samples.filter(sample => now - sample.at <= COOLDOWN_WINDOW_MS), { temperature, at: now }];
+}
+
+/** Minutes until the boiler is cool enough, fitted to its recent fall, or null while that is unknown. */
+export function cooldownMinutesLeft(samples) {
+    const first = samples[0];
+    const last = samples[samples.length - 1];
+    if (!last) return null;
+    if (last.temperature <= DESCALE_STEAM_MAX_C) return 0;
+    const span = last.at - first.at;
+    if (span < COOLDOWN_MIN_SPAN_MS || first.temperature - last.temperature < COOLDOWN_MIN_DROP_C) return null;
+    const above = temperature => temperature - COOLDOWN_AMBIENT_C;
+    const rate = Math.log(above(first.temperature) / above(last.temperature)) / span;
+    return Math.ceil(Math.log(above(last.temperature) / above(DESCALE_STEAM_MAX_C)) / rate / 60000);
 }
 
 /** How long to give the machine to leave `sleeping` before starting anyway. */
@@ -283,6 +311,8 @@ export function procedureIndicatorView(procedureState, procedure) {
             return { ...base, caption: procedure.milestones[milestone], tone: 'progress' };
         case 'done':
             return { ...base, caption: procedure.doneCaption ?? 'Ready', tone: 'success' };
+        case 'interrupted':
+            return { ...base, caption: 'Out of water', tone: 'error' };
         default:
             return { ...base, caption: 'The machine did not start. Check that it is awake and connected.', tone: 'error' };
     }
