@@ -1,10 +1,10 @@
 import { isEcoSteamEnabled, setEcoSteamEnabled } from '../modules/eco-steam.js';
-import {  getReaSettings, getDe1Settings, getDe1AdvancedSettings, setReaSettings, setDe1Settings, setDe1AdvancedSettings, resetDe1Settings, setMachineState, connectScaleDevice, connectDeviceWebSocket, sendDeviceCommand, awaitDeviceConnectResult, dimDisplay, restoreDisplay, isBlackScreenSaver, setBlackScreenSaver as apiSetBlackScreenSaver, rememberBrightness, getLastDisplayState, currentMachineState, signalHeartbeat, MachineState, getDeviceWebSocket, initDeviceWebSocketWithCallback, saveScaleDeviceId, getScaleDeviceId, connectDisplayWebSocket, sendDisplayCommand, connectUpdateWebSocket, sendUpdateCommand, enableWakeLock, disableWakeLock, isWakeLockEnabled, isWakeProfileEnabled, getWakeProfileId, getPresenceSettings, setPresenceSettings, getPresenceSchedules, createPresenceSchedule, updatePresenceSchedule, deletePresenceSchedule, getAppInfo, getMachineInfo, getWorkflow, updateWorkflow, getAllSkins, getDefaultSkin, updateSkins, uploadFirmware, applyFirmware, cancelFirmwareUpdate, getFirmwareCatalog, setWaterLevels, API_BASE_URL, listWifiScales, addWifiScale, removeWifiScale, forgetDevice, getLedStrip, setLedStrip, commitLedStrip, previewLedStrip, clearLedStripPreview, getCupWarmer, setCupWarmer, setCupWarmerSetpointWhileOff, setCupWarmerPrewarm, calibrateScale, tareScale, getSensorCalibration, setSensorCalibration, getMachineCalibration, setMachineCalibration, getLastMachineSnapshot, ensureMachineSnapshotSocket, connectScaleWebSocket, setFirmwareFlashInFlight, persistSharedValue, readSharedValue, MILK_STOP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, getPlugins, getDecentAccountStatus, getPluginSettings, setPluginSettings, callPluginEndpoint, enablePlugin, getScaleInfo, getDevices, syncScaleBatteryWebSockets } from '../modules/api.js';
+import {  getReaSettings, getDe1Settings, getDe1AdvancedSettings, setReaSettings, setDe1Settings, setDe1AdvancedSettings, resetDe1Settings, setMachineState, connectScaleDevice, connectDeviceWebSocket, sendDeviceCommand, awaitDeviceConnectResult, dimDisplay, restoreDisplay, isBlackScreenSaver, setBlackScreenSaver as apiSetBlackScreenSaver, rememberBrightness, getLastDisplayState, currentMachineState, signalHeartbeat, MachineState, getDeviceWebSocket, initDeviceWebSocketWithCallback, saveScaleDeviceId, getScaleDeviceId, connectDisplayWebSocket, sendDisplayCommand, connectUpdateWebSocket, sendUpdateCommand, enableWakeLock, disableWakeLock, isWakeLockEnabled, isWakeProfileEnabled, getWakeProfileId, getPresenceSettings, setPresenceSettings, getPresenceSchedules, createPresenceSchedule, updatePresenceSchedule, deletePresenceSchedule, getAppInfo, getMachineInfo, getWorkflow, updateWorkflow, getAllSkins, getDefaultSkin, updateSkins, uploadFirmware, applyFirmware, cancelFirmwareUpdate, getFirmwareCatalog, setWaterLevels, API_BASE_URL, listWifiScales, addWifiScale, removeWifiScale, forgetDevice, getLedStrip, setLedStrip, commitLedStrip, previewLedStrip, clearLedStripPreview, getCupWarmer, setCupWarmer, setCupWarmerSetpointWhileOff, setCupWarmerPrewarm, calibrateScale, tareScale, getSensorCalibration, setSensorCalibration, getMachineCalibration, setMachineCalibration, getLastMachineSnapshot, ensureMachineSnapshotSocket, connectScaleWebSocket, setFirmwareFlashInFlight, recordSavedValue, readSharedValue, MILK_STOP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, getPlugins, getDecentAccountStatus, getPluginSettings, setPluginSettings, callPluginEndpoint, enablePlugin, getScaleInfo, getDevices, syncScaleBatteryWebSockets } from '../modules/api.js';
 import { WATER_ALERT_LEVELS, snapWaterAlertLevel, displayWaterAlertLevel, stepTankTemp } from '../modules/water-tank.js';
 import { isCustomSaverBrightness, setCustomSaverBrightnessEnabled, getSaverBrightness, setSaverBrightness, SAVER_BRIGHTNESS_DEFAULT } from '../modules/api.js';
 import { disablePlugin, getMachineState, probePluginManagement, withMilkModeDuration } from '../modules/api.js';
 import * as ui from '../modules/ui.js';
-import { availableProfiles, translateProfileTitle, loadAvailableProfiles } from '../modules/profileManager.js';
+import { availableProfiles, translateProfileTitle, loadAvailableProfiles, saveContextToActiveProfile } from '../modules/profileManager.js';
 import { initScaling } from '../modules/scaling.js';
 import { getSupportedLanguages, getCurrentLanguage, setLanguage, translatePage, getTranslation } from '../modules/i18n.js';
 import { languageLabel } from '../modules/i18n-parser.js';
@@ -14,7 +14,7 @@ import { loadPage } from '../modules/router.js'; // Singular and correctly forma
 import { logger } from '../modules/logger.js';
 import { isBengleMachine, setMachineModel } from '../modules/machine.js';
 import { brightnessNotices, QUEUED_NOTICE, LOW_BATTERY_NOTICE, GO_TO_SETTING_LABEL, LOW_BATTERY_SETTING_CATEGORY, REQUESTED_APPLIED_TEMPLATE, requestedBrightnessReadout } from '../modules/brightness-notice.js';
-import { resolveSteamStopMode, applyMilkProbeGate, steamDurationIntent, steamOffPatch, steamOnPatch, isSteamOff, MIN_STEAM_DURATION_S, STEAM_ENABLED_MIN_TEMP, STEAM_ENABLED_MAX_TEMP } from '../modules/steam-mode.js';
+import { resolveSteamStopMode, applyMilkProbeGate, steamDurationIntent, steamOffPatch, steamOnPatch, isSteamOff, chosenSteamDuration, MIN_STEAM_DURATION_S, STEAM_ENABLED_MIN_TEMP, STEAM_ENABLED_MAX_TEMP } from '../modules/steam-mode.js';
 import { summarizeFirmwareCatalog, isFirmwareCancellationError, polledPhaseAdvance, polledCancelOutcome, estimateRemainingSeconds, isUploadComplete, estimateVerifyRemainingSeconds, estimateTotalRemainingSeconds, transportFromDeviceId, firmwareEstimatedTotalSeconds, firmwareDurationNote, FIRMWARE_VERIFY_SECONDS, formatDuration } from '../modules/firmware-progress.js';
 import { setScreensaverSuppressed, isMachineAsleep } from '../modules/screensaver-policy.js';
 import { wakeProfileChoices } from '../modules/wake-profile.js';
@@ -317,7 +317,7 @@ function displayState() { return displayStateCache ?? getLastDisplayState(); }
 let activeSettingsCategory = null; // New global variable to track the currently active category
 let settingsLanguageListenerInstalled = false;
 
-const noChanges = () => ({ rea: {}, de1: {}, de1Advanced: {}, workflow: {} });
+const noChanges = () => ({ rea: {}, de1: {}, de1Advanced: {}, workflow: {}, profile: {} });
 let pendingChanges = noChanges();
 let savedSincePreload = noChanges();
 function resetPendingChanges() { pendingChanges = noChanges(); }
@@ -380,6 +380,7 @@ async function flushPendingChanges() {
         de1: { ...pendingChanges.de1 },
         de1Advanced: { ...pendingChanges.de1Advanced },
         workflow: { ...pendingChanges.workflow },
+        profile: { ...pendingChanges.profile },
     };
     const tasks = [];
     const usbPowerSettingsChanged = Object.prototype.hasOwnProperty.call(
@@ -408,27 +409,28 @@ async function flushPendingChanges() {
         tasks.push(withMilkModeDuration(steam).then(patch => updateWorkflow({ steamSettings: patch }, 'settings.steam')));
         // Enabled values only, same rule as the temperature below: 0 is the
         // heater switched off, and the key is what we switch back ON to.
-        if (steam.duration > 0) persistSharedValue(STEAM_DURATION_LAST_VALUE_KEY, steam.duration);
-        if (isNum(steam.flow)) persistSharedValue(STEAM_FLOW_LAST_VALUE_KEY, steam.flow);
+        if (steam.duration > 0) recordSavedValue(STEAM_DURATION_LAST_VALUE_KEY, steam.duration);
+        if (isNum(steam.flow)) recordSavedValue(STEAM_FLOW_LAST_VALUE_KEY, steam.flow);
         // Enabled temperatures only: 0 is the heater switched off, and the main
         // page reads this key to decide what to switch back ON to when steam is
         // switched back on -- see api.setSteamHeaterEnabled.
-        if (steam.targetTemperature > 0) persistSharedValue(STEAM_TEMP_LAST_VALUE_KEY, steam.targetTemperature);
+        if (steam.targetTemperature > 0) recordSavedValue(STEAM_TEMP_LAST_VALUE_KEY, steam.targetTemperature);
         // Armed targets only: 0 means the stop was switched off, not a
         // temperature worth remembering -- see api.setStopAtTemperature.
-        if (steam.stopAtTemperature > 0) persistSharedValue(MILK_STOP_LAST_VALUE_KEY, steam.stopAtTemperature);
+        if (steam.stopAtTemperature > 0) recordSavedValue(MILK_STOP_LAST_VALUE_KEY, steam.stopAtTemperature);
     }
     if (pendingChanges.workflow.hotWaterData) {
         const water = pendingChanges.workflow.hotWaterData;
         tasks.push(updateWorkflow({ hotWaterData: water }, 'settings.hotWater'));
-        if (isNum(water.volume)) persistSharedValue(HOT_WATER_VOLUME_LAST_VALUE_KEY, water.volume);
-        if (isNum(water.targetTemperature)) persistSharedValue(HOT_WATER_TEMP_LAST_VALUE_KEY, water.targetTemperature);
+        if (isNum(water.volume)) recordSavedValue(HOT_WATER_VOLUME_LAST_VALUE_KEY, water.volume);
+        if (isNum(water.targetTemperature)) recordSavedValue(HOT_WATER_TEMP_LAST_VALUE_KEY, water.targetTemperature);
     }
     if (pendingChanges.workflow.rinseData) {
         tasks.push(updateWorkflow({ rinseData: pendingChanges.workflow.rinseData }, 'settings.rinse'));
     }
     const written = { de1: sent.de1, de1Advanced: sent.de1Advanced };
     if (tasks.length) await Promise.all(tasks);
+    if (Object.keys(sent.profile).length) saveContextToActiveProfile(sent.profile);
     pendingChanges = withoutSentChanges(pendingChanges, sent);
     savedSincePreload = addSavedChanges(savedSincePreload, sent);
     saveSettingsBackup();
@@ -864,6 +866,11 @@ export function updateSteamSetting(key, value) {
     if (!settingsCache.workflow.steamSettings) settingsCache.workflow.steamSettings = {};
     settingsCache.workflow.steamSettings[key] = value;
     stageWorkflowField(pendingChanges.workflow, 'steamSettings', key, value);
+}
+
+export function updateSteamFlowSetting(value) {
+    updateSteamSetting('flow', value);
+    pendingChanges.profile.targetSteamFlow = value;
 }
 
 // Update hot water settings via workflow API
@@ -3409,7 +3416,7 @@ export function renderSteamSettings() {
                             <div class="flex items-center justify-center" style="width: 130px;">
                                 <input type="text" inputmode="decimal" id="steamFlowInput" class="text-center text-[var(--text-primary)] text-[24px] font-bold bg-transparent border-none w-full"
                                        value="${flow.toFixed(1)}" step="0.1" min="0.4" max="2.5"
-                                       onchange="window.commitNumericInput(this, value =&gt; window.updateSteamSetting('flow', value))">
+                                       onchange="window.commitNumericInput(this, value =&gt; window.updateSteamFlowSetting(value))">
                                 <span class="ml-1 text-nowrap text-[var(--text-primary)] text-[24px] font-bold" aria-hidden="true" data-i18n-key="ml/s">ml/s</span>
                             </div>
                             <button aria-label="Increase steam flow" class="w-[69px] h-[69px] bg-[var(--button-grey)] rounded-[10px] flex items-center justify-center"
@@ -5210,6 +5217,12 @@ export function renderCalibVoltageSettings() {
 let lastEnabledSteamCalibTemp = null;
 let lastEnabledSteamDuration = null;
 let rememberedSteamSeeded = false;
+
+function forgetRememberedSteamValues() {
+    lastEnabledSteamCalibTemp = null;
+    lastEnabledSteamDuration = null;
+    rememberedSteamSeeded = false;
+}
 
 async function seedRememberedSteamValues() {
     if (rememberedSteamSeeded) return;
@@ -7901,6 +7914,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
     const restoredCategory = initialCategory
         || (savedLocation?.mainCategory === restoredMainCategory ? savedLocation.category : null);
     resetPendingChanges();
+    forgetRememberedSteamValues();
     ledState = null;
     ledCommitted = null;
     ledError = false;
@@ -9412,6 +9426,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
         if (activeSettingsCategory) updateSettingsContentArea(activeSettingsCategory);
     };
     window.updateSteamSetting = updateSteamSetting;
+    window.updateSteamFlowSetting = updateSteamFlowSetting;
     window.updateHotWaterSetting = updateHotWaterSetting;
     window.updateRinseSetting = updateRinseSetting;
     window.flashPlusMinusButton = ui.flashPlusMinusButton;
@@ -9642,7 +9657,7 @@ export async function initializeSettings({ initialMainCategory = null, initialCa
             for (const [field, value] of Object.entries(patch)) updateSteamSetting(field, value);
         } else {
             if (steam.targetTemperature > 0) lastEnabledSteamCalibTemp = steam.targetTemperature;
-            if (steam.duration > 0) lastEnabledSteamDuration = steam.duration;
+            if (steam.duration > 0) lastEnabledSteamDuration = chosenSteamDuration(steam, lastEnabledSteamDuration);
             for (const [field, value] of Object.entries(steamOffPatch())) updateSteamSetting(field, value);
         }
         if (activeSettingsCategory) updateSettingsContentArea(activeSettingsCategory);

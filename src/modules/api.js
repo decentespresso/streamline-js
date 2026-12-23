@@ -11,7 +11,7 @@ import { deriveDisplayAction, isScreensaverSuppressed } from './screensaver-poli
 import { parseSse } from './derek-stream.js';
 import { assertDeclaredFields, workflowPatchKeys } from './workflow-fields.js';
 import { selectedRecipeSteam } from './dye-selection.js';
-import { isSteamOff, steamOffPatch, steamOnPatch, steamDurationWrite, MIN_STEAM_DURATION_S, milkModeDurationPatch } from './steam-mode.js';
+import { isSteamOff, steamOffPatch, steamOnPatch, steamDurationWrite, MIN_STEAM_DURATION_S, milkModeDurationPatch, chosenSteamDuration } from './steam-mode.js';
 import {
     SAVER_BRIGHTNESS_KEY, SAVER_BRIGHTNESS_CUSTOM_KEY,
     resolveSaverBrightness, parseSaverBrightnessSetting,
@@ -1948,6 +1948,10 @@ export async function resyncIfDrifted(key, fetchedValue, pushFn) {
         remembered, observed: fetchedValue, pending, lastPush: lastOwnPush.get(key), now: Date.now(),
     });
     if (decision.action === 'adopt') {
+        if (key === STEAM_DURATION_LAST_VALUE_KEY) {
+            const { stopAtTemperature } = (await getWorkflow().catch(() => null))?.steamSettings ?? {};
+            if (chosenSteamDuration({ duration: decision.value, stopAtTemperature }, remembered) === remembered) return null;
+        }
         await persistSharedValue(key, decision.value);
         return null;
     }
@@ -1987,6 +1991,11 @@ async function pushRemembered(key, value, send) {
     lastOwnPush.set(key, { value, at: Date.now() });
     persistLastValue(pendingPushKey(key), null);
     return result;
+}
+
+export async function recordSavedValue(key, value) {
+    lastOwnPush.set(key, { value, at: Date.now() });
+    await Promise.all([persistLastValue(pendingPushKey(key), null), persistSharedValue(key, value)]);
 }
 
 export async function setTargetHotWaterVolume(volume) {
@@ -2038,7 +2047,10 @@ async function steamHeaterFor(on) {
     const current = (await getWorkflow().catch(() => null))?.steamSettings ?? {};
     if (!on) {
         if (current.targetTemperature > 0) await persistSharedValue(STEAM_TEMP_LAST_VALUE_KEY, current.targetTemperature);
-        if (current.duration > 0) await persistSharedValue(STEAM_DURATION_LAST_VALUE_KEY, current.duration);
+        if (current.duration > 0) {
+            const remembered = current.stopAtTemperature > 0 ? await readSharedValue(STEAM_DURATION_LAST_VALUE_KEY) : null;
+            await persistSharedValue(STEAM_DURATION_LAST_VALUE_KEY, chosenSteamDuration(current, remembered));
+        }
         return steamOffPatch();
     }
     // Re-arm only from off. A temperature already above 0 was set by the user or

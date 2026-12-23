@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
     celsiusToFahrenheit,
@@ -54,4 +55,39 @@ test('boundToDisplay: Celsius default rounds to the nearest whole degree', () =>
     assert.equal(boundToDisplay(93), 93);
     assert.equal(boundToDisplay(93.4), 93);
     assert.equal(boundToDisplay(93.5), 94);
+});
+
+async function bootUnits(shared, deviceCopy) {
+    const source = readFileSync(new URL('../src/modules/units.js', import.meta.url), 'utf8')
+        .replace(/import .*;\r?\n/, '').replaceAll('export ', '');
+    const storage = shared === null ? {} : { tempUnit: shared };
+    const sharedWrites = [];
+    const device = { tempUnit: deviceCopy };
+    const units = new Function(
+        'localStorage', 'openDB', 'getSetting', 'setSetting', 'requestAnimationFrame', 'document', 'CustomEvent',
+        `${source}\nreturn { initUnits, getTempUnit };`,
+    )(
+        {
+            getItem: key => storage[key] ?? null,
+            setItem: (key, value) => { sharedWrites.push(value); storage[key] = value; },
+        },
+        async () => {},
+        async key => device[key],
+        async (key, value) => { device[key] = value; },
+        callback => callback(),
+        { dispatchEvent() {} },
+        class {},
+    );
+    await units.initUnits();
+    return { unit: units.getTempUnit(), sharedWrites, deviceCopy: device.tempUnit };
+}
+
+test('initUnits: the unit shared between devices beats this device\'s older copy', async () => {
+    assert.deepEqual(await bootUnits('F', 'C'), { unit: 'F', sharedWrites: [], deviceCopy: 'F' });
+    assert.deepEqual(await bootUnits('C', 'F'), { unit: 'C', sharedWrites: [], deviceCopy: 'C' });
+});
+
+test('initUnits: the device copy is only a fallback and is never pushed to the other devices', async () => {
+    assert.deepEqual(await bootUnits(null, 'F'), { unit: 'F', sharedWrites: [], deviceCopy: 'F' });
+    assert.deepEqual(await bootUnits(null, undefined), { unit: 'C', sharedWrites: [], deviceCopy: undefined });
 });

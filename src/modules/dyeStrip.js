@@ -19,7 +19,7 @@
 // in the stored `workflow`). Legacy items without `workflow` fall back to
 // snapshot+copyMask / dashboardVariables.
 
-import { isSteamOff, recipeSteamPatch } from './steam-mode.js';
+import { isSteamOff, recipeSteamPatch, chosenSteamDuration } from './steam-mode.js';
 import { withMilkModeDuration, API_BASE_URL, isAutoSteamActive, getWorkflow, updateWorkflow, getDye2KvArray, setDye2KvArray, getKVValue, DYE2_KV_NAMESPACE, onWorkflowUpdated, getPlugins, installPluginFromRelease, enablePlugin, checkPluginUpdates, approvePluginUpdate, persistSharedValue, readSharedValue, FLUSH_DURATION_LAST_VALUE_KEY, HOT_WATER_VOLUME_LAST_VALUE_KEY, HOT_WATER_TEMP_LAST_VALUE_KEY, STEAM_DURATION_LAST_VALUE_KEY, STEAM_FLOW_LAST_VALUE_KEY, STEAM_TEMP_LAST_VALUE_KEY, MILK_STOP_LAST_VALUE_KEY, getProfiles, getGrinders } from './api.js';
 import { applyWorkflowToMainPageUI } from './profileManager.js';
 import { recipeBrewTempPatch } from './brew-temp.js';
@@ -713,7 +713,10 @@ async function mergeRecipeLiveSettings(dv, live) {
         Object.assign(steam, recipeSteamPatch(dv, heaterOff, remembered));
         const valuesToReturnTo = steam.targetTemperature === 0 ? live?.steamSettings : steam;
         if (valuesToReturnTo?.targetTemperature > 0) await persistSharedValue(STEAM_TEMP_LAST_VALUE_KEY, valuesToReturnTo.targetTemperature);
-        if (valuesToReturnTo?.duration > 0) await persistSharedValue(STEAM_DURATION_LAST_VALUE_KEY, valuesToReturnTo.duration);
+        if (valuesToReturnTo?.duration > 0) {
+            const lastDuration = valuesToReturnTo.stopAtTemperature > 0 ? await readSharedValue(STEAM_DURATION_LAST_VALUE_KEY) : null;
+            await persistSharedValue(STEAM_DURATION_LAST_VALUE_KEY, chosenSteamDuration(valuesToReturnTo, lastDuration));
+        }
         if (steam.flow != null) await persistSharedValue(STEAM_FLOW_LAST_VALUE_KEY, steam.flow);
     }
     // Not gated on steamMode: that is the display hint for the time/flow pair

@@ -302,9 +302,8 @@ export const RESTORE_HANDLED_KEYS = [
 // localStorage was wiped too, so everything painted as stock defaults) leaves
 // anything not in RESTORE_HANDLED_KEYS showing defaults for the whole session.
 // A per-key re-apply registry was rejected: initScaling()/initEcoSteam() bind
-// listeners on every call, initUnits() lets an IndexedDB copy outrank
-// localStorage, and it would only cover keys someone remembered. One reload
-// re-boots from the now-hydrated localStorage and covers all of them.
+// listeners on every call, and it would only cover keys someone remembered.
+// One reload re-boots from the now-hydrated localStorage and covers all of them.
 // Every guard exists so the reload can never cost the user anything:
 //  - applied: nothing unhandled changed, so there is nothing to fix.
 //  - armed: the user has not touched the page yet, so no input is lost.

@@ -151,6 +151,16 @@ export function milkModeSteamDuration(duration, milkArmed) {
     return milkArmed && duration > 0 ? Math.max(duration, MILK_MODE_MIN_STEAM_DURATION_S) : duration;
 }
 
+/**
+ * The steam time the user chose, given what the workflow holds. An armed milk
+ * stop raises the workflow's duration to a safety floor, which is not a choice.
+ */
+export function chosenSteamDuration(steam, remembered) {
+    const raisedFromRemembered = steam?.stopAtTemperature > 0 && remembered > 0
+        && milkModeSteamDuration(remembered, true) === steam.duration;
+    return raisedFromRemembered ? remembered : steam?.duration;
+}
+
 export function milkModeDurationPatch(patch, current = {}, rememberedDuration = null) {
     const armed = (patch.stopAtTemperature ?? current.stopAtTemperature) > 0;
     const duration = patch.duration ?? current.duration;

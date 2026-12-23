@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { chosenSteamDuration, steamOffPatch, steamOnPatch } from '../src/modules/steam-mode.js';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
@@ -285,4 +286,69 @@ test('a lighting write that fails is reported to the caller, never as saved', as
          return ledPutPalette;`)(setLedStrip)();
     await assert.rejects(put(async () => { throw new Error('offline'); }), /offline/);
     assert.equal(JSON.parse(await put(async () => {})).frontSwitch.awake, '1');
+});
+
+function createSteamSettings(sharedValues, workflowSteam) {
+    const source = pickSettings(/window\.setSteamHeaterOn = function\(on\) \{[\s\S]*?\n    \};/);
+    return new Function(
+        'sharedValues', 'workflowSteam', 'steamOnPatch', 'steamOffPatch', 'chosenSteamDuration',
+        `const STEAM_TEMP_LAST_VALUE_KEY = 'temp', STEAM_DURATION_LAST_VALUE_KEY = 'duration', STEAM_FLOW_LAST_VALUE_KEY = 'flow', MILK_STOP_LAST_VALUE_KEY = 'milk';
+         const window = {}, activeSettingsCategory = null, isNum = Number.isFinite;
+         const settingsCache = { workflow: { steamSettings: workflowSteam } };
+         const profileSaves = [], recorded = {};
+         const saveContextToActiveProfile = fields => profileSaves.push(fields);
+         const recordSavedValue = (key, value) => { recorded[key] = value; };
+         const readSharedValue = async key => sharedValues[key];
+         const updateWorkflow = async () => {}, withMilkModeDuration = async patch => patch;
+         const saveSettingsBackup = () => {};
+         ${pickSettings(/const noChanges = [^\n]+\nlet pendingChanges = [^\n]+\nlet savedSincePreload = [^\n]+/)}
+         ${pickSettings(/let lastEnabledSteamCalibTemp = [^\n]+\nlet lastEnabledSteamDuration = [^\n]+\nlet rememberedSteamSeeded = [^\n]+/)}
+         ${['mergeStagedOverFetched', 'withoutSentChanges', 'addSavedChanges', 'stageWorkflowField', 'updateSteamSetting',
+        'updateSteamFlowSetting', 'forgetRememberedSteamValues', 'seedRememberedSteamValues', 'flushPendingChanges'].map(pickFunction).join('\n')}
+         ${source}
+         return { settingsCache, profileSaves, recorded, setSteamHeaterOn: window.setSteamHeaterOn, updateSteamSetting, updateSteamFlowSetting,
+             flushPendingChanges, pending: () => pendingChanges,
+             openPage: () => { forgetRememberedSteamValues(); return seedRememberedSteamValues(); } };`,
+    )(sharedValues, workflowSteam, steamOnPatch, steamOffPatch, chosenSteamDuration);
+}
+
+test('a steam flow set in Settings is saved to the active profile, the Milk mode time limit is not', async () => {
+    const settings = createSteamSettings({ temp: 150, duration: 30 }, { targetTemperature: 150, duration: 30, flow: 0.8 });
+    settings.updateSteamSetting('duration', 45);
+    settings.updateSteamFlowSetting(1.2);
+    await settings.flushPendingChanges();
+    assert.deepEqual(settings.profileSaves, [{ targetSteamFlow: 1.2 }]);
+    assert.deepEqual(settings.recorded, { duration: 45, flow: 1.2 });
+    assert.deepEqual(settings.pending().profile, {});
+});
+
+test('switching the heater off and on does not change the active profile', async () => {
+    const settings = createSteamSettings({ temp: 150, duration: 30 }, { targetTemperature: 150, duration: 30, flow: 0.8 });
+    await settings.openPage();
+    settings.setSteamHeaterOn(false);
+    settings.setSteamHeaterOn(true);
+    await settings.flushPendingChanges();
+    assert.deepEqual(settings.profileSaves, []);
+});
+
+test('the heater switch returns to the values set since Settings was last open', async () => {
+    const shared = { temp: 150, duration: 30 };
+    const settings = createSteamSettings(shared, { targetTemperature: 150, duration: 30, flow: 0.8 });
+    await settings.openPage();
+    settings.setSteamHeaterOn(false);
+    settings.setSteamHeaterOn(true);
+    Object.assign(shared, { temp: 160, duration: 45 });
+    settings.settingsCache.workflow.steamSettings = { targetTemperature: 0, duration: 0, flow: 0.8 };
+    await settings.openPage();
+    settings.setSteamHeaterOn(true);
+    assert.deepEqual(settings.settingsCache.workflow.steamSettings, { targetTemperature: 160, duration: 45, flow: 0.8 });
+});
+
+test('the heater switch ignores the time Milk mode raised', async () => {
+    const settings = createSteamSettings({ temp: 150, duration: 30 },
+        { targetTemperature: 150, duration: 120, flow: 0.8, stopAtTemperature: 60 });
+    await settings.openPage();
+    settings.setSteamHeaterOn(false);
+    settings.setSteamHeaterOn(true);
+    assert.equal(settings.settingsCache.workflow.steamSettings.duration, 30);
 });

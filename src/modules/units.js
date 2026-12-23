@@ -79,19 +79,15 @@ export function boundToDisplay(celsius) {
 
 export async function initUnits() {
     currentTempUnit = localStorage.getItem(TEMP_UNIT_KEY) === 'F' ? 'F' : 'C';
-    localStorage.setItem(TEMP_UNIT_KEY, currentTempUnit);
     await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0)));
     try {
         await openDB();
-        const saved = await getSetting(TEMP_UNIT_KEY);
-        if (saved === 'C' || saved === 'F') {
-            if (saved !== currentTempUnit) {
-                currentTempUnit = saved;
-                localStorage.setItem(TEMP_UNIT_KEY, currentTempUnit);
-                document.dispatchEvent(new CustomEvent('streamline:unitchange', { detail: { unit: currentTempUnit } }));
-            }
-        } else {
-            await setSetting(TEMP_UNIT_KEY, currentTempUnit);
+        const deviceCopy = await getSetting(TEMP_UNIT_KEY);
+        if (localStorage.getItem(TEMP_UNIT_KEY) !== null) {
+            if (deviceCopy !== currentTempUnit) await setSetting(TEMP_UNIT_KEY, currentTempUnit);
+        } else if (deviceCopy === 'F') {
+            currentTempUnit = 'F';
+            document.dispatchEvent(new CustomEvent('streamline:unitchange', { detail: { unit: currentTempUnit } }));
         }
     } catch (_) {}
 }

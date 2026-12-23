@@ -5,7 +5,7 @@ import { decideResync } from '../src/modules/resync-policy.js';
 import { profileAtBrewTemp } from '../src/modules/brew-temp.js';
 import { selectedRecipeSteam } from '../src/modules/dye-selection.js';
 import { DECAID_THEME_KEY, resolveTheme } from '../src/modules/theme-policy.js';
-import { isSteamOff, steamOffPatch, steamOnPatch, steamDurationWrite, steamDurationResyncable, MIN_STEAM_DURATION_S } from '../src/modules/steam-mode.js';
+import { isSteamOff, steamOffPatch, steamOnPatch, steamDurationWrite, steamDurationResyncable, chosenSteamDuration, MIN_STEAM_DURATION_S } from '../src/modules/steam-mode.js';
 
 // Persistence of the user's main-page settings: the shared KV record that
 // outranks a drifted workflow (milk stop, plus the resync rule every tile value
@@ -49,22 +49,24 @@ const SHARED_VALUE_CACHE = [
 {
     const body = lift('api.js', [
         /export const MILK_STOP_LAST_VALUE_KEY = .*;/,
+        /export const STEAM_DURATION_LAST_VALUE_KEY = .*;/,
         ...SHARED_VALUE_CACHE,
         /export async function readSharedValue\(key\) \{[\s\S]*?\r?\n\}/,
         ...TRACKING,
+        /export async function recordSavedValue\(key, value\) \{[\s\S]*?\r?\n\}/,
         /export async function resyncIfDrifted\(key, fetchedValue, pushFn\) \{[\s\S]*?\r?\n\}/,
         /export async function resyncMilkStopIfDrifted\(stopAtTemperature\) \{[\s\S]*?\r?\n\}/,
         /export async function setStopAtTemperature\(celsius\) \{[\s\S]*?\r?\n\}/,
     ]);
 
     // `pending` is the per-device marker of a push of ours that never landed.
-    const build = (remembered, { pending = null } = {}) => {
+    const build = (remembered, { pending = null, steam = {} } = {}) => {
         const kvWrites = [];
         const workflowWrites = [];
         const pendingWrites = [];
         const api = new Function(
-            'logger', 'persistSharedValue', 'persistLastValue', 'updateWorkflow', 'getValueFromStore', 'openDB', 'getSetting', 'decideResync',
-             `const isAutoSteamActive = () => false; const withMilkModeDuration = async patch => patch; ${body}\nreturn { setStopAtTemperature, resyncMilkStopIfDrifted, resyncIfDrifted };`,
+            'logger', 'persistSharedValue', 'persistLastValue', 'updateWorkflow', 'getValueFromStore', 'openDB', 'getSetting', 'decideResync', 'getWorkflow', 'chosenSteamDuration',
+             `const isAutoSteamActive = () => false; const withMilkModeDuration = async patch => patch; ${body}\nreturn { setStopAtTemperature, resyncMilkStopIfDrifted, resyncIfDrifted, recordSavedValue };`,
         )(
             { warn() {}, error() {} },
             async (key, value) => { kvWrites.push([key, value]); },
@@ -74,9 +76,28 @@ const SHARED_VALUE_CACHE = [
             async () => {},
             async (key) => (key.startsWith('pending-') ? pending : remembered),
             decideResync,
+            async () => ({ steamSettings: steam }),
+            chosenSteamDuration,
         );
         return { api, kvWrites, workflowWrites, pendingWrites };
     };
+
+    test('the time Milk mode raised is not adopted as the steam time', async () => {
+        const milk = build(30, { steam: { duration: 120, stopAtTemperature: 60 } });
+        assert.equal(await milk.api.resyncIfDrifted('last-steam-duration', 120, async () => {}), null);
+        assert.deepEqual(milk.kvWrites, []);
+
+        const time = build(30, { steam: { duration: 120, stopAtTemperature: 0 } });
+        await time.api.resyncIfDrifted('last-steam-duration', 120, async () => {});
+        assert.deepEqual(time.kvWrites, [['last-steam-duration', 120]]);
+    });
+
+    test('a value saved in Settings replaces an older push that never landed', async () => {
+        const { api, kvWrites, pendingWrites } = build(80, { pending: 80 });
+        await api.recordSavedValue('last-hot-water-temp', 85);
+        assert.deepEqual(kvWrites, [['last-hot-water-temp', 85]]);
+        assert.deepEqual(pendingWrites, [['pending-last-hot-water-temp', null]]);
+    });
 
     test('an armed milk stop is remembered in KV before it reaches the machine', async () => {
         const { api, kvWrites, workflowWrites, pendingWrites } = build(null);
@@ -262,7 +283,7 @@ const SHARED_VALUE_CACHE = [
         const api = new Function(
             'logger', 'persistSharedValue', 'persistLastValue', 'updateWorkflow', 'getWorkflow', 'getValueFromStore', 'openDB', 'getSetting',
             'localStorage', 'getKVValue', 'getDye2KvArray', 'DYE2_KV_NAMESPACE', 'selectedRecipeSteam',
-            'isSteamOff', 'steamOffPatch', 'steamOnPatch', 'steamDurationWrite', 'MIN_STEAM_DURATION_S',
+            'isSteamOff', 'steamOffPatch', 'steamOnPatch', 'steamDurationWrite', 'MIN_STEAM_DURATION_S', 'chosenSteamDuration',
             `const isAutoSteamActive = () => false; const withMilkModeDuration = async patch => patch; ${body}\nreturn { setTargetSteamDuration, setSteamHeaterEnabled, setTargetSteamTemp };`,
         )(
             { warn() {}, error() {} },
@@ -278,7 +299,7 @@ const SHARED_VALUE_CACHE = [
             async () => dye.recipes ?? null,
             'dye2.reaplugin',
             selectedRecipeSteam,
-            isSteamOff, steamOffPatch, steamOnPatch, steamDurationWrite, MIN_STEAM_DURATION_S,
+            isSteamOff, steamOffPatch, steamOnPatch, steamDurationWrite, MIN_STEAM_DURATION_S, chosenSteamDuration,
         );
         return { api, kvWrites, workflowWrites, writerTags };
     };
@@ -290,6 +311,12 @@ const SHARED_VALUE_CACHE = [
         await api.setTargetSteamDuration(0);
         assert.deepEqual(workflowWrites, [{ steamSettings: { targetTemperature: 0, duration: 0 } }]);
         assert.deepEqual(kvWrites, [['last-steam-temp', 150], ['last-steam-duration', 25]]);
+    });
+
+    test('switching off in Milk mode keeps the steam time from before it', async () => {
+        const { api, kvWrites } = build({ temp: 150, duration: 30 }, { targetTemperature: 150, duration: 120, stopAtTemperature: 60 });
+        await api.setSteamHeaterEnabled(false);
+        assert.deepEqual(kvWrites, [['last-steam-temp', 150], ['last-steam-duration', 30]]);
     });
 
     test('the user setting a duration on an off machine brings the temperature back', async () => {
