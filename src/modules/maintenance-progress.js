@@ -241,8 +241,8 @@ export function steamCoolEnoughToDescale(steamTemperature) {
         || steamTemperature <= DESCALE_STEAM_MAX_C;
 }
 
-export const COOLDOWN_MAX_MINUTES = 90;
-const COOLDOWN_AMBIENT_C = 25;
+export const COOLDOWN_MAX_MINUTES = 95;
+const COOLDOWN_AMBIENT_C = 35;
 const COOLDOWN_WINDOW_MS = 10 * 60 * 1000;
 const COOLDOWN_MIN_SPAN_MS = 2 * 60 * 1000;
 const COOLDOWN_MIN_DROP_C = 3;

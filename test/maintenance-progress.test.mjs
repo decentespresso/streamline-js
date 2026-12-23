@@ -278,14 +278,14 @@ test('the steam cooldown gate blocks only a reading that is actually hot', () =>
 });
 
 test('the cooldown estimate only counts down, though the machine reports whole degrees', () => {
-    for (const tau of [15, 32, 45, 70]) {
-        const end = tau * Math.log(138 / 35);
+    for (const tau of [15, 32, 45, 57, 70]) {
+        const end = tau * Math.log(128 / 25);
         let samples = [];
         let left = COOLDOWN_MAX_MINUTES;
         for (let second = 0; second < end * 60; second += 1) {
             const now = second * 1000;
             const minute = second / 60;
-            samples = addCooldownSample(samples, Math.round(25 + 138 * Math.exp(-minute / tau)), now);
+            samples = addCooldownSample(samples, Math.round(35 + 128 * Math.exp(-minute / tau)), now);
             const next = cooldownMinutesLeft(samples, now, left);
             assert.ok(next <= left, `rose from ${left} to ${next}`);
             left = next;
