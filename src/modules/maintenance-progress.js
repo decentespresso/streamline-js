@@ -227,7 +227,7 @@ export function isProcedureActive(procedureState) {
 export const DESCALE_STEAM_MAX_C = 60;
 
 /** How long to wait for the steam boiler to fall before giving up on a descale. */
-export const STEAM_COOLDOWN_TIMEOUT_MS = 90 * 60 * 1000;
+export const STEAM_COOLDOWN_TIMEOUT_MS = 150 * 60 * 1000;
 
 /**
  * Whether the steam boiler is cool enough to descale.
@@ -241,26 +241,32 @@ export function steamCoolEnoughToDescale(steamTemperature) {
         || steamTemperature <= DESCALE_STEAM_MAX_C;
 }
 
+export const COOLDOWN_MAX_MINUTES = 90;
 const COOLDOWN_AMBIENT_C = 25;
-const COOLDOWN_WINDOW_MS = 5 * 60 * 1000;
-const COOLDOWN_MIN_SPAN_MS = 60 * 1000;
-const COOLDOWN_MIN_DROP_C = 2;
+const COOLDOWN_WINDOW_MS = 10 * 60 * 1000;
+const COOLDOWN_MIN_SPAN_MS = 2 * 60 * 1000;
+const COOLDOWN_MIN_DROP_C = 3;
 
+/**
+ * The machine reports whole degrees, so only the moment a new low appears says
+ * how fast it is cooling. Repeats in between are dropped.
+ */
 export function addCooldownSample(samples, temperature, now) {
+    if (samples.length && temperature >= samples[samples.length - 1].temperature) return samples;
     return [...samples.filter(sample => now - sample.at <= COOLDOWN_WINDOW_MS), { temperature, at: now }];
 }
 
-/** Minutes until the boiler is cool enough, fitted to its recent fall, or null while that is unknown. */
-export function cooldownMinutesLeft(samples) {
+/** Minutes until the boiler is cool enough, fitted to its recent fall. Never more than `previous`. */
+export function cooldownMinutesLeft(samples, now, previous = COOLDOWN_MAX_MINUTES) {
+    if (samples.length < 2) return previous;
     const first = samples[0];
     const last = samples[samples.length - 1];
-    if (!last) return null;
-    if (last.temperature <= DESCALE_STEAM_MAX_C) return 0;
     const span = last.at - first.at;
-    if (span < COOLDOWN_MIN_SPAN_MS || first.temperature - last.temperature < COOLDOWN_MIN_DROP_C) return null;
+    if (span < COOLDOWN_MIN_SPAN_MS || first.temperature - last.temperature < COOLDOWN_MIN_DROP_C) return previous;
     const above = temperature => temperature - COOLDOWN_AMBIENT_C;
     const rate = Math.log(above(first.temperature) / above(last.temperature)) / span;
-    return Math.ceil(Math.log(above(last.temperature) / above(DESCALE_STEAM_MAX_C)) / rate / 60000);
+    const left = Math.log(above(last.temperature) / above(DESCALE_STEAM_MAX_C)) / rate - (now - last.at);
+    return Math.min(previous, Math.max(1, Math.ceil(left / 60000)));
 }
 
 /** How long to give the machine to leave `sleeping` before starting anyway. */

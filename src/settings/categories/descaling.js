@@ -12,6 +12,7 @@ import { logger } from '../../modules/logger.js';
 import {
     addCooldownSample,
     advanceProcedureState,
+    COOLDOWN_MAX_MINUTES,
     cooldownMinutesLeft,
     DESCALE_STEAM_MAX_C,
     DESCALING_PROCEDURE,
@@ -32,7 +33,6 @@ const MAX_CYCLES = 3;
 const TICK_MS = 1000;
 const GUIDE_URL = 'https://decentespresso.com/docs/de1_descaling_instructions';
 
-const COOLDOWN_MAX_MINUTES = 60;
 const CYCLE_MINUTES = 6;
 
 const KEEP_OPEN = 'Do not power off the machine and leave this page until it finishes.';
@@ -143,6 +143,7 @@ export function mountDescaling(container) {
     let solutionInside = false;
     let procedureState = initialProcedureState();
     let samples = [];
+    let minutesLeft = COOLDOWN_MAX_MINUTES;
     let since = null;
     let stopping = false;
     let steamSwitchedOff = null;
@@ -154,7 +155,6 @@ export function mountDescaling(container) {
     const toastError = (key, detail = '') => ui.showToast(getTranslation(key) + detail, 5000, 'error');
 
     const liveValues = () => {
-        const minutes = cooldownMinutesLeft(samples);
         const temperature = steamTemperature();
         const unit = getTranslation('min');
         const elapsed = since === null ? '--' : formatElapsed(Date.now() - since);
@@ -167,7 +167,7 @@ export function mountDescaling(container) {
             cycles: `${cycles} / ${MAX_CYCLES}`,
             temperature: `${temperature === null ? '--' : formatTemp(temperature, 0)} \u2192 ${formatTemp(DESCALE_STEAM_MAX_C, 0)}`,
             elapsed,
-            left: minutes === null ? cooldownMax : `~${minutes} ${unit}`,
+            left: minutesLeft === COOLDOWN_MAX_MINUTES ? cooldownMax : `~${minutesLeft} ${unit}`,
             stage: getTranslation(procedureState.stale
                 ? 'Lost contact with the machine. Reconnecting...'
                 : DESCALING_PROCEDURE.milestones[Math.max(procedureState.milestone, 0)]),
@@ -190,7 +190,10 @@ export function mountDescaling(container) {
 
     const enter = next => {
         phase = next;
-        if (next === 'cooling') samples = [];
+        if (next === 'cooling') {
+            samples = [];
+            minutesLeft = COOLDOWN_MAX_MINUTES;
+        }
         if (next === 'cooling' || next === 'running') since = Date.now();
         if (next === 'starting') since = null;
         render();
@@ -296,6 +299,7 @@ export function mountDescaling(container) {
             backToPrepare();
         } else if (phase === 'cooling' && snapshot) {
             samples = addCooldownSample(samples, steamTemperature(), Date.now());
+            minutesLeft = cooldownMinutesLeft(samples, Date.now(), minutesLeft);
             if (steamCoolEnoughToDescale(steamTemperature())) {
                 enter(solutionInside ? 'between' : 'prepare');
             } else if (Date.now() - since > STEAM_COOLDOWN_TIMEOUT_MS) {

@@ -21,6 +21,7 @@ import {
     steamCoolEnoughToDescale,
     addCooldownSample,
     cooldownMinutesLeft,
+    COOLDOWN_MAX_MINUTES,
 } from '../src/modules/maintenance-progress.js';
 
 const TICK = 1000;
@@ -276,19 +277,32 @@ test('the steam cooldown gate blocks only a reading that is actually hot', () =>
     assert.equal(steamCoolEnoughToDescale(NaN), true);
 });
 
-test('the cooldown estimate follows the recent fall and stays unknown until there is one', () => {
-    const minute = 60000;
-    const boiler = minutes => 25 + 135 * Math.exp(-minutes / 40);
-    let samples = [];
-    assert.equal(cooldownMinutesLeft(samples), null);
-    samples = addCooldownSample(samples, boiler(0), 0);
-    assert.equal(cooldownMinutesLeft(samples), null);
-    for (let m = 1; m <= 10; m += 1) samples = addCooldownSample(samples, boiler(m), m * minute);
-    assert.equal(samples[0].at, 5 * minute, 'old samples are dropped');
-    const actual = 40 * Math.log(135 / 35) - 10;
-    assert.ok(Math.abs(cooldownMinutesLeft(samples) - actual) <= 1);
-    assert.equal(cooldownMinutesLeft([{ temperature: 150, at: 0 }, { temperature: 150, at: 2 * minute }]), null);
-    assert.equal(cooldownMinutesLeft([{ temperature: 59, at: 0 }]), 0);
+test('the cooldown estimate only counts down, though the machine reports whole degrees', () => {
+    for (const tau of [15, 32, 45, 70]) {
+        const end = tau * Math.log(138 / 35);
+        let samples = [];
+        let left = COOLDOWN_MAX_MINUTES;
+        for (let second = 0; second < end * 60; second += 1) {
+            const now = second * 1000;
+            const minute = second / 60;
+            samples = addCooldownSample(samples, Math.round(25 + 138 * Math.exp(-minute / tau)), now);
+            const next = cooldownMinutesLeft(samples, now, left);
+            assert.ok(next <= left, `rose from ${left} to ${next}`);
+            left = next;
+            if (minute > 6 && end - minute < COOLDOWN_MAX_MINUTES - 8) {
+                assert.ok(Math.abs(left - (end - minute)) <= 6, `tau ${tau}, minute ${minute}: said ${left}, was ${end - minute}`);
+            }
+        }
+        assert.ok(left <= 3);
+    }
+});
+
+test('the cooldown estimate stays at the maximum until the fall is measurable', () => {
+    assert.equal(cooldownMinutesLeft([], 0), COOLDOWN_MAX_MINUTES);
+    const flat = addCooldownSample(addCooldownSample([], 150, 0), 150, 600000);
+    assert.equal(cooldownMinutesLeft(flat, 600000), COOLDOWN_MAX_MINUTES);
+    const slow = [{ temperature: 160, at: 0 }, { temperature: 157, at: 300000 }];
+    assert.equal(cooldownMinutesLeft(slow, 300000), COOLDOWN_MAX_MINUTES, 'never three digits');
 });
 
 test('a descale that runs out of water is interrupted, not finished', () => {
