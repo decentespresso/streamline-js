@@ -1,4 +1,5 @@
 import { autoSteamSelectionSettings } from './auto-steam-flow.js';
+import { isSteamOff, steamOffPatch } from './steam-mode.js';
 
 export const AUTO_STEAM_SESSION_KEY = 'streamline.autoSteamSession';
 export const AUTO_STEAM_PITCHERS = ['small', 'medium', 'large', 'auto'];
@@ -104,12 +105,15 @@ export function createAutoSteamSession({ saved = {}, getContext, getRestoreConte
         publish();
         return status;
     }
-    async function restoreManual() {
+    async function restoreManual(current) {
         if (!manual || !Number.isFinite(manual.duration) || !Number.isFinite(manual.flow) || !Number.isFinite(manual.targetTemperature)) {
             throw new Error('Manual steam settings are unavailable. Restore them in Settings.');
         }
-        await write(manual);
-        applied = { workflowPatch: { steamSettings: manual } };
+        const heater = current.workflow?.steamSettings?.targetTemperature;
+        const switchedOffDuringAuto = Number.isFinite(heater) && isSteamOff(heater);
+        const restored = switchedOffDuringAuto ? { ...manual, ...steamOffPatch() } : manual;
+        await write(restored);
+        applied = { workflowPatch: { steamSettings: restored } };
         active = false; manual = null; ready = false; used = false; needsReset = false; offConfirmed = false;
     }
     function resetInBackground() {
@@ -124,7 +128,7 @@ export function createAutoSteamSession({ saved = {}, getContext, getRestoreConte
                     state = typeof current.machine?.state === 'object' ? current.machine.state.state : current.machine?.state;
                     if (state !== 'idle' || current.calibrationActive) return;
                     needsReset = false;
-                    if (disabled) await restoreManual();
+                    if (disabled) await restoreManual(current);
                     else await off(current);
                     completed = true;
                 });
@@ -136,9 +140,9 @@ export function createAutoSteamSession({ saved = {}, getContext, getRestoreConte
     async function leave() {
         if (!active) return;
         return run(async () => {
-            await context();
+            const current = await context();
             cancellation++;
-            await restoreManual();
+            await restoreManual(current);
         });
     }
     return {

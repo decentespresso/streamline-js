@@ -21,7 +21,7 @@
 
 import { currentMachineState, getWorkflow, setMachineSteamTemp } from './api.js';
 import { logger } from './logger.js';
-import { ECO_STEAM_DELAY_MS, ECO_STEAM_TEMP, STEAM_ENABLED_MIN_TEMP, shouldEnterEcoSteam } from './steam-mode.js';
+import { ECO_STEAM_DELAY_MS, ECO_STEAM_TEMP, isSteamOff, shouldEnterEcoSteam } from './steam-mode.js';
 
 const STORAGE_KEY = 'streamline.ecoSteam';
 
@@ -113,9 +113,20 @@ async function exitEco() {
     }
 }
 
-async function restoreConfiguredTemp() {
+async function configuredSteamTemp() {
     const temp = (await getWorkflow())?.steamSettings?.targetTemperature;
-    // Steam switched off while we were parked: the workflow already says "off"
-    // and Decaid will have written it, so there is nothing to restore.
-    if (typeof temp === 'number' && temp >= STEAM_ENABLED_MIN_TEMP) await setMachineSteamTemp(temp);
+    if (typeof temp !== 'number') return null;
+    return isSteamOff(temp) ? 0 : temp;
+}
+
+// The tap that wakes us can also be the one switching steam off, and our write
+// can land after that one. Re-read after each write until the two agree.
+async function restoreConfiguredTemp() {
+    let sent = null;
+    let configured = await configuredSteamTemp();
+    while (configured !== null && configured !== sent) {
+        await setMachineSteamTemp(configured);
+        sent = configured;
+        configured = await configuredSteamTemp();
+    }
 }

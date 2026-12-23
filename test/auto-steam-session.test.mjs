@@ -40,7 +40,7 @@ function harness(saved = null, initialHeater = 150, rememberedHeater = null) {
         persist: value => { stored = structuredClone(value); },
         onChange: () => {},
     });
-    return { session, writes, workflow: () => structuredClone(workflow), status: value => { status = value; }, stored: () => stored, machine: value => { machine = value; return session.observeMachine(value); }, fail: () => fail = true };
+    return { session, writes, workflow: () => structuredClone(workflow), switchSteamOff: () => { Object.assign(workflow.steamSettings, { targetTemperature: 0, duration: 0 }); }, status: value => { status = value; }, stored: () => stored, machine: value => { machine = value; return session.observeMachine(value); }, fail: () => fail = true };
 }
 
 test('Auto enters Off at calibration flow, remembers manual settings and restores them on exit', async () => {
@@ -53,6 +53,17 @@ test('Auto enters Off at calibration flow, remembers manual settings and restore
     assert.deepEqual(h.writes.at(-1), { duration: 45, flow: 0.6, targetTemperature: 150, stopAtTemperature: 0 });
     assert.equal(h.stored().active, false);
 });
+
+for (const exit of ['leave', 'disable']) {
+    test(`steam switched off during Auto stays off after ${exit}`, async () => {
+        const h = harness();
+        await h.session.enter();
+        h.switchSteamOff();
+        await h.session[exit]();
+        assert.deepEqual(h.writes.at(-1), { duration: 0, flow: 0.6, targetTemperature: 0, stopAtTemperature: 0 });
+        assert.equal(h.stored().active, false);
+    });
+}
 
 const multiStatus = () => ({ apiVersion: 5, ready: true, availablePitchers: ['small', 'medium'],
     settings: {},
@@ -350,7 +361,7 @@ test('a pending Off reset survives rapid navigation and coalesces further reques
 });
 
 test('plugin loss restores manual settings without calling the missing plugin', async () => {
-    let steam = { duration: 0, flow: 0.8, targetTemperature: 0, stopAtTemperature: 0 };
+    let steam = { duration: 0, flow: 0.8, targetTemperature: 150, stopAtTemperature: 0 };
     const writes = [];
     const session = createAutoSteamSession({
         saved: { active: true, pitcher: 'small', manual: { duration: 45, flow: 0.6, targetTemperature: 150, stopAtTemperature: 0 } },

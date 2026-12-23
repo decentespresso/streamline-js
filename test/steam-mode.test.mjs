@@ -14,6 +14,7 @@ import {
     steamOffPatch,
     steamOnPatch,
     steamDurationIntent,
+    shotSettingsWithSteamOff,
     steamDurationResyncable,
     steamDurationWrite,
     DEFAULT_STEAM_DURATION_S,
@@ -232,6 +233,47 @@ test('steamDurationResyncable: the off state is not drift, an absent field is', 
     assert.equal(steamDurationResyncable(0.5), false);
     assert.equal(steamDurationResyncable(undefined), true, 'an absent field is filled from the remembered value');
     assert.equal(steamDurationResyncable(null), true);
+});
+
+test('shotSettingsWithSteamOff: a Bengle reporting 1 s with the heater off is off', () => {
+    const off = shotSettingsWithSteamOff({ targetSteamTemp: 0, targetSteamDuration: 1, targetHotWaterTemp: 60 });
+    assert.deepEqual(off, { targetSteamTemp: 0, targetSteamDuration: 0, targetHotWaterTemp: 60 });
+    assert.equal(steamDurationResyncable(off.targetSteamDuration), false, 'so it is never remembered as the steam time');
+
+    const on = { targetSteamTemp: 150, targetSteamDuration: 1 };
+    assert.equal(shotSettingsWithSteamOff(on), on, 'a real 1 s survives while the heater is on');
+    const partial = { targetSteamDuration: 30 };
+    assert.equal(shotSettingsWithSteamOff(partial), partial, 'no temperature in the frame says nothing about the heater');
+});
+
+function ecoRestore({ workflowTemps }) {
+    const source = readFileSync(new URL('../src/modules/eco-steam.js', import.meta.url), 'utf8');
+    const body = source.slice(source.indexOf('async function configuredSteamTemp'));
+    const sent = [];
+    let reads = 0;
+    const restore = new Function('getWorkflow', 'setMachineSteamTemp', 'isSteamOff', `${body}\nreturn restoreConfiguredTemp;`)(
+        async () => ({ steamSettings: { targetTemperature: workflowTemps[Math.min(reads++, workflowTemps.length - 1)] } }),
+        async temp => { sent.push(temp); },
+        isSteamOff);
+    return { restore, sent };
+}
+
+test('eco steam restores the configured temperature once', async () => {
+    const { restore, sent } = ecoRestore({ workflowTemps: [150] });
+    await restore();
+    assert.deepEqual(sent, [150]);
+});
+
+test('eco steam follows a switch-off that lands during its restore', async () => {
+    const { restore, sent } = ecoRestore({ workflowTemps: [150, 0] });
+    await restore();
+    assert.deepEqual(sent, [150, 0]);
+});
+
+test('eco steam unparks to off when steam was switched off meanwhile', async () => {
+    const { restore, sent } = ecoRestore({ workflowTemps: [0] });
+    await restore();
+    assert.deepEqual(sent, [0]);
 });
 
 test('steamOnPatch: flow is left alone unless the machine has none to use', () => {

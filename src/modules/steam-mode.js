@@ -177,6 +177,17 @@ export function isSteamOff(targetTemperature) {
     return !(typeof targetTemperature === 'number' && targetTemperature >= STEAM_ENABLED_MIN_TEMP);
 }
 
+/**
+ * A Bengle reports a steam duration of 1 for the 0 the off state wrote, so with
+ * the heater off the frame's duration is not a steam time.
+ *
+ * @param {object} frame  a shot-settings frame
+ */
+export function shotSettingsWithSteamOff(frame) {
+    if (num(frame?.targetSteamTemp) === null || !isSteamOff(frame.targetSteamTemp)) return frame;
+    return { ...frame, targetSteamDuration: 0 };
+}
+
 /** The workflow patch that switches the heater off. */
 export function steamOffPatch() {
     return { targetTemperature: 0, duration: 0 };

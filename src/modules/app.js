@@ -24,7 +24,7 @@ import { createMachineLinkWatcher, machineFromDevicesPayload } from './machine-l
 import { resolveProfileKeyByTitle } from './active-profile.js';
 import { setMachineModel, isBengleMachine, setRefillKitPresent, isRefillKitPresent } from './machine.js';
 import { classifyStopReason, canonicalStopReason, STOP_TARGET_WEIGHT, STOP_TARGET_VOLUME, STOP_PROFILE_ENDED } from './stop-reason.js';
-import { resolveMilkProbePresence, MILK_PROBE_ABSENT_AFTER_MS, selectMilkProbeSensorId, steamDurationResyncable } from './steam-mode.js';
+import { resolveMilkProbePresence, MILK_PROBE_ABSENT_AFTER_MS, selectMilkProbeSensorId, shotSettingsWithSteamOff, steamDurationResyncable } from './steam-mode.js';
 import { readTimeToReadyFrame, heatingSecondsLeft } from './heating-countdown.js';
 import { workflowTileValues, tilesToPaint, profileChanged, WORKFLOW_EDIT_GUARD_MS } from './workflow-watch.js';
 import { cupWarmerIsOn, resolveCupWarmerTarget, resolvePrewarm, getCupWarmerState, refreshCupWarmerState, writeCupWarmerState, invalidateCupWarmerState, onCupWarmerStateChange, CUP_WARMER_TARGET_KEY } from './cup-warmer.js';
@@ -1622,7 +1622,8 @@ function resyncDriftedShotSettings(data) {
     }
 }
 
-async function handleShotSettingsData(data) {
+async function handleShotSettingsData(frame) {
+    const data = shotSettingsWithSteamOff(frame);
     updateShotSettingsCache(data);
     ui.updateHotWaterDisplay(data);
 
