@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Derek</title>
+    <style>
+        :root { --ink: #1d2430; --muted: #5d6676; --line: #d9dde4; --bubble: #ebedf0; --blue: #385a92; --pressure: #00966c; --flow: #347ed9; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #fff; color: var(--ink); font: 17px/1.5 Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+        main { max-width: 860px; margin: 0 auto; padding: 28px 24px 56px; }
+        header { display: flex; align-items: center; gap: 14px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+        header h1 { margin: 0; font-size: 28px; }
+        .avatar { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+        .totals { font-size: 21px; font-weight: 700; margin: 22px 0 10px; }
+        .legend { display: flex; gap: 24px; color: var(--muted); font-size: 15px; }
+        .legend span::before { content: ''; display: inline-block; width: 28px; margin: 0 8px 4px 0; border-bottom: 4px solid; }
+        .legend .pressure::before { border-color: var(--pressure); }
+        .legend .flow::before { border-color: var(--flow); }
+        svg { display: block; width: 100%; height: auto; margin: 6px 0 18px; }
+        svg text { font-size: 12px; fill: var(--muted); }
+        .step { padding: 16px 0; border-top: 1px solid var(--line); break-inside: avoid; }
+        .step-heading { display: flex; justify-content: space-between; gap: 16px; font-weight: 700; font-size: 19px; }
+        .step-heading span { font-weight: 500; font-size: 15px; color: var(--muted); }
+        .readings { display: flex; flex-wrap: wrap; gap: 2px 18px; color: var(--muted); font-size: 15px; margin-top: 4px; }
+        .derek { display: flex; align-items: flex-start; gap: 12px; margin-top: 14px; }
+        .derek .avatar { width: 36px; height: 36px; margin-top: 6px; }
+        .bubble { flex: 1; min-width: 0; padding: 12px 18px; border-radius: 16px; background: var(--bubble); overflow-wrap: anywhere; }
+        .bubble p { margin: 0 0 10px; } .bubble p:last-child { margin-bottom: 0; }
+        .bubble ul { margin: 0 0 10px 22px; padding: 0; }
+        .ref { color: var(--muted); font-size: 14px; }
+        .bubble strong.suggestion { display: block; margin-top: 8px; }
+        .bubble .next { margin-top: 12px; padding: 8px 14px; border-left: 5px solid var(--blue); border-radius: 0 10px 10px 0; background: #fff; }
+        .sources { margin: 8px 0 24px; color: var(--muted); font-size: 14px; }
+        .sources h2 { font-size: 15px; margin: 0 0 4px; }
+        .bubble .sources { margin: 12px 0 0; padding-top: 8px; border-top: 1px solid var(--line); }
+        .sources p { margin: 2px 0; overflow-wrap: anywhere; }
+        .sources a { color: inherit; }
+        .chat { border-top: 1px solid var(--line); padding-top: 8px; }
+        .you { margin: 18px 0 0 auto; max-width: 80%; width: fit-content; padding: 10px 18px; border-radius: 16px; background: var(--blue); color: #fff; overflow-wrap: anywhere; break-inside: avoid; }
+        .chat .derek { break-inside: avoid; }
+        .empty { color: var(--muted); margin-top: 40px; }
+        header h1 { flex: 1; }
+        .actions { display: flex; align-items: center; gap: 12px; }
+        .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; color: var(--blue); background: none; border: 2px solid var(--blue); border-radius: 12px; cursor: pointer; }
+        .icon-button svg { width: 24px; height: 24px; margin: 0; }
+        .icon-button:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+        .phone { position: relative; }
+        .phone button { font: inherit; font-weight: 600; font-size: 16px; color: var(--blue); background: none; border: 2px solid var(--blue); border-radius: 12px; padding: 10px 20px; min-height: 48px; cursor: pointer; }
+        .phone button:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+        .phone-panel { position: absolute; right: 0; top: calc(100% + 10px); z-index: 1; width: 300px; padding: 18px; background: #fff; border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 8px 28px rgba(29,36,48,.18); text-align: center; }
+        .phone-panel svg { width: 240px; height: 240px; margin: 0 auto 10px; }
+        .phone-panel p { margin: 0; font-size: 15px; color: var(--muted); }
+        @media print {
+            .actions { display: none; }
+            body { font-size: 12pt; }
+            main { max-width: none; padding: 0; }
+            .bubble, .you, .bubble .next { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <header><img class="avatar" src="ui/derek.webp" alt=""><h1>Derek</h1><div class="actions"></div></header>
+    <div id="content"></div>
+</main>
+<script src="vendor/qrcodegen.js"></script>
+<script type="module">
+import { readConversation, renderMarkdown, isConversationId, conversationStoreUrl } from './modules/derek-stream.js';
+
+const SVG = 'http://www.w3.org/2000/svg';
+const content = document.getElementById('content');
+const text = value => typeof value === 'string' ? value : '';
+
+function add(parent, tag, className, value) {
+    const node = parent.appendChild(document.createElement(tag));
+    if (className) node.className = className;
+    if (value != null) node.textContent = value;
+    return node;
+}
+
+function derekBubble(parent) {
+    const row = add(parent, 'div', 'derek');
+    const avatar = add(row, 'img', 'avatar');
+    avatar.src = 'ui/derek.webp';
+    avatar.alt = 'Derek';
+    return add(row, 'div', 'bubble');
+}
+
+function svgNode(parent, tag, attributes) {
+    const node = parent.appendChild(document.createElementNS(SVG, tag));
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    return node;
+}
+
+function chart(points) {
+    const rows = Array.isArray(points) ? points.filter(p => Array.isArray(p) && Number.isFinite(p[0])) : [];
+    if (rows.length < 2) return;
+    const width = 800, height = 280, left = 34, right = 10, top = 10, bottom = 26;
+    const maxT = Math.max(...rows.map(p => p[0])) || 1;
+    const maxY = Math.max(2, Math.ceil(Math.max(...rows.flatMap(p => [p[1], p[2]]).filter(Number.isFinite)) / 2) * 2);
+    const x = t => left + t / maxT * (width - left - right);
+    const y = v => top + (1 - v / maxY) * (height - top - bottom);
+    const svg = svgNode(content, 'svg', { viewBox: `0 0 ${width} ${height}`, role: 'img' });
+    for (let v = 0; v <= maxY; v += 2) {
+        svgNode(svg, 'line', { x1: left, x2: width - right, y1: y(v), y2: y(v), stroke: '#e3e6eb' });
+        svgNode(svg, 'text', { x: left - 8, y: y(v) + 4, 'text-anchor': 'end' }).textContent = v;
+    }
+    const step = maxT > 40 ? 10 : 5;
+    for (let t = 0; t <= maxT; t += step) {
+        svgNode(svg, 'text', { x: x(t), y: height - 6, 'text-anchor': 'middle' }).textContent = t + 's';
+    }
+    for (const [index, color] of [[1, '#00966c'], [2, '#347ed9']]) {
+        const line = rows.filter(p => Number.isFinite(p[index])).map(p => `${x(p[0]).toFixed(1)},${y(p[index]).toFixed(1)}`);
+        svgNode(svg, 'polyline', { points: line.join(' '), fill: 'none', stroke: color, 'stroke-width': 3, 'stroke-linejoin': 'round' });
+    }
+}
+
+function sourceList(parent, sources, label) {
+    if (!Array.isArray(sources) || !sources.length) return;
+    const box = add(parent, 'section', 'sources');
+    add(box, 'h2', '', text(label));
+    for (const source of sources) {
+        const line = add(box, 'p');
+        if (/^https:\/\//.test(text(source.url))) {
+            const link = add(line, 'a', '', text(source.text));
+            link.href = source.url;
+            link.rel = 'noopener noreferrer';
+        } else {
+            line.textContent = text(source.text);
+        }
+    }
+}
+
+function render(conversation) {
+    if (conversation.totals) add(content, 'p', 'totals', text(conversation.totals));
+    if (conversation.legend) {
+        const legend = add(content, 'div', 'legend');
+        add(legend, 'span', 'pressure', text(conversation.legend.pressure));
+        add(legend, 'span', 'flow', text(conversation.legend.flow));
+    }
+    chart(conversation.points);
+    for (const step of Array.isArray(conversation.steps) ? conversation.steps : []) {
+        const row = add(content, 'section', 'step');
+        const heading = add(row, 'div', 'step-heading');
+        add(heading, 'div', '', text(step.title));
+        if (step.mode) add(heading, 'span', '', text(step.mode));
+        const readings = add(row, 'div', 'readings');
+        for (const reading of Array.isArray(step.readings) ? step.readings : []) add(readings, 'span', '', text(reading));
+        for (const note of Array.isArray(step.notes) ? step.notes : []) {
+            const bubble = derekBubble(row);
+            const body = add(bubble, 'span', '', text(note.text));
+            if (note.refs) add(body, 'span', 'ref', ' ' + text(note.refs));
+            if (note.suggestion) add(bubble, 'strong', note.next ? 'suggestion next' : 'suggestion', text(note.suggestion));
+        }
+    }
+    sourceList(content, conversation.sources, conversation.sourcesLabel);
+    const messages = Array.isArray(conversation.messages) ? conversation.messages : [];
+    if (messages.length) {
+        const chat = add(content, 'section', 'chat');
+        for (const message of messages) {
+            if (message.from === 'you') add(chat, 'div', 'you', text(message.text));
+            else {
+                const bubble = derekBubble(chat);
+                renderMarkdown(add(bubble, 'div'), text(message.text));
+                sourceList(bubble, message.sources, conversation.sourcesLabel);
+            }
+        }
+    }
+}
+
+const actions = document.querySelector('.actions');
+
+function downloadButton(label) {
+    const button = add(actions, 'button', 'icon-button');
+    button.type = 'button';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    const icon = svgNode(button, 'svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', fill: 'none', stroke: 'currentColor',
+        'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+    svgNode(icon, 'path', { d: 'M12 4v11M7 10l5 5 5-5M5 20h14' });
+    button.addEventListener('click', () => window.print());
+}
+
+function phoneCode(phone) {
+    if (!phone || !window.qrcodegen || ['localhost', '127.0.0.1'].includes(location.hostname)) return;
+    const box = actions.appendChild(document.createElement('div'));
+    box.className = 'phone';
+    const button = add(box, 'button', '', text(phone.button));
+    button.type = 'button';
+    const panel = add(box, 'div', 'phone-panel');
+    panel.hidden = true;
+    const qr = qrcodegen.QrCode.encodeText(location.href, qrcodegen.QrCode.Ecc.MEDIUM);
+    const quiet = 4, size = qr.size + quiet * 2;
+    const svg = svgNode(panel, 'svg', { viewBox: `0 0 ${size} ${size}`, 'shape-rendering': 'crispEdges' });
+    svgNode(svg, 'rect', { width: size, height: size, fill: '#fff' });
+    let path = '';
+    for (let y = 0; y < qr.size; y++) {
+        for (let x = 0; x < qr.size; x++) if (qr.getModule(x, y)) path += `M${x + quiet} ${y + quiet}h1v1h-1z`;
+    }
+    svgNode(svg, 'path', { d: path, fill: '#000' });
+    add(panel, 'p', '', text(phone.hint));
+    button.addEventListener('click', () => {
+        panel.hidden = !panel.hidden;
+        button.setAttribute('aria-expanded', String(!panel.hidden));
+    });
+    button.setAttribute('aria-expanded', 'false');
+}
+
+async function load() {
+    const id = new URLSearchParams(location.search).get('id');
+    if (isConversationId(id)) {
+        try {
+            const response = await fetch(conversationStoreUrl(location.hostname, id));
+            if (response.ok) return { conversation: await response.json(), saved: true };
+        } catch (error) {
+            console.warn('Derek conversation could not be loaded', error);
+        }
+        return { conversation: null };
+    }
+    return { conversation: readConversation(location.hash) };
+}
+
+load().then(({ conversation, saved }) => {
+    if (conversation && typeof conversation === 'object') {
+        render(conversation);
+        document.title = `Derek ${new Date().toISOString().slice(0, 10)}`;
+        downloadButton(text(conversation.download) || 'Download');
+        if (saved) phoneCode(conversation.phone);
+    } else {
+        add(content, 'p', 'empty', 'This link holds no Derek conversation. Open it again from Streamline.');
+    }
+});
+</script>
+</body>
+</html>

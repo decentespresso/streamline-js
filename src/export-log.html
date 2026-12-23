@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Make a log file</title>
+    <style>
+        body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; font: 20px/1.4 system-ui, sans-serif; background: #18191e; color: #e8e8ec; }
+        button { height: 64px; padding: 0 48px; border: 0; border-radius: 64px; background: #415996; color: #fff; font: bold 24px system-ui, sans-serif; }
+        p { margin: 0; padding: 0 24px; text-align: center; overflow-wrap: anywhere; white-space: pre-line; }
+    </style>
+</head>
+<body>
+    <button type="button" id="save">Download</button>
+    <p id="status" role="status"></p>
+    <script type="module">
+        import { downloadLogFiles } from './modules/log-export.js';
+
+        const status = document.getElementById('status');
+        const save = async () => {
+            status.textContent = '…';
+            try {
+                status.textContent = (await downloadLogFiles()).join('\n');
+            } catch (e) {
+                status.textContent = `Failed: ${e.message || e}`;
+            }
+        };
+        document.getElementById('save').addEventListener('click', save);
+        save();
+    </script>
+</body>
+</html>
