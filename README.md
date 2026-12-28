@@ -26,8 +26,8 @@
 15. [Appendix](#15-appendix)
 
 **Building a skin or a plugin?** The REST and WebSocket API reference lives in
-[docs/API.md](docs/API.md). Want a plugin to add a button, a hint, a tile mode or a numpad prompt to the main screen? See
-[docs/plugin-surfaces.md](docs/plugin-surfaces.md). Contributing to this skin? See
+[docs/API.md](docs/API.md). Want a plugin to add a button, a hint, a tile mode or a numpad prompt to the main screen, or
+to show a chosen shot on the chart? See [docs/plugin-surfaces.md](docs/plugin-surfaces.md). Contributing to this skin? See
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ---

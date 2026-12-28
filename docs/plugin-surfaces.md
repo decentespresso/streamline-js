@@ -4,6 +4,15 @@ A Decaid plugin can add small, fixed kinds of UI to the dashboard by answering a
 Streamline renders them in its own style and runs only actions from a fixed list. No plugin JavaScript runs
 in the skin. With no plugin, or the plugin off, the dashboard is unchanged.
 
+Where to look:
+
+- First plugin: [Writing a plugin](#writing-a-plugin), then the [Checklist](#checklist).
+- Every kind of UI and every action: [Kinds](#kinds) and [Actions](#actions).
+- Follow the profile and put a shot on the chart:
+  [Show the last shot of the current profile](#worked-example-show-the-last-shot-of-the-current-profile).
+- Change a value on a tile: [A brew temperature offset](#worked-example-a-brew-temperature-offset).
+- A complete plugin to copy: [`plugins/shot-companion.reaplugin`](../plugins/shot-companion.reaplugin).
+
 Discovery: a loaded plugin with an http endpoint named `skin`. `GET /api/v1/plugins/{id}/skin` returns:
 
 ```json
@@ -49,7 +58,8 @@ that does not validate is dropped, and the rest still shows.
 - **Show a shot.** Send `{"what":"show-shot","shotId":"<id>"}` on your `live` socket to put that shot on the main
   chart and in the shot history panel, as if the user had stepped to it with the arrows; the arrows go on from there.
   Use it when something your plugin follows changes, for example to show the last shot of the bean and profile the
-  user just picked (`GET /api/v1/shots?beanId=...&profileTitle=...&limit=1` finds it):
+  user just picked (`GET /api/v1/shots?beanId=...&profileTitle=...&limit=1` finds it; there is a
+  [worked example](#worked-example-show-the-last-shot-of-the-current-profile)):
   `host.emit('changed', { what: 'show-shot', shotId: shot.id })`. It acts once per message and re-reads nothing, so
   send a separate message if your `skin` answer or the workflow changed too. It is ignored while an espresso runs and
   for a shot Decaid does not have. At most one shot is shown per second; of the messages in between, only the last
@@ -172,6 +182,65 @@ Things a real plugin also has to decide, which the skin cannot do for it:
   `profile`, as the skin's own `updateWorkflow` does (see `src/modules/api.js`).
 - **Restarts.** A plugin that restarts forgets `baseline`. Persist it (`pluginStorage` permission) if the offset must
   survive.
+
+## Worked example: show the last shot of the current profile
+
+A plugin that puts the latest shot of the profile on the chart each time the user switches profile. It draws nothing
+itself: it listens for `workflowUpdated`, asks Decaid for the shot and sends `show-shot` on its `live` socket.
+
+```json
+{ "id": "last-profile-shot.reaplugin", "author": "You", "name": "Last shot of the profile",
+  "description": "Shows the latest shot of a profile when you switch to it.",
+  "version": "1.0.0", "apiVersion": 1, "permissions": ["log", "api", "emit", "events.workflow"], "settings": {},
+  "api": [ { "id": "skin", "type": "http", "data": {} }, { "id": "changed", "type": "websocket", "data": {} } ] }
+```
+
+```js
+function createPlugin(host) {
+  const BASE = 'http://localhost:8080/api/v1';
+  let current = null;
+
+  async function showLastShot(title) {
+    const response = await fetch(`${BASE}/shots?profileTitle=${encodeURIComponent(title)}&limit=1&order=desc`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const shot = (await response.json()).items[0];
+    if (shot && title === current) host.emit('changed', { what: 'show-shot', shotId: shot.id });
+  }
+
+  return {
+    id: 'last-profile-shot.reaplugin', version: '1.0.0',
+    onLoad() {}, onUnload() {},
+    onEvent(event) {
+      if (event.name !== 'workflowUpdated') return;
+      const title = event.payload.profile && event.payload.profile.title;
+      if (!title || title === current) return;
+      const isFirst = current === null;
+      current = title;
+      if (!isFirst) showLastShot(title).catch(error => host.log(`Could not show the last shot: ${error}`));
+    },
+    __httpRequestHandler(request) {
+      const found = request.endpoint === 'skin';
+      return { requestId: request.requestId, status: found ? 200 : 404,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(found
+          ? { version: 1, surfaces: [], live: { endpoint: 'changed' } }
+          : { error: 'not found' }) };
+    },
+  };
+}
+```
+
+- **The first event is only remembered.** Decaid sends the current workflow when the plugin loads, and the user has not
+  switched anything yet.
+- **`title === current` after the fetch** drops an answer that arrives after the user has moved on to another profile.
+- **Match on the bean too** by adding `beanBatchId` from `event.payload.context`, and show again when it changes as
+  well as the profile. For every batch of the bean, use `beanId` instead, from `GET /api/v1/bean-batches/<id>`.
+- **A list of the profile's shots** needs a page of your own: add a `header-button` with an `open` action
+  (see [Actions](#actions)), list `GET /api/v1/shots?profileTitle=...` there, and send `show-shot` for the one tapped.
+
+What a plugin cannot change: the history arrows step through all shots, not only those of the profile, and a profile
+without shots leaves the previous shot on the chart. The filter compares titles, so shots made before a profile was
+renamed are not found.
 
 ## Checklist
 

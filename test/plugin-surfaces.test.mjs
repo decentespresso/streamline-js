@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { STRIP_BAR_MAX, stripLayout, STRIP_COLUMNS, stripReading, stripDotLevel, stripBarFraction, STRIP_MAX_CELLS, scaleDoseWeight, scaleDoseFor, fitOverlaySize, parseNumpadInput, fitNumpadValue, yieldForRatio, doseForRatio, parseSkinAnswer, skinPlugins, callableEndpoint, liveEndpoint, pushWants, createPushCoalescer, RESERVED_ENDPOINTS, MAX_SURFACES,
     nextStepSize, resolveStepSize, formatStepSize, deviceSurfaceUrl, embeddedPageUrl, pickScreensaverPanel, applyPlacements, placementKey, placementOptions, slotOwners } from '../src/modules/plugin-surfaces.js';
 
@@ -1038,4 +1039,36 @@ test('each slot is owned by the first surface placed in it, user placements firs
         'temperature:value': placementKey('b', 'flow'),
         'drink:label': placementKey('a', 'brew'),
     });
+});
+
+test('the "last shot of the current profile" example in the guide works as written (#211)', async () => {
+    const guide = readFileSync(new URL('../docs/plugin-surfaces.md', import.meta.url), 'utf8');
+    const section = guide.split('## Worked example: show the last shot of the current profile')[1].split('\n## ')[0];
+    const manifest = JSON.parse(section.match(/```json\n([\s\S]*?)```/)[1]);
+    const code = section.match(/```js\n([\s\S]*?)```/)[1];
+    const lastShots = { 'A & B': [{ id: 'a1' }], C: [{ id: 'c1' }], Empty: [] };
+    const sent = [], logged = [];
+    const fetch = async url => {
+        const title = new URL(url).searchParams.get('profileTitle');
+        return { ok: title in lastShots, status: 500, json: async () => ({ items: lastShots[title] }) };
+    };
+    const plugin = new Function('fetch', `${code}; return createPlugin;`)(fetch)({
+        emit: (endpoint, body) => sent.push([endpoint, pushWants(body).showShot]), log: line => logged.push(line),
+    });
+    const switchTo = title => plugin.onEvent({ name: 'workflowUpdated', payload: { profile: { title } } });
+    const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    const { live } = parseSkinAnswer(JSON.parse(plugin.__httpRequestHandler({ requestId: 1, endpoint: 'skin' }).body));
+    assert.equal(liveEndpoint(manifest, live), 'changed');
+    assert.equal(plugin.id, manifest.id);
+
+    switchTo('C'); await settle();
+    assert.deepEqual(sent, [], 'loading the plugin moves nothing');
+    switchTo('A & B'); switchTo('A & B'); await settle();
+    assert.deepEqual(sent.splice(0), [['changed', 'a1']]);
+    switchTo('Empty'); await settle();
+    switchTo('A & B'); switchTo('C'); await settle();
+    assert.deepEqual(sent, [['changed', 'c1']], 'only the profile the user ended on');
+    switchTo('Broken'); await settle();
+    assert.equal(logged.length, 1);
 });
