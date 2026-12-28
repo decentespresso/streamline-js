@@ -276,14 +276,40 @@ async function displayShot(index) {
 
 }
 
+const SHOW_SHOT_GAP_MS = 1000;
 let requestedShotId = null;
+let queuedShotId = null;
+let showShotTimer = null;
+let waitingForMainPage = false;
 
-export async function showShotById(id) {
-    requestedShotId = id;
+export function requestShot(id) {
+    if (showShotTimer !== null) {
+        queuedShotId = id;
+        return;
+    }
+    showShotTimer = setTimeout(() => {
+        const next = queuedShotId;
+        showShotTimer = null;
+        queuedShotId = null;
+        if (next !== null) requestShot(next);
+    }, SHOW_SHOT_GAP_MS);
+    showShotById(id).catch(error => logger.warn('Could not show the requested shot:', error));
+}
+
+function cancelRequestedShot() {
+    requestedShotId = null;
+    queuedShotId = null;
+}
+
+async function showShotById(id) {
     if (navLocked) return;
+    requestedShotId = id;
     if (isSubPage()) {
+        if (waitingForMainPage) return;
+        waitingForMainPage = true;
         document.addEventListener('streamline:mainpagevisible', () => {
-            if (requestedShotId === id) showShotById(id).catch(error => logger.warn('Could not show the requested shot:', error));
+            waitingForMainPage = false;
+            if (requestedShotId !== null) showShotById(requestedShotId).catch(error => logger.warn('Could not show the requested shot:', error));
         }, { once: true });
         return;
     }
@@ -666,6 +692,7 @@ export async function initHistory() {
 
     prevBtn.onclick = async () => {
         if (navLocked) return;
+        cancelRequestedShot();
         if (currentShotIndex < shots.length - 1) {
             displayShot(currentShotIndex + 1);
         } else if (historyHasMore) {
@@ -678,6 +705,7 @@ export async function initHistory() {
 
     nextBtn.onclick = () => {
         if (navLocked) return;
+        cancelRequestedShot();
         if (currentShotIndex > 0) {
             displayShot(currentShotIndex - 1);
         }

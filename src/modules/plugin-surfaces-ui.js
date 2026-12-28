@@ -15,7 +15,7 @@ import { parseSkinAnswer, skinPlugins, callableEndpoint, liveEndpoint, pushWants
     nextStepSize, resolveStepSize, formatStepSize, STEPSIZE_MAX, fitNumpadValue, SURFACE_SIZES, SYNC_TILES, scaleDoseFor, pickScreensaverPanel, applyPlacements, placementKey } from './plugin-surfaces.js';
 import { openPluginOverlay, withContext } from './plugin-overlay.js';
 import { isDye2Enabled } from './dye2-enabled.js';
-import { showShotById } from './history.js';
+import { requestShot } from './history.js';
 import { setShotStrip } from './plugin-shot-strip.js';
 import { setMenuEntries, setMenuRunner } from './plugin-menu-items.js';
 import { planTileModes, createCallQueue, tileHasBuiltinOption } from './plugin-modes.js';
@@ -869,7 +869,7 @@ function onPush(data) {
     const { workflow, showShot } = pushWants(data);
     if (showShot) {
         window.app.historyReady()
-            .then(() => showShotById(showShot))
+            .then(() => requestShot(showShot))
             .catch(error => logger.warn('Plugin shot could not be shown:', error));
         return;
     }

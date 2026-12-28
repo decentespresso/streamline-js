@@ -52,9 +52,10 @@ that does not validate is dropped, and the rest still shows.
   user just picked (`GET /api/v1/shots?beanId=...&profileTitle=...&limit=1` finds it):
   `host.emit('changed', { what: 'show-shot', shotId: shot.id })`. It acts once per message and re-reads nothing, so
   send a separate message if your `skin` answer or the workflow changed too. It is ignored while an espresso runs and
-  for a shot Decaid does not have. On another skin page it waits, and the last one sent is shown on return to the
-  dashboard. The next espresso returns to the live chart as usual. A skin older than this message re-reads `skin` and the
-  workflow instead.
+  for a shot Decaid does not have. At most one shot is shown per second; of the messages in between, only the last
+  counts. If the user presses a history arrow while a requested shot is still loading, the user's choice stays. On
+  another skin page it waits, and the last one sent is shown on return to the dashboard. The next espresso returns to
+  the live chart as usual. A skin older than this message re-reads `skin` and the workflow instead.
 - **The Open button in Settings > Extensions.** Add `"settingsOpen"` at the top level of the answer, a whole `open`
   action, to have that button show your `ui` page in a dialog over Settings instead of navigating away from it:
   `{"version":1,"surfaces":[],"settingsOpen":{"type":"open","view":"main","presentation":"overlay","fit":true}}`.

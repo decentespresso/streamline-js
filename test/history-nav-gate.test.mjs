@@ -181,14 +181,15 @@ test('unlocking never drags the user off the shot they are reading', () => {
     assert.deepEqual(h.suspended, [], 'releasing the lock touches no shot selection');
 });
 
-const showShotSource = extract(/export async function showShotById\([\s\S]*?\n\}/, 'showShotById');
+const showShotSource = extract(/const SHOW_SHOT_GAP_MS[\s\S]*?\nasync function showShotById\([\s\S]*?\n\}/, 'showShotById').replace('export ', '');
 
 function showShotHarness({ pages = [], subPage = false, locked = false, status = 200 } = {}) {
-    const env = { subPage, locked, status, shown: [], fetched: [], onMainPage: [] };
-    env.show = new Function('env', 'pages',
+    const env = { subPage, locked, status, shown: [], fetched: [], onMainPage: [], timers: [] };
+    Object.assign(env, new Function('env', 'pages',
         `const API_BASE_URL = '', logger = { warn() {} };
-         let requestedShotId = null, navLocked = env.locked, shots = [{ id: 'new' }], historyHasMore = pages.length > 0;
+         let navLocked = env.locked, shots = [{ id: 'new' }], historyHasMore = pages.length > 0;
          const isSubPage = () => env.subPage;
+         const setTimeout = run => env.timers.push(run);
          const document = { addEventListener: (name, run) => env.onMainPage.push(run) };
          const fetch = async url => { env.fetched.push(url); return { ok: env.status === 200, status: env.status, json: async () => ({ id: url.split('/').pop() }) }; };
          const applyHistoryPage = page => { shots = page.shots; historyHasMore = page.hasMore; };
@@ -198,7 +199,7 @@ function showShotHarness({ pages = [], subPage = false, locked = false, status =
          }, update: shot => shots.some(s => s.id === shot.id) ? shots : [...shots, shot] };
          const displayShot = async index => { env.shown.push([index, shots[index].id]); };
          ${showShotSource}
-         return showShotById;`)(env, pages);
+         return { show: showShotById, request: requestShot, cancel: cancelRequestedShot };`)(env, pages));
     return env;
 }
 
@@ -231,4 +232,39 @@ test('on another page only the latest requested shot is shown, on return to the 
     env.onMainPage.forEach(run => run());
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.deepEqual(env.shown, [[2, 'c']]);
+});
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+test('a burst of requested shots shows the first and then only the last (#211)', async () => {
+    const env = showShotHarness({ pages: [['b', 'c', 'd']] });
+    ['b', 'c', 'd'].forEach(env.request);
+    await settle();
+    assert.deepEqual(env.shown.map(([, id]) => id), ['b']);
+    env.timers.shift()();
+    await settle();
+    assert.deepEqual(env.shown.map(([, id]) => id), ['b', 'd']);
+    env.timers.shift()();
+    await settle();
+    assert.equal(env.shown.length, 2);
+    assert.equal(env.timers.length, 0);
+});
+
+test('an arrow press drops the shot still loading and the one queued behind it (#211)', async () => {
+    const env = showShotHarness({ pages: [['b', 'c']] });
+    env.request('b');
+    env.request('c');
+    env.cancel();
+    env.timers.shift()();
+    await settle();
+    assert.deepEqual(env.shown, []);
+    for (const button of ['prevBtn', 'nextBtn']) {
+        assert.match(historySource, new RegExp(`${button}\\.onclick = [^{]*\\{\\s*if \\(navLocked\\) return;\\s*cancelRequestedShot\\(\\);`));
+    }
+});
+
+test('requests made on another page wait behind a single listener (#211)', async () => {
+    const env = showShotHarness({ subPage: true });
+    for (let i = 0; i < 5; i += 1) await env.show('new');
+    assert.equal(env.onMainPage.length, 1);
 });
