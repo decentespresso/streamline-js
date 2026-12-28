@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { HISTORY_NAV_BLOCKING_STATES, historyNavBlocked } from '../src/modules/history-nav-gate.js';
+import { HISTORY_NAV_BLOCKING_STATES, historyNavBlocked, neighbourInList } from '../src/modules/history-nav-gate.js';
 
 test('only espresso locks the shot-history arrows', () => {
     assert.deepEqual(HISTORY_NAV_BLOCKING_STATES, ['espresso']);
@@ -32,6 +32,8 @@ const labelSource = extract(/export function setHistoryLabel\([\s\S]*?\n\}/, 'se
 const paintSource = extract(/function paintNavLock\(\)[\s\S]*?\n\}/, 'paintNavLock');
 const endReviewSource = extract(/export function endHistoryReview\([\s\S]*?\n\}/, 'endHistoryReview');
 const updateSource = extract(/export function updateHistoryNavLock\([\s\S]*?\n\}/, 'updateHistoryNavLock');
+const positionSource = extract(/function paintHistoryPosition\(\)[\s\S]*?\n\}/, 'paintHistoryPosition');
+const dropListSource = extract(/function dropShotList\(\)[\s\S]*?\n\}/, 'dropShotList');
 const displayShotSource = extract(/async function displayShot\([\s\S]*?\n\}/, 'displayShot');
 
 function harness({ index = 0 } = {}) {
@@ -47,12 +49,13 @@ function harness({ index = 0 } = {}) {
         'document', 'historyNavBlocked', 'setPaintSuspended', 'getTranslation', 'startIndex',
         `let navLocked = false;
          let currentShotIndex = startIndex;
-         let paintedShotId = 'drawn';
+         let paintedShotId = 'drawn', shotList = null;
          function isReviewingHistory() { return currentShotIndex > 0; }
          ${labelSource}
          ${paintSource}
          ${endReviewSource}
          ${updateSource}
+         ${dropListSource}
          return {
              updateHistoryNavLock,
              endHistoryReview,
@@ -181,25 +184,33 @@ test('unlocking never drags the user off the shot they are reading', () => {
     assert.deepEqual(h.suspended, [], 'releasing the lock touches no shot selection');
 });
 
-const showShotSource = extract(/const SHOW_SHOT_GAP_MS[\s\S]*?\nasync function showShotById\([\s\S]*?\n\}/, 'showShotById').replace('export ', '');
+const showShotSource = extract(/const SHOW_SHOT_GAP_MS[\s\S]*?\nexport function keepShotListOf\([\s\S]*?\n\}/, 'show-shot').replaceAll('export ', '');
 
-function showShotHarness({ pages = [], subPage = false, locked = false, status = 200 } = {}) {
-    const env = { subPage, locked, status, shown: [], fetched: [], onMainPage: [], timers: [] };
-    Object.assign(env, new Function('env', 'pages',
+function showShotHarness({ pages = [], subPage = false, locked = false, status = 200, missing = [] } = {}) {
+    const env = { subPage, locked, status, missing, shown: [], fetched: [], onMainPage: [], timers: [] };
+    const button = () => ({ hidden: null, classList: { toggle(name, on) { this.owner.hidden = on; } } });
+    const elements = { 'history-prev-btn': button(), 'history-next-btn': button(), 'shot-history-label': { setAttribute() {}, removeAttribute() {} } };
+    for (const id of ['history-prev-btn', 'history-next-btn']) elements[id].classList.owner = elements[id];
+    env.elements = elements;
+    Object.assign(env, new Function('env', 'pages', 'neighbourInList',
         `const API_BASE_URL = '', logger = { warn() {} };
-         let navLocked = env.locked, shots = [{ id: 'new' }], historyHasMore = pages.length > 0;
+         let navLocked = env.locked, shots = [{ id: 'new' }], currentShotIndex = 0, shotList = null, historyHasMore = pages.length > 0;
          const isSubPage = () => env.subPage;
          const setTimeout = run => env.timers.push(run);
-         const document = { addEventListener: (name, run) => env.onMainPage.push(run) };
-         const fetch = async url => { env.fetched.push(url); return { ok: env.status === 200, status: env.status, json: async () => ({ id: url.split('/').pop() }) }; };
+         const getTranslation = key => key;
+         const document = { getElementById: id => env.elements[id], addEventListener: (name, run) => env.onMainPage.push(run) };
+         const fetch = async url => { env.fetched.push(url); const id = url.split('/').pop(), status = env.missing.includes(id) ? 404 : env.status; return { ok: status === 200, status, json: async () => ({ id }) }; };
          const applyHistoryPage = page => { shots = page.shots; historyHasMore = page.hasMore; };
          const historyPager = { loadUntilListed: async (wanted, page) => {
              while (pages.length && !page.shots.some(s => s.id === wanted.id)) page = { shots: [...page.shots, ...pages.shift().map(id => ({ id }))], hasMore: pages.length > 0 };
              return page;
          }, update: shot => shots.some(s => s.id === shot.id) ? shots : [...shots, shot] };
-         const displayShot = async index => { env.shown.push([index, shots[index].id]); };
+         const displayShot = async index => { currentShotIndex = index; env.shown.push([index, shots[index].id]); paintHistoryPosition(); };
+         ${labelSource}
+         ${positionSource}
          ${showShotSource}
-         return { show: showShotById, request: requestShot, cancel: cancelRequestedShot };`)(env, pages));
+         return { show: id => showRequestedShot({ id }), request: id => requestShot({ id }), cancel: cancelRequestedShot,
+             showList: (id, ids) => showRequestedShot({ id, ids, owner: 'p' }), step: stepInShotList, keep: keepShotListOf, end: endShotListOf, queueList: (id, ids) => requestShot({ id, ids, owner: 'p' }), list: () => shotList };`)(env, pages, neighbourInList));
     return env;
 }
 
@@ -267,4 +278,43 @@ test('requests made on another page wait behind a single listener (#211)', async
     const env = showShotHarness({ subPage: true });
     for (let i = 0; i < 5; i += 1) await env.show('new');
     assert.equal(env.onMainPage.length, 1);
+});
+
+test('with a list the arrows stay inside it, skip missing shots and say where they are (#211)', async () => {
+    const env = showShotHarness({ pages: [['b', 'c'], ['d', 'e']], missing: ['c'] });
+    const look = () => [env.shown[env.shown.length - 1][1], env.elements['shot-history-label'].textContent,
+        env.elements['history-prev-btn'].hidden, env.elements['history-next-btn'].hidden];
+    await env.showList('new', ['new', 'gone', 'd']);
+    assert.deepEqual(look(), ['new', 'HISTORY 1/3', false, true]);
+    env.missing.push('gone');
+    await env.step(1);
+    assert.deepEqual(look(), ['d', 'HISTORY 2/2', true, false]);
+    await env.step(1);
+    assert.equal(look()[0], 'd', 'the end of the list is the end of the arrows');
+    await env.step(-1);
+    assert.deepEqual(look(), ['new', 'HISTORY 1/2', false, true]);
+
+    env.keep(['p']);
+    assert.ok(env.list());
+    env.keep(['other']);
+    assert.equal(env.list(), null, 'a plugin turned off takes its list with it');
+    assert.equal(env.elements['shot-history-label'].textContent, 'NEWEST');
+
+    await env.showList('new', ['new', 'd']);
+    await env.show('new');
+    assert.equal(env.list(), null, 'a show-shot without a list goes back to all shots');
+});
+
+test('a plugin can end its own list, with whatever it still had waiting, and no other (#211)', async () => {
+    const env = showShotHarness({ pages: [['b', 'c']] });
+    env.queueList('new', ['new', 'b']);
+    env.queueList('b', ['new', 'b']);
+    await settle();
+    env.end('other');
+    assert.ok(env.list());
+    env.end('p');
+    assert.equal(env.list(), null);
+    env.timers.shift()();
+    await settle();
+    assert.deepEqual(env.shown.map(([, id]) => id), ['new']);
 });

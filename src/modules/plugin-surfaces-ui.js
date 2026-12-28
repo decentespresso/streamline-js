@@ -15,7 +15,7 @@ import { parseSkinAnswer, skinPlugins, callableEndpoint, liveEndpoint, pushWants
     nextStepSize, resolveStepSize, formatStepSize, STEPSIZE_MAX, fitNumpadValue, SURFACE_SIZES, SYNC_TILES, scaleDoseFor, pickScreensaverPanel, applyPlacements, placementKey } from './plugin-surfaces.js';
 import { openPluginOverlay, withContext } from './plugin-overlay.js';
 import { isDye2Enabled } from './dye2-enabled.js';
-import { requestShot } from './history.js';
+import { requestShot, endShotListOf, keepShotListOf } from './history.js';
 import { setShotStrip } from './plugin-shot-strip.js';
 import { setMenuEntries, setMenuRunner } from './plugin-menu-items.js';
 import { planTileModes, createCallQueue, tileHasBuiltinOption } from './plugin-modes.js';
@@ -811,7 +811,7 @@ async function readAllSurfaces() {
         const endpoint = liveEndpoint(plugin, answer.live);
         if (endpoint) live.set(plugin.id, endpoint);
     }
-    return { entries, live, failed };
+    return { entries, live, failed, pluginIds: plugins.map(plugin => plugin.id) };
 }
 
 export async function readSurfaceOverview() {
@@ -824,9 +824,10 @@ export async function refreshPluginSurfaces() {
     running = true;
     lastRun = Date.now();
     try {
-        const { entries: answered, live } = await readAllSurfaces();
+        const { entries: answered, live, pluginIds } = await readAllSurfaces();
         const entries = applyPlacements(answered, (pluginId, surfaceId) => localStorage.getItem(placementKey(pluginId, surfaceId)));
         syncLive(live);
+        keepShotListOf(pluginIds);
         syncTiles(entries);
         applyTelemetryLabels(entries);
         // Only entries that can run: a call needs an endpoint the plugin declares, an open
@@ -865,11 +866,15 @@ const pushes = createPushCoalescer({
     },
 });
 
-function onPush(data) {
-    const { workflow, showShot } = pushWants(data);
+function onPush(data, pluginId) {
+    const { workflow, showShot, shotIds, endShotList } = pushWants(data);
+    if (endShotList) {
+        endShotListOf(pluginId);
+        return;
+    }
     if (showShot) {
         window.app.historyReady()
-            .then(() => requestShot(showShot))
+            .then(() => requestShot({ id: showShot, ids: shotIds, owner: pluginId }))
             .catch(error => logger.warn('Plugin shot could not be shown:', error));
         return;
     }
@@ -898,7 +903,7 @@ function syncLive(wanted) {
     }
     for (const [id, endpoint] of wanted) {
         if (liveSockets.get(id) === endpoint) continue;
-        connectPluginPush(id, endpoint, onPush, onPushOpen);
+        connectPluginPush(id, endpoint, data => onPush(data, id), onPushOpen);
         liveSockets.set(id, endpoint);
     }
 }

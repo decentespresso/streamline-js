@@ -8,7 +8,7 @@ Where to look:
 
 - First plugin: [Writing a plugin](#writing-a-plugin), then the [Checklist](#checklist).
 - Every kind of UI and every action: [Kinds](#kinds) and [Actions](#actions).
-- Follow the profile and put a shot on the chart:
+- Follow the profile, and keep the chart and the history arrows on its shots:
   [Show the last shot of the current profile](#worked-example-show-the-last-shot-of-the-current-profile).
 - Change a value on a tile: [A brew temperature offset](#worked-example-a-brew-temperature-offset).
 - A complete plugin to copy: [`plugins/shot-companion.reaplugin`](../plugins/shot-companion.reaplugin).
@@ -66,6 +66,12 @@ that does not validate is dropped, and the rest still shows.
   counts. If the user presses a history arrow while a requested shot is still loading, the user's choice stays. On
   another skin page it waits, and the last one sent is shown on return to the dashboard. The next espresso returns to
   the live chart as usual. A skin older than this message re-reads `skin` and the workflow instead.
+- **Let the arrows step through a list.** Add `shotIds` to `show-shot`, newest first, and the history arrows stay
+  inside that list: `{ what: 'show-shot', shotId: ids[0], shotIds: ids }`. The panel then reads, for example,
+  "HISTORY 2/5", and its long-press menu has **Show all shots**. Up to 100 ids are used, `shotId` has to be one of
+  them, and a shot Decaid no longer has is skipped. The list ends when the user picks **Show all shots**, an espresso
+  starts, a shot outside the list is shown, your plugin is turned off, the page reloads, or a `show-shot` comes without
+  `shotIds`. To end your own list and leave the chart as it is, send `{ what: 'show-shot', shotIds: [] }`. A skin older than `shotIds` shows the shot and keeps the arrows on all shots.
 - **The Open button in Settings > Extensions.** Add `"settingsOpen"` at the top level of the answer, a whole `open`
   action, to have that button show your `ui` page in a dialog over Settings instead of navigating away from it:
   `{"version":1,"surfaces":[],"settingsOpen":{"type":"open","view":"main","presentation":"overlay","fit":true}}`.
@@ -185,8 +191,9 @@ Things a real plugin also has to decide, which the skin cannot do for it:
 
 ## Worked example: show the last shot of the current profile
 
-A plugin that puts the latest shot of the profile on the chart each time the user switches profile. It draws nothing
-itself: it listens for `workflowUpdated`, asks Decaid for the shot and sends `show-shot` on its `live` socket.
+A plugin that puts the latest shot of the profile on the chart each time the user switches profile, and keeps the
+history arrows on that profile's shots. It draws nothing itself: it listens for `workflowUpdated`, asks Decaid for the
+shots and sends `show-shot` on its `live` socket.
 
 ```json
 { "id": "last-profile-shot.reaplugin", "author": "You", "name": "Last shot of the profile",
@@ -200,11 +207,11 @@ function createPlugin(host) {
   const BASE = 'http://localhost:8080/api/v1';
   let current = null;
 
-  async function showLastShot(title) {
-    const response = await fetch(`${BASE}/shots?profileTitle=${encodeURIComponent(title)}&limit=1&order=desc`);
+  async function showShots(title) {
+    const response = await fetch(`${BASE}/shots?profileTitle=${encodeURIComponent(title)}&limit=100&order=desc`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const shot = (await response.json()).items[0];
-    if (shot && title === current) host.emit('changed', { what: 'show-shot', shotId: shot.id });
+    const shotIds = (await response.json()).items.map(shot => shot.id);
+    if (title === current) host.emit('changed', { what: 'show-shot', shotId: shotIds[0], shotIds });
   }
 
   return {
@@ -216,7 +223,7 @@ function createPlugin(host) {
       if (!title || title === current) return;
       const isFirst = current === null;
       current = title;
-      if (!isFirst) showLastShot(title).catch(error => host.log(`Could not show the last shot: ${error}`));
+      if (!isFirst) showShots(title).catch(error => host.log(`Could not show the shots: ${error}`));
     },
     __httpRequestHandler(request) {
       const found = request.endpoint === 'skin';
@@ -233,13 +240,16 @@ function createPlugin(host) {
 - **The first event is only remembered.** Decaid sends the current workflow when the plugin loads, and the user has not
   switched anything yet.
 - **`title === current` after the fetch** drops an answer that arrives after the user has moved on to another profile.
+- **A profile without shots** sends an empty list and no `shotId`, so the arrows do not stay on the previous profile's
+  shots.
 - **Match on the bean too** by adding `beanBatchId` from `event.payload.context`, and show again when it changes as
   well as the profile. For every batch of the bean, use `beanId` instead, from `GET /api/v1/bean-batches/<id>`.
-- **A list of the profile's shots** needs a page of your own: add a `header-button` with an `open` action
+- **After an espresso** the list has ended. To bring it back with the new shot in it, add the `events.shots` permission
+  and call `showShots(current)` on `shotStored`.
+- **A visible list of the profile's shots** needs a page of your own: add a `header-button` with an `open` action
   (see [Actions](#actions)), list `GET /api/v1/shots?profileTitle=...` there, and send `show-shot` for the one tapped.
 
-What a plugin cannot change: the history arrows step through all shots, not only those of the profile, and a profile
-without shots leaves the previous shot on the chart. The filter compares titles, so shots made before a profile was
+What a plugin cannot change: a profile without shots leaves the previous shot on the chart. The filter compares titles, so shots made before a profile was
 renamed are not found.
 
 ## Checklist

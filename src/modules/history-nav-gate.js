@@ -19,3 +19,8 @@ export const HISTORY_NAV_BLOCKING_STATES = ['espresso'];
 export function historyNavBlocked(state) {
     return HISTORY_NAV_BLOCKING_STATES.includes(state);
 }
+
+export function neighbourInList(ids, currentId, step) {
+    const place = ids.indexOf(currentId);
+    return place === -1 ? null : ids[place + step] ?? null;
+}

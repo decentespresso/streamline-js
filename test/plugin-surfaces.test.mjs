@@ -1046,14 +1046,17 @@ test('the "last shot of the current profile" example in the guide works as writt
     const section = guide.split('## Worked example: show the last shot of the current profile')[1].split('\n## ')[0];
     const manifest = JSON.parse(section.match(/```json\n([\s\S]*?)```/)[1]);
     const code = section.match(/```js\n([\s\S]*?)```/)[1];
-    const lastShots = { 'A & B': [{ id: 'a1' }], C: [{ id: 'c1' }], Empty: [] };
+    const lastShots = { 'A & B': [{ id: 'a1' }, { id: 'a2' }], C: [{ id: 'c1' }], Empty: [] };
     const sent = [], logged = [];
     const fetch = async url => {
         const title = new URL(url).searchParams.get('profileTitle');
         return { ok: title in lastShots, status: 500, json: async () => ({ items: lastShots[title] }) };
     };
     const plugin = new Function('fetch', `${code}; return createPlugin;`)(fetch)({
-        emit: (endpoint, body) => sent.push([endpoint, pushWants(body).showShot]), log: line => logged.push(line),
+        emit: (endpoint, body) => {
+            const wants = pushWants(JSON.stringify(body));
+            sent.push([endpoint, wants.endShotList ? 'end' : wants.shotIds]);
+        }, log: line => logged.push(line),
     });
     const switchTo = title => plugin.onEvent({ name: 'workflowUpdated', payload: { profile: { title } } });
     const settle = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -1065,10 +1068,20 @@ test('the "last shot of the current profile" example in the guide works as writt
     switchTo('C'); await settle();
     assert.deepEqual(sent, [], 'loading the plugin moves nothing');
     switchTo('A & B'); switchTo('A & B'); await settle();
-    assert.deepEqual(sent.splice(0), [['changed', 'a1']]);
+    assert.deepEqual(sent.splice(0), [['changed', ['a1', 'a2']]]);
     switchTo('Empty'); await settle();
+    assert.deepEqual(sent.splice(0), [['changed', 'end']]);
     switchTo('A & B'); switchTo('C'); await settle();
-    assert.deepEqual(sent, [['changed', 'c1']], 'only the profile the user ended on');
+    assert.deepEqual(sent, [['changed', ['c1']]], 'only the profile the user ended on');
     switchTo('Broken'); await settle();
     assert.equal(logged.length, 1);
+});
+
+test('pushWants: a show-shot list is cleaned, capped and has to hold the shot (#211)', () => {
+    const wants = shotIds => pushWants({ what: 'show-shot', shotId: 'a', shotIds }).shotIds;
+    assert.deepEqual(wants(['a', 'b', 'a', 7, '', 'x'.repeat(101)]), ['a', 'b']);
+    assert.equal(wants(['a', ...Array.from({ length: 300 }, (_, i) => `s${i}`)]).length, 100);
+    for (const bad of [undefined, 'a', {}, [], ['b']]) assert.equal(wants(bad), undefined);
+    assert.deepEqual(pushWants({ what: 'show-shot', shotIds: [] }), { skin: false, workflow: false, endShotList: true });
+    assert.deepEqual(pushWants({ what: 'show-shot', shotId: '', shotIds: [] }), { skin: true, workflow: true });
 });

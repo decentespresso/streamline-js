@@ -696,18 +696,24 @@ function parseSettingsOpen(raw) {
 }
 
 // What a live push asks for. A body of {"what":"skin"} means only the skin answer
-// changed; {"what":"show-shot","shotId":"..."} puts that shot on the dashboard and
-// re-reads nothing; anything else (including "workflow", no body, or junk) means both
+// changed; {"what":"show-shot","shotId":"..."} puts that shot on the dashboard, with an
+// optional "shotIds" list for the arrows (an empty list alone ends it), and re-reads nothing; anything else (including "workflow", no body, or junk) means both
 // the skin and the workflow tiles should be re-read.
 const SHOT_ID_MAX = 100;
+export const SHOT_LIST_MAX = 100;
+const isShotId = id => typeof id === 'string' && id !== '' && id.length <= SHOT_ID_MAX;
 export function pushWants(data) {
     let body = data;
     if (typeof data === 'string') {
         try { body = JSON.parse(data); } catch { body = null; }
     }
-    const { what, shotId } = body && typeof body === 'object' ? body : {};
-    if (what === 'show-shot' && typeof shotId === 'string' && shotId && shotId.length <= SHOT_ID_MAX) {
-        return { skin: false, workflow: false, showShot: shotId };
+    const { what, shotId, shotIds } = body && typeof body === 'object' ? body : {};
+    if (what === 'show-shot' && isShotId(shotId)) {
+        const ids = Array.isArray(shotIds) ? [...new Set(shotIds.slice(0, SHOT_LIST_MAX).filter(isShotId))] : [];
+        return { skin: false, workflow: false, showShot: shotId, ...(ids.includes(shotId) && { shotIds: ids }) };
+    }
+    if (what === 'show-shot' && shotId === undefined && Array.isArray(shotIds) && shotIds.length === 0) {
+        return { skin: false, workflow: false, endShotList: true };
     }
     const skinOnly = what === 'skin';
     return { skin: true, workflow: !skinOnly };

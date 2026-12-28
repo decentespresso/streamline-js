@@ -18,13 +18,14 @@ import { VISUALIZER_PLUGIN_ID, visualizerAccountConfigured } from './visualizer-
 // Gate only -- the 90K dyeStrip.js that owns openPluginOverlay is imported at
 // tap time below, so it stays off the boot graph.
 import { isDye2Enabled } from './dye2-enabled.js';
-import { historyNavBlocked } from './history-nav-gate.js';
+import { historyNavBlocked, neighbourInList } from './history-nav-gate.js';
 import { isSubPage } from './router.js';
 
 const PAGE_SIZE = 20;
 let shots = [];
 let currentShotIndex = -1;
 let historyHasMore = false;
+let shotList = null;
 // id of the shot currently drawn on the chart -- lets displayShot() skip a
 // redundant redraw right after paintNewestShotFast() already drew this exact
 // shot during boot. Not touched by refreshCurrentShot(), which must always
@@ -161,6 +162,20 @@ export function setHistoryLabel(key) {
     label.textContent = getTranslation(key);
 }
 
+function paintHistoryPosition() {
+    const isOldest = currentShotIndex >= shots.length - 1 && !historyHasMore;
+    const place = shotList ? shotList.ids.indexOf(shots[currentShotIndex]?.id) : -1;
+    if (shotList) {
+        const label = document.getElementById('shot-history-label');
+        label?.removeAttribute('data-i18n-key');
+        if (label) label.textContent = `${getTranslation('HISTORY')} ${place + 1}/${shotList.ids.length}`;
+    } else {
+        setHistoryLabel(currentShotIndex <= 0 ? 'NEWEST' : isOldest ? 'OLDEST' : 'HISTORY');
+    }
+    document.getElementById('history-prev-btn')?.classList.toggle('invisible', shotList ? place >= shotList.ids.length - 1 : isOldest);
+    document.getElementById('history-next-btn')?.classList.toggle('invisible', shotList ? place <= 0 : currentShotIndex <= 0);
+}
+
 function showEmptyHistoryPlaceholders() {
     setHistoryLabel('SHOT HISTORY');
     for (const [id, key] of [['history-dose-in', 'Dose In'], ['history-grind-size', 'Grind Size']]) {
@@ -188,6 +203,7 @@ async function displayShot(index) {
     // (a cleaning profile runs as espresso frames, so this bites mid-cycle).
     setPaintSuspended(index > 0);
     const shot = shots[currentShotIndex];
+    if (shotList && !shotList.ids.includes(shot.id)) shotList = null;
 
     // Update footer text
     const dateEl = document.getElementById('history-date');
@@ -205,7 +221,7 @@ async function displayShot(index) {
     if (profileNameEl && shot.workflow && shot.workflow.profile) {
         profileNameEl.textContent = translateProfileTitle(shot.workflow.profile.title);
     }
-    setHistoryLabel(index === 0 ? 'NEWEST' : index === shots.length - 1 && !historyHasMore ? 'OLDEST' : 'HISTORY');
+    paintHistoryPosition();
 
     const doseInEl = document.getElementById('history-dose-in');
     const grindSizeEl = document.getElementById('history-grind-size');
@@ -258,16 +274,7 @@ async function displayShot(index) {
         paintedShotId = null;
     }
 
-    // Update button states
-    const prevBtn = document.getElementById('history-prev-btn');
-    const nextBtn = document.getElementById('history-next-btn');
-
-    if (prevBtn) {
-        prevBtn.classList.toggle('invisible', currentShotIndex >= shots.length - 1 && !historyHasMore);
-    }
-    if (nextBtn) {
-        nextBtn.classList.toggle('invisible', currentShotIndex <= 0);
-    }
+    paintHistoryPosition();
 
     // Transparently prefetch next page when approaching the end
     if (currentShotIndex >= shots.length - 3 && historyHasMore) {
@@ -277,53 +284,85 @@ async function displayShot(index) {
 }
 
 const SHOW_SHOT_GAP_MS = 1000;
-let requestedShotId = null;
-let queuedShotId = null;
+let requestedShot = null;
+let queuedShot = null;
 let showShotTimer = null;
 let waitingForMainPage = false;
 
-export function requestShot(id) {
+export function requestShot(request) {
     if (showShotTimer !== null) {
-        queuedShotId = id;
+        queuedShot = request;
         return;
     }
     showShotTimer = setTimeout(() => {
-        const next = queuedShotId;
+        const next = queuedShot;
         showShotTimer = null;
-        queuedShotId = null;
+        queuedShot = null;
         if (next !== null) requestShot(next);
     }, SHOW_SHOT_GAP_MS);
-    showShotById(id).catch(error => logger.warn('Could not show the requested shot:', error));
+    showRequestedShot(request).catch(error => logger.warn('Could not show the requested shot:', error));
 }
 
 function cancelRequestedShot() {
-    requestedShotId = null;
-    queuedShotId = null;
+    requestedShot = null;
+    queuedShot = null;
 }
 
-async function showShotById(id) {
+async function showRequestedShot(request) {
     if (navLocked) return;
-    requestedShotId = id;
+    requestedShot = request;
     if (isSubPage()) {
         if (waitingForMainPage) return;
         waitingForMainPage = true;
         document.addEventListener('streamline:mainpagevisible', () => {
             waitingForMainPage = false;
-            if (requestedShotId !== null) showShotById(requestedShotId).catch(error => logger.warn('Could not show the requested shot:', error));
+            if (requestedShot !== null) showRequestedShot(requestedShot).catch(error => logger.warn('Could not show the requested shot:', error));
         }, { once: true });
         return;
     }
-    const isListed = () => shots.some(shot => shot.id === id);
-    if (!isListed()) {
+    const { id, ids, owner } = request;
+    if (!shots.some(shot => shot.id === id)) {
         const response = await fetch(`${API_BASE_URL}/shots/${encodeURIComponent(id)}`);
-        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        if (!response.ok) throw Object.assign(new Error(`HTTP error! status: ${response.status}`), { status: response.status });
         const fullShot = await response.json();
         applyHistoryPage(await historyPager.loadUntilListed(fullShot, { shots, hasMore: historyHasMore, errors: [] }));
-        if (requestedShotId !== id || navLocked) return;
-        if (isSubPage()) return showShotById(id);
+        if (requestedShot !== request || navLocked) return;
+        if (isSubPage()) return showRequestedShot(request);
         shots = historyPager.update(fullShot);
     }
+    shotList = ids ? { ids, owner } : null;
     await displayShot(shots.findIndex(shot => shot.id === id));
+}
+
+async function stepInShotList(step) {
+    const id = neighbourInList(shotList.ids, shots[currentShotIndex]?.id, step);
+    if (id === null) return;
+    const request = { ...shotList, id };
+    try {
+        await showRequestedShot(request);
+    } catch (error) {
+        logger.warn('Could not show the next shot of the list:', error);
+        if (error.status !== 404 || requestedShot !== request || !shotList) return;
+        shotList = { ...shotList, ids: shotList.ids.filter(listed => listed !== id) };
+        paintHistoryPosition();
+        await stepInShotList(step);
+    }
+}
+
+function dropShotList() {
+    if (!shotList) return;
+    shotList = null;
+    paintHistoryPosition();
+}
+
+export function endShotListOf(pluginId) {
+    if (queuedShot?.owner === pluginId) queuedShot = null;
+    if (requestedShot?.owner === pluginId) requestedShot = null;
+    if (shotList?.owner === pluginId) dropShotList();
+}
+
+export function keepShotListOf(pluginIds) {
+    if (shotList && !pluginIds.includes(shotList.owner)) dropShotList();
 }
 
 // Re-plot the currently selected history shot. The main-page chart shares the
@@ -565,6 +604,12 @@ function setupHistoryLongPress() {
                 },
             },
         ];
+        if (shotList) {
+            items.unshift({
+                label: getTranslation('Show all shots'),
+                onSelect: () => { cancelRequestedShot(); dropShotList(); },
+            });
+        }
         const selectedShot = shots[currentShotIndex];
         if (selectedShot?.id) {
             items.push({
@@ -673,7 +718,10 @@ export function updateHistoryNavLock(state) {
     // the chart and draw the running shot from empty. The footer keeps the old
     // shot's date and profile until the shot ends and refreshToNewestShot()
     // repaints -- the same one-shot staleness a user who never reviewed sees.
-    if (navLocked) endHistoryReview();
+    if (navLocked) {
+        endHistoryReview();
+        dropShotList();
+    }
     paintNavLock();
 }
 
@@ -693,6 +741,7 @@ export async function initHistory() {
     prevBtn.onclick = async () => {
         if (navLocked) return;
         cancelRequestedShot();
+        if (shotList) return stepInShotList(1);
         if (currentShotIndex < shots.length - 1) {
             displayShot(currentShotIndex + 1);
         } else if (historyHasMore) {
@@ -706,6 +755,7 @@ export async function initHistory() {
     nextBtn.onclick = () => {
         if (navLocked) return;
         cancelRequestedShot();
+        if (shotList) return stepInShotList(-1);
         if (currentShotIndex > 0) {
             displayShot(currentShotIndex - 1);
         }
