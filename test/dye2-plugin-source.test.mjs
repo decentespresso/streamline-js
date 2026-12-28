@@ -284,7 +284,7 @@ function lift(module, patterns) {
 // shots and reloads; only the note is per shot. The one remaining wipe is the
 // Settings switch-off of DYE2.
 {
-    const { noteClearContext } = await import('../src/modules/workflow-note.js');
+    const { finishedShotNote, noteClearContext } = await import('../src/modules/workflow-note.js');
     const body = lift('dyeStrip.js', [
         /const DYE2_OWNED_CONTEXT = \{[\s\S]*?\n\};/,
         /export async function clearDye2ContextOnDisable\([\s\S]*?\r?\n\}/,
@@ -304,13 +304,19 @@ function lift(module, patterns) {
         extras: { note: 'Well balanced', rpm: 0, basketId: 'k1', basketName: 'ims 18g', dye: { v: 1 } },
     };
 
-    test('the note is cleared after a shot only when one is set, and nothing else is touched', () => {
-        assert.deepEqual(noteClearContext(dirty), { extras: { note: null } });
-        assert.deepEqual(noteClearContext({ extras: { note: '' } }), { extras: { note: null } });
-        assert.equal(noteClearContext({ extras: { note: null } }), null);
-        assert.equal(noteClearContext({ coffeeName: 'x', baristaName: 'y' }), null);
-        assert.equal(noteClearContext(null), null);
-        assert.deepEqual(Object.keys(noteClearContext(dirty)), ['extras']);
+    test('only the finished shot\'s own note is cleared, and nothing else is touched', () => {
+        const note = finishedShotNote({ context: dirty });
+        assert.equal(note, 'Well balanced');
+        assert.deepEqual(noteClearContext(dirty, note), { extras: { note: null } });
+        assert.equal(noteClearContext({ extras: { note: 'For the next shot' } }, note), null);
+        assert.equal(noteClearContext({ extras: { note: null } }, note), null);
+        assert.equal(noteClearContext(null, note), null);
+    });
+
+    test('a cleaning run, which Decaid does not record, leaves the note for the next shot', () => {
+        assert.equal(finishedShotNote({ profile: { beverage_type: 'cleaning' }, context: dirty }), null);
+        assert.equal(finishedShotNote({ context: {} }), null);
+        assert.equal(finishedShotNote(null), null);
     });
 
     test('the DYE2 switch-off wipes every DYE2-owned field including grinderSetting', async () => {

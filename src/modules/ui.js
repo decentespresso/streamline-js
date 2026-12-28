@@ -15,7 +15,6 @@ import { shouldUseNumpad } from './numpad-policy.js';
 import { openContextMenu } from './context-menu.js';
 import { initCalibratedSteam } from './calibrated-steam-ui.js';
 import { logger } from './logger.js';
-import { grindDecimals } from './grinder-step.js';
 import { shouldWriteStatus } from './machine-status-render.js';
 import { SETTINGS_RESTORED_EVENT } from './settingsSync.js';
 import * as chart from './chart.js';
@@ -29,7 +28,7 @@ function openNumpadModal(...args) {
 import { getSupportedLanguages, getCurrentLanguage, setLanguage, getTranslation, fitTextToWidth } from './i18n.js';
 import { getTotalTime as getShotTotalTime } from './shotData.js';
 import { formatTemp, fromDisplayTemp, displayStepToCelsius, boundToDisplay, getTempUnit } from './units.js';
-import { stepValue, formatRatio } from './value-format.js';
+import { stepValue, formatGrind, formatRatio } from './value-format.js';
 import { targetWeightProfilePatch, brewTempProfilePatch } from './brew-temp.js';
 import { resolveStepSize, yieldForRatio, doseForRatio } from './plugin-surfaces.js';
 import { clampSetValue } from './plugin-surfaces.js';
@@ -496,7 +495,8 @@ export function activeStepSize(field) {
 
 // A plugin `step` resolving true once the stored write has settled.
 export async function applyPluginStepAsync(field, by) {
-    const current = parseFloat(document.getElementById(STEP_VALUE_IDS[field])?.textContent);
+    const parse = field === 'grinderSetting' ? Number : parseFloat;
+    const current = parse(document.getElementById(STEP_VALUE_IDS[field])?.textContent);
     if (isNaN(current) || !Number.isFinite(by)) return false;
     return applyPluginSetAsync(field, current + by);
 }
@@ -625,7 +625,7 @@ function makeEditable(element, onCommit) {
             if (isProcessed) return;
             isProcessed = true;
 
-            if (shouldCommit) {
+            if (shouldCommit && input.value !== String(currentValue)) {
                 const newValue = parseFloat(input.value);
                 if (!isNaN(newValue) && newValue >= 0) {
                     onCommit(newValue);
@@ -808,7 +808,7 @@ export function setHotWaterTileMode(mode) {
 // Grind tile's bounds come from whichever grinder the workflow names, and that changes under
 // the page. `max` is last so the eight other call sites keep their positions; a null or
 // absent max means no ceiling, which is how every tile behaved before.
-function setupValueAdjuster(minusBtnId, plusBtnId, valueElId, step, min, formatter, onUpdate, afterUpdate, max) {
+function setupValueAdjuster(minusBtnId, plusBtnId, valueElId, step, min, formatter, onUpdate, afterUpdate, max, parse = parseFloat) {
     const minusBtn = document.getElementById(minusBtnId);
     const plusBtn = document.getElementById(plusBtnId);
 
@@ -830,7 +830,7 @@ function setupValueAdjuster(minusBtnId, plusBtnId, valueElId, step, min, formatt
         flashPlusMinusButton(e.currentTarget);
         const valueEl = document.getElementById(valueElId);
         if (!valueEl) return;
-        let currentValue = parseFloat(valueEl.textContent);
+        let currentValue = parse(valueEl.textContent);
         const lo = getMin();
         if (currentValue > lo) {
             currentValue = stepValue(currentValue, getStep(), -1, lo);
@@ -844,7 +844,7 @@ function setupValueAdjuster(minusBtnId, plusBtnId, valueElId, step, min, formatt
         flashPlusMinusButton(e.currentTarget);
         const valueEl = document.getElementById(valueElId);
         if (!valueEl) return;
-        let currentValue = parseFloat(valueEl.textContent);
+        let currentValue = parse(valueEl.textContent);
         if (!Number.isFinite(currentValue)) return;
         currentValue = stepValue(currentValue, getStep(), 1);
         const hi = getMax();
@@ -2987,7 +2987,7 @@ export function initUI(callbacks) {
                 value = 0;
             }
             grindStep = Number.isInteger(value) ? 1 : 0.1;
-            grindValueEl.textContent = Number.isInteger(value) ? String(value) : value.toFixed(1);
+            grindValueEl.textContent = formatGrind(value);
             updateGrindValue(value);
         });
     }
@@ -3117,8 +3117,7 @@ export function initUI(callbacks) {
     // writes them); without one the tile keeps its 0 floor and no ceiling.
     setupValueAdjuster('grind-minus', 'grind-plus', 'grind-value', grindStepNow,
         () => workflowGrinderRange.min,
-        (val) => Number.isInteger(grindStepNow()) ? String(Math.round(val)) : val.toFixed(grindDecimals(grindStepNow())),
-        updateGrindValue, undefined, () => workflowGrinderRange.max);
+        formatGrind, updateGrindValue, undefined, () => workflowGrinderRange.max, Number);
     setupValueAdjuster('flush-minus', 'flush-plus', 'flush-value', 1, 0, (val) => `${val}s`, (val) => {
         updateFlushValue(val);
         updateFlushDisplay(val);
@@ -3921,8 +3920,7 @@ export function updateGrindDisplay(grinderData) {
     // Prefer grinderSetting over setting (context takes precedence)
     const grindValue = grinderData?.grinderSetting ?? grinderData?.setting;
     if (grindValueEl && grindValue !== undefined) {
-        const parsed = parseFloat(grindValue);
-        grindValueEl.textContent = Number.isInteger(parsed) ? String(parsed) : parsed.toFixed(1);
+        grindValueEl.textContent = formatGrind(grindValue) || '—';
     }
 }
 

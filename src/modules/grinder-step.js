@@ -1,5 +1,3 @@
-const decimals = n => (String(n).split('.')[1] || '').length;
-
 /** The Grind tile's -/+ step a connected grinder declares (its numeric control's step), or null. */
 export function grindStepFromInfo(info) {
     const d = info?.controls?.grindSetting;
@@ -13,11 +11,6 @@ export function workflowGrindStep(grinder) {
     const type = grinder?.settingType ?? 'numeric';
     const step = grinder?.settingSmallStep;
     return type === 'numeric' && Number.isFinite(step) && step > 0 && step <= 100 ? step : null;
-}
-
-/** Decimal places the tile shows for a fractional step: its own count, between 1 and 2. */
-export function grindDecimals(step) {
-    return Math.min(2, Math.max(1, decimals(step)));
 }
 
 /**

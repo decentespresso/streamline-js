@@ -1783,7 +1783,7 @@ export async function setMachineState(newState) {
     if (!response.ok) {
         const refusal = response.status === 400 ? await response.json().catch(() => null) : null;
         if (refusal?.type === 'block_no_scale') ui.showToast('No scale connected — shot blocked', 4000, 'error');
-        throw new Error(`Failed to set machine state to ${newState}`);
+        throw Object.assign(new Error(`Failed to set machine state to ${newState}`), { status: response.status });
     }
     return response;
 }

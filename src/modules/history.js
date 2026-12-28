@@ -5,6 +5,7 @@ import { API_BASE_URL, getPlugins, getPluginSettings, callPluginEndpoint } from 
 import { createHistoryPager, isShotAlreadyDeleted } from './history-pager.js';
 import { renderPastShot, clearShotData, setPaintSuspended } from './shotData.js';
 import { getTranslation } from './i18n.js';
+import { formatGrind } from './value-format.js';
 import { translateProfileTitle } from './profileManager.js';
 import { generateShotSummary } from './shotSummary.js';
 import { openContextMenu } from './context-menu.js';
@@ -221,12 +222,7 @@ async function displayShot(index) {
     if (grindSizeEl) {
         grindSizeEl.removeAttribute('data-i18n-key');
         const grindSetting = shot.workflow?.context?.grinderSetting ?? shot.workflow?.grinderData?.setting;
-        if (typeof grindSetting !== 'undefined' && grindSetting !== null) {
-            const settingFloat = parseFloat(grindSetting);
-            grindSizeEl.textContent = !isNaN(settingFloat) ? `Grind ${settingFloat}` : `Grind N/A`;
-        } else {
-            grindSizeEl.textContent = `Grind N/A`;
-        }
+        grindSizeEl.textContent = `Grind ${formatGrind(grindSetting) || 'N/A'}`;
     }
 
     // Lazy-load measurements if not present

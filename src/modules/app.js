@@ -36,7 +36,7 @@ import { loadStyle } from './vendor-loader.js';
 import { loadECharts } from './echarts-loader.js';
 import { initHelpLauncher } from './help-launcher.js';
 import { PURGE_DEFAULT_KEY, TWO_TAP_STOP, purgeDefaultMarker, shouldWriteTwoTapStop } from './steam-purge-default.js';
-import { noteClearContext } from './workflow-note.js';
+import { finishedShotNote, noteClearContext } from './workflow-note.js';
 import { sleepProfileMark, shouldApplyWakeProfile, createSleepMarkStore, sleepTransition } from './wake-profile.js';
 import { legacyKeysToPurge, LEGACY_VISUALIZER_PURGED_FLAG } from './legacy-credentials-purge.js';
 import { shouldPromptReload } from './skin-version.js';
@@ -1038,7 +1038,7 @@ function handleData(data) {
             history.refreshToNewestShot(previousNewestId);
 
             // No context clear here: bean/barista identity persists across shots, and the
-            // per-shot note is cleared once, on the record-persisted frame below.
+            // per-shot note is cleared once, on the shotState feed's finished frame.
         })();
     }
 
@@ -1474,6 +1474,18 @@ function shotStateStopMessage(decision, machineHasAutonomousSAW) {
 // by the machine-snapshot feed and can be null at both capture and check time
 // even after a full extra shot has started and ended in between.
 let seqWeightStop = null; // { shotId, gen } | null
+let seqFinishedNote = null;
+
+async function clearFinishedShotNote(finishedNote) {
+    try {
+        const note = await finishedNote;
+        if (note == null) return;
+        const clear = noteClearContext((await getWorkflow())?.context, note);
+        if (clear) await api.updateWorkflow({ context: clear }, 'shot.clearNote');
+    } catch (error) {
+        logger.warn('Could not clear the shot note:', error);
+    }
+}
 
 function handleShotStateEvent(frame) {
     if (!frame?.event) return;
@@ -1505,8 +1517,18 @@ function handleShotStateEvent(frame) {
         ui.showToast(getTranslation('Scale lost — stop at weight disabled'), 6000, 'error');
     }
 
+    if (frame.state === 'finished' && seqFinishedNote) {
+        clearFinishedShotNote(seqFinishedNote);
+        seqFinishedNote = null;
+    }
+
     const d = frame.decision;
     if (!d) return;
+
+    if (d.kind === 'stop' || d.kind === 'terminal') {
+        seqFinishedNote = getWorkflow().then(finishedShotNote);
+        seqFinishedNote.catch(() => {});
+    }
 
     // Every branch below that toasts an ENDING marks the backstop satisfied.
     if (d.kind === 'abort' || d.kind === 'stop' || d.kind === 'terminal') seqStopToastShown = true;
@@ -1550,12 +1572,6 @@ function handleShotStateEvent(frame) {
                 }).catch(error => logger.warn('Could not fetch actualYield for finalized shot:', error));
             }
             seqRefreshHistory(frame.shotId);
-            // Record persisted — the note it captured is now history; everything else in
-            // the context persists on purpose (see workflow-note.js).
-            getWorkflow().then(live => {
-                const clear = noteClearContext(live?.context);
-                return clear && api.updateWorkflow({ context: clear }, 'shot.clearNote');
-            }).catch(error => logger.warn('Could not clear the shot note:', error));
             break;
         // advance frames: chart already tracks step changes via profileFrame
     }
@@ -2119,18 +2135,6 @@ function startWorkflowWatch() {
     });
 }
 
-async function isShotBlockedByNoScale() {
-    if (isScaleConnected) return false;
-    try {
-        const reaSettings = await getReaSettings();
-        if (!reaSettings?.blockOnNoScale) return false;
-    } catch {
-        return false;
-    }
-    ui.showToast('No scale connected — shot blocked', 4000, 'error');
-    return true;
-}
-
 // ── Bengle cup-warmer quick toggle (telemetry row) ────────────────────────
 // Reflects/toggles the warmer live via /machine/cupWarmer (temperature 0 = off).
 // Uses the same target the Settings → Cup Warmer page stores in localStorage.
@@ -2254,15 +2258,22 @@ const GHC_STATE_MAP = {
     'ghc-flush-btn': MachineState.FLUSH,
     'ghc-stop-btn': MachineState.IDLE,
 };
+function reportStateChangeFailure(targetState, source, err) {
+    logger.error(`Machine state change failed (${source}):`, err);
+    const rejectedByDecaid = err.status !== undefined;
+    if (targetState === MachineState.IDLE && rejectedByDecaid) {
+        ui.showToast(`${getTranslation('Stop')}: ${getTranslation('Failed')}`, 6000, 'error');
+    }
+}
+
 document.addEventListener('click', async (e) => {
     const btn = e.target.closest('button[id^="ghc-"]');
     if (!btn || !GHC_STATE_MAP[btn.id]) return;
     const targetState = GHC_STATE_MAP[btn.id];
-    if (targetState === MachineState.ESPRESSO && await isShotBlockedByNoScale()) return;
     try {
         await setMachineState(targetState);
     } catch (err) {
-        logger.error(`GHC state change failed (${btn.id}):`, err);
+        reportStateChangeFailure(targetState, btn.id, err);
     }
 });
 
@@ -2299,11 +2310,10 @@ document.addEventListener('keydown', async (e) => {
     const state = getKeyboardStateMap()[e.key];
     if (!state) return;
     e.preventDefault();
-    if (state === MachineState.ESPRESSO && await isShotBlockedByNoScale()) return;
     try {
         await setMachineState(state);
     } catch (err) {
-        logger.error(`Keyboard shortcut state change failed (${e.key}):`, err);
+        reportStateChangeFailure(state, `key ${e.key}`, err);
     }
 });
 

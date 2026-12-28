@@ -3,6 +3,7 @@ import { getTempUnit, celsiusToFahrenheit } from './units.js';
 import { fitTextToWidth } from './i18n.js';
 import { fitShapeKey } from './text-fit.js';
 import { measure } from './perf-probe.js';
+import { ARROW, formatStartPeakEnd, phaseBounds } from './value-format.js';
 
 // Holds the raw data for the current shot
 let currentShot = {};
@@ -35,7 +36,6 @@ function getElements() {
 }
 
 // --- UTILITY FUNCTIONS ---
-const ARROW = '\u2192';
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 
 function updateText(element, value) {
@@ -88,16 +88,6 @@ function formatRange(values, precision) {
     return `${min}${ARROW}${max}`;
 }
 
-function formatStartPeakEnd(values, precision) {
-    if (!values || values.length === 0) return '-';
-    const start = values[0].toFixed(precision);
-    const end = values[values.length - 1].toFixed(precision);
-    const peak = Math.max(...values).toFixed(precision);
-    if (start === end) return start;
-    if (peak === start || peak === end) return `${start}${ARROW}${end}`;
-    return `${start}${ARROW}${peak}${ARROW}${end}`;
-}
-
 function getPhaseData(dataArray, startIndex, endIndex) {
     return dataArray.slice(startIndex, endIndex + 1);
 }
@@ -126,7 +116,6 @@ export function clearShotData() {
         temperatures: [],
         substates: [],
         volumes: [],
-        preinfusionEndIndex: -1,
         finalWeight: null,
     };
 
@@ -176,11 +165,11 @@ function calculateAndRender(shotData) {
 
         // --- Calculations ---
         const lastIndex = shotData.timestamps.length - 1;
-        const piEndIndex = shotData.preinfusionEndIndex !== -1 ? shotData.preinfusionEndIndex : lastIndex;
-        const exStartIndex = shotData.preinfusionEndIndex !== -1 ? shotData.preinfusionEndIndex + 1 : -1;
+        const { piEnd: piEndIndex, exStart: exStartIndex } = phaseBounds(shotData.substates);
+        const hasPreinfusion = piEndIndex !== -1;
 
         const totalTime = (shotData.timestamps[lastIndex] - shotData.timestamps[0]) / 1000;
-        const piTime = (shotData.timestamps[piEndIndex] - shotData.timestamps[0]) / 1000;
+        const piTime = hasPreinfusion ? (shotData.timestamps[piEndIndex] - shotData.timestamps[0]) / 1000 : 0;
         const exTime = exStartIndex !== -1 ? (shotData.timestamps[lastIndex] - shotData.timestamps[exStartIndex]) / 1000 : 0;
 
         const piPressures = getPhaseData(shotData.pressures, 0, piEndIndex);
@@ -193,7 +182,7 @@ function calculateAndRender(shotData) {
 
         const totalWeight = shotData.weights[lastIndex];
         const totalVolume = shotData.volumes[lastIndex] || 0;
-        const piWeight = shotData.weights[piEndIndex];
+        const piWeight = hasPreinfusion ? shotData.weights[piEndIndex] : 0;
         const piVolume = shotData.volumes[piEndIndex] || 0;
         // Use settled finalWeight so pi + ex == total. Drip-down after pump stop
         // belongs to extraction (water already in puck at cutoff), not preinfusion.
@@ -247,7 +236,6 @@ export function renderPastShot(shotRecord) {
         temperatures: [],
         substates: [],
         volumes: [],
-        preinfusionEndIndex: -1,
         finalWeight: shotRecord.annotations?.actualYield ?? null,
     };
 
@@ -288,10 +276,6 @@ export function renderPastShot(shotRecord) {
             accumulatedVolume += lastFlow * timeDelta;
         }
         pastShotData.volumes.push(accumulatedVolume);
-
-        if (m.machine.state.substate === 'pouring' && pastShotData.preinfusionEndIndex === -1) {
-            if (idx >= 1) pastShotData.preinfusionEndIndex = idx - 1;
-        }
     }
 
     if (pastShotData.timestamps.length === 0 && shotRecord.measurements.length > 0) {
@@ -326,14 +310,6 @@ export function updateShotData(de1Data, scaleWeight) {
         currentShot.volumes.push(previousVolume + volumeDelta);
     } else {
         currentShot.volumes.push(0);
-    }
-
-    if (de1Data.state.substate === 'pouring' && currentShot.preinfusionEndIndex === -1) {
-        // Point at the previous sample (last preinfusion) so PI metrics don't
-        // include the first pouring tick. Skip if pouring is the very first sample.
-        if (currentShot.timestamps.length >= 2) {
-            currentShot.preinfusionEndIndex = currentShot.timestamps.length - 2;
-        }
     }
 
     if (!paintSuspended) calculateAndRender(currentShot);

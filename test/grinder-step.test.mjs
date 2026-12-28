@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { grindStepFromInfo, workflowGrindStep, workflowGrindRange, grindDecimals } from '../src/modules/grinder-step.js';
+import { grindStepFromInfo, workflowGrindStep, workflowGrindRange } from '../src/modules/grinder-step.js';
 
 const numeric = { kind: 'numeric', min: 0, max: 40, step: 0.5 };
 const info = { capabilities: ['grindSetting'], controls: { grindSetting: numeric } };
@@ -24,12 +24,6 @@ test('workflowGrindStep: numeric grinders with a sane small step only', () => {
         assert.equal(workflowGrindStep({ settingType: 'numeric', settingSmallStep: bad }), null);
     }
     assert.equal(workflowGrindStep(null), null);
-});
-
-test('grindDecimals: the step\'s own places, one to two', () => {
-    assert.equal(grindDecimals(0.1), 1);
-    assert.equal(grindDecimals(0.25), 2);
-    assert.equal(grindDecimals(0.125), 2);
 });
 
 // --- the -/+ bounds the workflow's grinder declares (DYE2 writes them to extras) ---------
