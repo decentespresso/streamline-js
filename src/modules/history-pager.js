@@ -59,12 +59,15 @@ export function createHistoryPager({ pageSize, fetchServerPage, fetchSummaryPage
     let summaries = { offset: 0, exhausted: false };
     let cached = { offset: 0, exhausted: false };
     let updatedShots = new Map();
-    let oldest = { summaries: null, cached: null };
+    let oldest = { server: null, summaries: null, cached: null };
     let loadPromise = null;
     let generation = 0;
 
     const canLoadMore = () => !server.exhausted || !summaries.exhausted || !cached.exhausted;
-    const pageResult = (errors = []) => ({ shots: [...shots], hasMore: canLoadMore(), errors });
+    const contiguousShots = () => server.exhausted || server.failed || oldest.server === null
+        ? [...shots]
+        : shots.filter(shot => !(timeOf(shot) < oldest.server));
+    const pageResult = (errors = []) => ({ shots: contiguousShots(), hasMore: canLoadMore(), errors });
 
     async function loadPage(loadGeneration) {
         const serverStart = server;
@@ -84,6 +87,7 @@ export function createHistoryPager({ pageSize, fetchServerPage, fetchSummaryPage
         if (serverPage) {
             const items = serverPage.items ?? [];
             const offset = serverStart.offset + items.length;
+            if (items.length) oldest.server = timeOf(items[items.length - 1]);
             server = {
                 offset,
                 exhausted: Number.isFinite(serverPage.total) ? offset >= serverPage.total : items.length < pageSize,
@@ -147,15 +151,24 @@ export function createHistoryPager({ pageSize, fetchServerPage, fetchSummaryPage
             summaries = { offset: 0, exhausted: false };
             cached = { offset: 0, exhausted: false };
             updatedShots = new Map();
-            oldest = { summaries: null, cached: null };
+            oldest = { server: null, summaries: null, cached: null };
             return load();
         },
         more: load,
+        async loadUntilListed({ id, timestamp }, page) {
+            const target = timeOf({ timestamp });
+            while (page.hasMore && !page.shots.some(shot => shot.id === id) && !(timeOf(page.shots[page.shots.length - 1]) < target)) {
+                const next = await load();
+                if (next.shots.length <= page.shots.length) return next;
+                page = next;
+            }
+            return page;
+        },
         hasMore: canLoadMore,
         update(shot) {
             shots = mergeShots(shots, [[shot]]);
             updatedShots = new Map([...updatedShots, [shot.id, shots.find(item => item.id === shot.id)]]);
-            return [...shots];
+            return contiguousShots();
         },
         remove(id) {
             if (shots.some(shot => shot.id === id)) {
@@ -165,7 +178,7 @@ export function createHistoryPager({ pageSize, fetchServerPage, fetchSummaryPage
             }
             updatedShots = new Map([...updatedShots].filter(([shotId]) => shotId !== id));
             shots = shots.filter(shot => shot.id !== id);
-            return [...shots];
+            return contiguousShots();
         }
     };
 }

@@ -608,6 +608,13 @@ test('pushWants: only {"what":"skin"} skips the workflow re-read', () => {
     assert.deepEqual(pushWants('"skin"'), both);
 });
 
+test('pushWants: show-shot names one shot and re-reads nothing (#211)', () => {
+    assert.deepEqual(pushWants('{"what":"show-shot","shotId":"abc-1"}'), { skin: false, workflow: false, showShot: 'abc-1' });
+    for (const shotId of [undefined, null, 7, '', {}, 'x'.repeat(101)]) {
+        assert.deepEqual(pushWants({ what: 'show-shot', shotId }), { skin: true, workflow: true });
+    }
+});
+
 // A plugin's push used to wait out the whole window before anything was read,
 // so a dose Decent Sync shared cost that window on top of everything else
 // (issue #174). The first push of a burst now runs at once and the window only

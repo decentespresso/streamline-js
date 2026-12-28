@@ -28,7 +28,7 @@ test('offline history pages every cached summary', async () => {
 test('server and cache use independent offsets and merge duplicate ids', async () => {
     const offsets = [];
     const local = shots(20).map(shot => ({ ...shot, local: true }));
-    const server = [{ ...local[0], server: true }, { id: 'server-only', timestamp: new Date(30000).toISOString() }];
+    const server = [{ id: 'server-only', timestamp: new Date(30000).toISOString() }, { ...local[0], server: true }];
     const pager = createHistoryPager({
         pageSize: 20,
         fetchServerPage: async offset => {
@@ -41,8 +41,7 @@ test('server and cache use independent offsets and merge duplicate ids', async (
 
     const page = await pager.initial();
     assert.deepEqual(offsets, [0]);
-    assert.equal(page.shots.length, 21);
-    assert.equal(page.shots.filter(shot => shot.id === local[0].id).length, 1);
+    assert.deepEqual(page.shots.map(shot => shot.id), ['server-only', local[0].id]);
     assert.equal(page.shots.find(shot => shot.id === local[0].id).server, true);
 });
 
@@ -161,10 +160,54 @@ test('cached shots missing from a successful server page are pruned, including n
         pruneShots: async range => { pruned.push(range); return { summaries: [30000], cached: [] }; }
     });
     const page = await pager.initial();
-    assert.deepEqual(page.shots.map(shot => shot.id), ['server-a', 'server-b', 'old']);
+    assert.deepEqual(page.shots.map(shot => shot.id), ['server-a', 'server-b'], 'an older saved shot waits until the server pages reach it');
     assert.equal(pruned.length, 1);
     assert.equal(pruned[0].newer, null);
     assert.deepEqual(page.errors, []);
+});
+
+test('an old saved shot does not jump ahead of the ones the server has not sent yet (#211)', async () => {
+    const all = shots(60);
+    const savedOld = all[50];
+    const pager = createHistoryPager({
+        pageSize: 20,
+        fetchServerPage: async (offset, limit) => ({ items: all.slice(offset, offset + limit), total: 60 }),
+        fetchSummaryPage: async () => [],
+        fetchCachedPage: async offset => (offset === 0 ? [savedOld] : [])
+    });
+    const ids = list => list.map(shot => shot.id);
+    assert.deepEqual(ids((await pager.initial()).shots), ids(all.slice(0, 20)));
+    assert.deepEqual(ids(pager.update({ ...all[3], measurements: [] })), ids(all.slice(0, 20)));
+    assert.deepEqual(ids((await pager.more()).shots), ids(all.slice(0, 40)));
+    assert.deepEqual(ids((await pager.more()).shots), ids(all));
+});
+
+test('loadUntilListed pages to a shot and stops once it is past a missing one or offline', async () => {
+    const all = shots(100);
+    let calls = 0;
+    let online = true;
+    const pager = createHistoryPager({
+        pageSize: 20,
+        fetchServerPage: async (offset, limit) => {
+            calls += 1;
+            if (!online) throw new Error('offline');
+            return { items: all.slice(offset, offset + limit), total: 100 };
+        },
+        fetchSummaryPage: async () => [],
+        fetchCachedPage: async () => []
+    });
+    const found = await pager.loadUntilListed(all[45], await pager.initial());
+    assert.deepEqual([found.shots.length, calls], [60, 3]);
+
+    calls = 0;
+    const deleted = await pager.loadUntilListed({ id: 'deleted', timestamp: all[25].timestamp }, await pager.initial());
+    assert.deepEqual([deleted.shots.length, calls], [40, 2]);
+
+    const firstPage = await pager.initial();
+    online = false;
+    calls = 0;
+    await pager.loadUntilListed(all[45], firstPage);
+    assert.equal(calls, 1);
 });
 
 test('failed or empty server pages prune nothing', async () => {

@@ -19,6 +19,7 @@ import { VISUALIZER_PLUGIN_ID, visualizerAccountConfigured } from './visualizer-
 // tap time below, so it stays off the boot graph.
 import { isDye2Enabled } from './dye2-enabled.js';
 import { historyNavBlocked } from './history-nav-gate.js';
+import { isSubPage } from './router.js';
 
 const PAGE_SIZE = 20;
 let shots = [];
@@ -123,7 +124,9 @@ function applyHistoryPage(page) {
 }
 
 async function loadShotHistory() {
-    applyHistoryPage(await historyPager.initial());
+    const selected = currentShotIndex > 0 ? shots[currentShotIndex] : null;
+    const firstPage = await historyPager.initial();
+    applyHistoryPage(selected ? await historyPager.loadUntilListed(selected, firstPage) : firstPage);
     if (shots.length === 0) {
         const cached = await getLatestCachedShot();
         if (cached) shots = historyPager.update(cached);
@@ -271,6 +274,30 @@ async function displayShot(index) {
         loadMoreShots();
     }
 
+}
+
+let requestedShotId = null;
+
+export async function showShotById(id) {
+    requestedShotId = id;
+    if (navLocked) return;
+    if (isSubPage()) {
+        document.addEventListener('streamline:mainpagevisible', () => {
+            if (requestedShotId === id) showShotById(id).catch(error => logger.warn('Could not show the requested shot:', error));
+        }, { once: true });
+        return;
+    }
+    const isListed = () => shots.some(shot => shot.id === id);
+    if (!isListed()) {
+        const response = await fetch(`${API_BASE_URL}/shots/${encodeURIComponent(id)}`);
+        if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+        const fullShot = await response.json();
+        applyHistoryPage(await historyPager.loadUntilListed(fullShot, { shots, hasMore: historyHasMore, errors: [] }));
+        if (requestedShotId !== id || navLocked) return;
+        if (isSubPage()) return showShotById(id);
+        shots = historyPager.update(fullShot);
+    }
+    await displayShot(shots.findIndex(shot => shot.id === id));
 }
 
 // Re-plot the currently selected history shot. The main-page chart shares the

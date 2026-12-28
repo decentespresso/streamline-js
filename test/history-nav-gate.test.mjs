@@ -180,3 +180,55 @@ test('unlocking never drags the user off the shot they are reading', () => {
     h.updateHistoryNavLock('idle');
     assert.deepEqual(h.suspended, [], 'releasing the lock touches no shot selection');
 });
+
+const showShotSource = extract(/export async function showShotById\([\s\S]*?\n\}/, 'showShotById');
+
+function showShotHarness({ pages = [], subPage = false, locked = false, status = 200 } = {}) {
+    const env = { subPage, locked, status, shown: [], fetched: [], onMainPage: [] };
+    env.show = new Function('env', 'pages',
+        `const API_BASE_URL = '', logger = { warn() {} };
+         let requestedShotId = null, navLocked = env.locked, shots = [{ id: 'new' }], historyHasMore = pages.length > 0;
+         const isSubPage = () => env.subPage;
+         const document = { addEventListener: (name, run) => env.onMainPage.push(run) };
+         const fetch = async url => { env.fetched.push(url); return { ok: env.status === 200, status: env.status, json: async () => ({ id: url.split('/').pop() }) }; };
+         const applyHistoryPage = page => { shots = page.shots; historyHasMore = page.hasMore; };
+         const historyPager = { loadUntilListed: async (wanted, page) => {
+             while (pages.length && !page.shots.some(s => s.id === wanted.id)) page = { shots: [...page.shots, ...pages.shift().map(id => ({ id }))], hasMore: pages.length > 0 };
+             return page;
+         }, update: shot => shots.some(s => s.id === shot.id) ? shots : [...shots, shot] };
+         const displayShot = async index => { env.shown.push([index, shots[index].id]); };
+         ${showShotSource}
+         return showShotById;`)(env, pages);
+    return env;
+}
+
+test('a plugin can show a listed shot, or one that is pages back (#211)', async () => {
+    const listed = showShotHarness();
+    await listed.show('new');
+    assert.deepEqual([listed.shown, listed.fetched], [[[0, 'new']], []]);
+
+    const deep = showShotHarness({ pages: [['b'], ['c'], ['d']] });
+    await deep.show('c');
+    assert.deepEqual(deep.shown, [[2, 'c']], 'the shots in between are loaded, so the arrows keep working');
+});
+
+test('an unknown shot is refused without paging, and a running shot is never covered (#211)', async () => {
+    const unknown = showShotHarness({ pages: [['b']], status: 404 });
+    await assert.rejects(unknown.show('nope'), /404/);
+    assert.deepEqual(unknown.shown, []);
+
+    const running = showShotHarness({ locked: true });
+    await running.show('new');
+    assert.deepEqual(running.shown, []);
+});
+
+test('on another page only the latest requested shot is shown, on return to the dashboard (#211)', async () => {
+    const env = showShotHarness({ subPage: true, pages: [['b', 'c']] });
+    await env.show('b');
+    await env.show('c');
+    assert.deepEqual(env.shown, []);
+    env.subPage = false;
+    env.onMainPage.forEach(run => run());
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.deepEqual(env.shown, [[2, 'c']]);
+});

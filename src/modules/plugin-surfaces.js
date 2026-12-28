@@ -696,14 +696,20 @@ function parseSettingsOpen(raw) {
 }
 
 // What a live push asks for. A body of {"what":"skin"} means only the skin answer
-// changed; anything else (including "workflow", no body, or junk) means both the
-// skin and the workflow tiles should be re-read.
+// changed; {"what":"show-shot","shotId":"..."} puts that shot on the dashboard and
+// re-reads nothing; anything else (including "workflow", no body, or junk) means both
+// the skin and the workflow tiles should be re-read.
+const SHOT_ID_MAX = 100;
 export function pushWants(data) {
     let body = data;
     if (typeof data === 'string') {
         try { body = JSON.parse(data); } catch { body = null; }
     }
-    const skinOnly = !!body && typeof body === 'object' && body.what === 'skin';
+    const { what, shotId } = body && typeof body === 'object' ? body : {};
+    if (what === 'show-shot' && typeof shotId === 'string' && shotId && shotId.length <= SHOT_ID_MAX) {
+        return { skin: false, workflow: false, showShot: shotId };
+    }
+    const skinOnly = what === 'skin';
     return { skin: true, workflow: !skinOnly };
 }
 
