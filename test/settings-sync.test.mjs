@@ -204,6 +204,30 @@ const SHARED_VALUE_CACHE = [
         assert.deepEqual(pendingWrites, [['pending-last-milk-stop', 60]]);
     });
 
+    test('a refused hot water write is dropped, unless a newer one is already on its way (#223)', async () => {
+        const pushHotWaterSource = lift('api.js', [/async function pushHotWater\(key, value, hotWaterData\) \{[\s\S]*?\r?\n\}/]);
+        const run = async (newerValue) => {
+            const pendingWrites = [];
+            const { pushHotWater, lastOwnPush } = new Function(
+                'persistSharedValue', 'persistLastValue', 'openDB', 'getSetting', 'logger', 'updateWorkflow',
+                `${body}\n${pushHotWaterSource}\nreturn { pushHotWater, lastOwnPush };`,
+            )(
+                async () => {}, async (key, value) => { pendingWrites.push([key, value]); },
+                async () => {}, async () => null, { warn() {} },
+                async () => {
+                    if (newerValue != null) lastOwnPush.set('last-hot-water-volume', { value: newerValue, at: Date.now() });
+                    throw new Error('503');
+                },
+            );
+            await assert.rejects(pushHotWater('last-hot-water-volume', 75, { volume: 75 }), /503/);
+            return { pendingWrites, tracked: lastOwnPush.get('last-hot-water-volume')?.value };
+        };
+        assert.deepEqual(await run(null), {
+            pendingWrites: [['pending-last-hot-water-volume', 75], ['pending-last-hot-water-volume', null]], tracked: undefined,
+        });
+        assert.deepEqual(await run(80), { pendingWrites: [['pending-last-hot-water-volume', 75]], tracked: 80 });
+    });
+
     test('with nothing remembered the machine value stands', async () => {
         const pushed = [];
         const { api } = build(null);
@@ -439,6 +463,7 @@ const SHARED_VALUE_CACHE = [
         /export const HOT_WATER_VOLUME_LAST_VALUE_KEY = .*;/,
         /export const HOT_WATER_TEMP_LAST_VALUE_KEY = .*;/,
         ...TRACKING,
+        /async function pushHotWater\(key, value, hotWaterData\) \{[\s\S]*?\r?\n\}/,
         /export async function setTargetHotWaterVolume\(volume\) \{[\s\S]*?\r?\n\}/,
         /export async function setTargetHotWaterTemp\(temp\) \{[\s\S]*?\r?\n\}/,
     ]);
@@ -485,10 +510,7 @@ const SHARED_VALUE_CACHE = [
         ]);
     });
 
-    test('a push that never lands still leaves the intent recorded', async () => {
-        // PUT /workflow can queue for 30s and come back 503. With nothing stored,
-        // the next drift check would replay the stale value over what the user
-        // asked for; with it stored, the same check restores their setting.
+    test('a refused hot water write reaches the caller, which reports it', async () => {
         for (const [call, key, value] of [
             ['setTargetHotWaterTemp', 'last-hot-water-temp', 67],
             ['setTargetHotWaterVolume', 'last-hot-water-volume', 120],

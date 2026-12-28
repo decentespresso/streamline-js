@@ -332,7 +332,7 @@ function updateDoseValue(type, newValue) {
 // tile was painted optimistically, so put the workflow's value back at once
 // instead of leaving the failed number up until the next poll: the forced
 // workflow-refresh event repaints the tiles through app.js's normal path.
-function tileWriteFailed(what, error) {
+export function tileWriteFailed(what, error) {
     logger.error(`Failed to update ${what} via workflow:`, error);
     showToast(getTranslation('Update failed'), 4000, 'error');
     document.dispatchEvent(new Event('streamline:workflow-refresh'));
@@ -727,9 +727,9 @@ function scheduleHotWaterApi() {
     clearTimeout(hotWaterApiDebounce);
     hotWaterApiDebounce = setTimeout(() => {
         if (hotWaterMode === 'volume') {
-            setTargetHotWaterVolume(currentHotWaterVolume).catch(e => logger.error(e));
+            setTargetHotWaterVolume(currentHotWaterVolume).catch(e => tileWriteFailed('hot water volume', e));
         } else {
-            setTargetHotWaterTemp(currentHotWaterTemp).catch(e => logger.error(e));
+            setTargetHotWaterTemp(currentHotWaterTemp).catch(e => tileWriteFailed('hot water temperature', e));
         }
     }, API_DEBOUNCE_MS);
 }
@@ -2588,13 +2588,13 @@ export function initUI(callbacks) {
                 if (newValue === undefined) return;
 
                 if (isTempMode) {
-                    setTargetHotWaterTemp(newValue).catch(e => logger.error(e));
+                    setTargetHotWaterTemp(newValue).catch(e => tileWriteFailed('hot water temperature', e));
                     updateHotWaterDisplay({ targetHotWaterTemp: newValue });
 
                     flashElement(document.getElementById('hot-water-temp-value'));
 
                 } else {
-                    setTargetHotWaterVolume(newValue).catch(e => logger.error(e));
+                    setTargetHotWaterVolume(newValue).catch(e => tileWriteFailed('hot water volume', e));
                     updateHotWaterDisplay({ targetHotWaterVolume: newValue });
                     flashElement(document.getElementById("hot-water-vol-value"));
                 }
@@ -3003,7 +3003,7 @@ export function initUI(callbacks) {
                 value = 0; // 0 = no volume limit (stop by time/manual)
             }
             currentHotWaterVolume = value;
-            setTargetHotWaterVolume(currentHotWaterVolume).catch(e => logger.error(e));
+            setTargetHotWaterVolume(currentHotWaterVolume).catch(e => tileWriteFailed('hot water volume', e));
             updateHotWaterDisplay({ targetHotWaterVolume: currentHotWaterVolume });
         });
     }
@@ -3023,7 +3023,7 @@ export function initUI(callbacks) {
                 value = minDisplay;
             }
             currentHotWaterTemp = fromDisplayTemp(value);
-            setTargetHotWaterTemp(currentHotWaterTemp).catch(e => logger.error(e));
+            setTargetHotWaterTemp(currentHotWaterTemp).catch(e => tileWriteFailed('hot water temperature', e));
             updateHotWaterDisplay({ targetHotWaterTemp: currentHotWaterTemp });
         });
     }

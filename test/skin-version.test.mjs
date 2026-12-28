@@ -21,7 +21,7 @@ import { test } from 'node:test';
 //     never claims "up to date", which its payload cannot support;
 //   - updateSkins surfaces Decaid's JSON `error` and falls back to the HTTP
 //     status for a non-JSON body;
-//   - the reload prompt fires only when the disk build is strictly newer.
+//   - the reload prompt fires when the running installation's own files changed.
 
 const T0 = 1_700_000_000_000;
 const fresh = () => normalizeReleaseState(null);
@@ -196,13 +196,27 @@ test('app update: the offered version drops a tag prefix, and the release URL is
 test('the reload prompt fires only when the build on disk is strictly newer', () => {
     assert.equal(shouldPromptReload({ running: '0.2.20', disk: '0.2.25' }), true);
     assert.equal(shouldPromptReload({ running: '0.2.25', disk: '0.2.25' }), false);
-    // A dev build ahead of what Decaid has on disk must not nag.
-    assert.equal(shouldPromptReload({ running: '0.3.0', disk: '0.2.25' }), false);
-    // Nothing to compare against: Decaid unreachable, or the skin not registered.
+    // Dev builds are stamped with a commit hash, so either order is an update (#228).
+    assert.equal(shouldPromptReload({ running: '0.2.52-dev.95760ff.916', disk: '0.2.52-dev.1a2b3c4.917' }), true);
+    assert.equal(shouldPromptReload({ running: '0.2.52-dev.1a2b3c4.917', disk: '0.2.52-dev.95760ff.918' }), true);
+    // Nothing to compare against: Decaid unreachable.
     assert.equal(shouldPromptReload({ running: '0.2.20', disk: undefined }), false);
     assert.equal(shouldPromptReload({ running: '0.2.20', disk: '' }), false);
     assert.equal(shouldPromptReload({}), false);
     assert.equal(shouldPromptReload(), false);
+});
+
+test('the disk version is read from the running installation, not looked up by manifest id (#228)', async () => {
+    const source = readFileSync(new URL('../src/modules/api.js', import.meta.url), 'utf8')
+        .match(/export async function getServedSkinVersion\(\) \{[\s\S]*?\r?\n\}/)[0]
+        .replace('export ', '').replace('import.meta.url', 'moduleUrl');
+    const asked = [];
+    const read = new Function('fetch', 'moduleUrl', `${source}\nreturn getServedSkinVersion;`)(
+        async (url, options) => { asked.push([String(url), options.cache]); return { ok: true, json: async () => ({ version: '0.2.53' }) }; },
+        'http://localhost:25261/src/modules/api.js',
+    );
+    assert.equal(await read(), '0.2.53');
+    assert.deepEqual(asked, [['http://localhost:25261/skin-manifest.json', 'no-store']]);
 });
 
 // The prompt is the toast itself: there is no button in it, so the toast has to

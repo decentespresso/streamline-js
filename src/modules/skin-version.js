@@ -2,7 +2,7 @@
 //
 //  * compareVersions -- semver-ish ordering used by the skin cards, the Decaid
 //    app-update badge, and the reload prompt.
-//  * shouldPromptReload -- the disk-newer-than-running test behind the
+//  * shouldPromptReload -- the disk-differs-from-running test behind the
 //    "tap to reload" toast.
 //  * skinUpdateOutcome -- what a "Check for updates" run actually changed.
 //  * appUpdateAvailability -- what the Decaid app-update badge may claim.
@@ -41,12 +41,12 @@ export function compareVersions(a, b) {
     return 0;
 }
 
-// The files Decaid serves are newer than the bundle this page is running, so a
-// reload picks up a version the user already has on disk. Strictly newer only:
-// a dev build ahead of disk must not nag.
+// `disk` comes from the manifest served next to this very bundle, so any
+// difference means the installation changed under the page. Not "newer": dev
+// builds are stamped with a commit hash, which has no order.
 export function shouldPromptReload({ running, disk } = {}) {
     if (!running || !disk) return false;
-    return compareVersions(running, disk) < 0;
+    return compareVersions(running, disk) !== 0;
 }
 
 // What a "Check for updates" run actually did, by comparing the installed

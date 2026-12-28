@@ -40,7 +40,7 @@ import { finishedShotNote, noteClearContext } from './workflow-note.js';
 import { sleepProfileMark, shouldApplyWakeProfile, createSleepMarkStore, sleepTransition } from './wake-profile.js';
 import { legacyKeysToPurge, LEGACY_VISUALIZER_PURGED_FLAG } from './legacy-credentials-purge.js';
 import { shouldPromptReload } from './skin-version.js';
-import { APP_VERSION, SKIN_ID } from '../version.js';
+import { APP_VERSION } from '../version.js';
 
 window.app = { api, ui, chart };
 
@@ -83,7 +83,7 @@ function initClockTicker() {
 // "Check for skin updates" button is the only thing that ever reloads.
 //
 // Costs nothing on GitHub's quota: this only reads what Decaid already has on
-// disk (GET /webui/skins), never api.github.com. See skin-version.js.
+// disk (the skin manifest this page is served with), never api.github.com. See skin-version.js.
 const SKIN_UPDATE_FIRST_CHECK_MS = 30_000;          // let boot traffic settle first
 const SKIN_UPDATE_POLL_MS = 12 * 60 * 60 * 1000;    // matches Decaid's own check interval
 const SKIN_UPDATE_TOAST_MS = 20_000;
@@ -92,8 +92,7 @@ let skinUpdateWatchStarted = false;
 
 async function checkSkinUpdate() {
     try {
-        const skins = await api.getAllSkins();
-        const disk = skins?.find(s => s.id === SKIN_ID)?.version;
+        const disk = await api.getServedSkinVersion();
         if (!shouldPromptReload({ running: APP_VERSION, disk })) return;
         logger.info(`Skin update on disk: running v${APP_VERSION}, disk v${disk}`);
         ui.showToast(getTranslation('New version available — tap to reload'), SKIN_UPDATE_TOAST_MS, 'info', {
@@ -110,7 +109,7 @@ async function checkSkinUpdate() {
             },
         });
     } catch (error) {
-        // Decaid unreachable or the skin not registered: ask again next tick.
+        // Decaid unreachable: ask again next tick.
         logger.info(`Skin update check skipped: ${error.message || error}`);
     }
 }
@@ -228,10 +227,10 @@ function initMobileValueInputs({ openModal, shouldUseNumpad }) {
                             // volume. Sending 0 (not null) avoids the middleware 500.
                             const v = (newVal === '' || isNaN(parseFloat(newVal))) ? 0 : parseFloat(newVal);
                             window.app.ui.updateHotWaterDisplay({ targetHotWaterVolume: v });
-                            window.app.api.setTargetHotWaterVolume(v).catch(e => logger.error('setTargetHotWaterVolume failed:', e));
+                            window.app.api.setTargetHotWaterVolume(v).catch(e => ui.tileWriteFailed('hot water volume', e));
                         } else if (type === 'hot-water-temp') {
                             window.app.ui.updateHotWaterDisplay({ targetHotWaterTemp: tempC });
-                            window.app.api.setTargetHotWaterTemp(tempC).catch(e => logger.error('setTargetHotWaterTemp failed:', e));
+                            window.app.api.setTargetHotWaterTemp(tempC).catch(e => ui.tileWriteFailed('hot water temperature', e));
                         } else if (type === 'grind') {
                             window.app.ui.updateGrindValue(newVal);
                         }
