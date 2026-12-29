@@ -12,10 +12,12 @@ import {
     CLEANING_PROCEDURE,
     PISTON_PURGE_PROCEDURE,
     PISTON_PURGE_SETTLE_MS,
+    PISTON_PURGE_UNAVAILABLE,
     advanceProcedureState,
     formatElapsed,
     initialProcedureState,
     isProcedureActive,
+    pistonPurgeSupport,
     pistonPurgeVerdict,
     procedureIndicatorView,
     startedProcedureState,
@@ -99,7 +101,6 @@ function airPurge() {
 
 const PURGE_INSTRUCTIONS = 'Fill the water tank halfway. The purge takes 3–5 minutes. Water returns to the tank.';
 const PURGE_REQUIRED = 'Your machine needs a pump purge before it can make drinks or clean.';
-const PURGE_UNSUPPORTED = "This machine's firmware does not support pump purge.";
 const PURGE_FAILED = 'The pump purge did not finish. Try again.';
 
 function pistonPurge() {
@@ -110,7 +111,9 @@ function pistonPurge() {
         action: 'piston-purge',
         description: PURGE_INSTRUCTIONS,
         confirmation: PURGE_INSTRUCTIONS,
-        extra: notice('data-purge-required', PURGE_REQUIRED) + notice('data-purge-unsupported', PURGE_UNSUPPORTED),
+        extra: notice('data-purge-required', PURGE_REQUIRED)
+            + Object.entries(PISTON_PURGE_UNAVAILABLE).map(([reason, text]) => notice(`data-purge-unavailable="${reason}"`, text)).join('')
+            + `<div data-purge-retry hidden><button type="button" data-action="retry-purge-check" class="${SECONDARY_BTN}" data-i18n-key="Retry">Retry</button></div>`,
     });
 }
 
@@ -132,7 +135,7 @@ export async function mountSettingsCategory({ container, category }) {
     let startToken = 0;
     let runStartedAt = null;
     let purgeOutcome = null;
-    let purgeSupported = true;
+    let purgeSupport = procedure === PISTON_PURGE_PROCEDURE ? 'checking' : 'supported';
     container.innerHTML = VIEWS[category]();
     translatePage();
 
@@ -193,8 +196,11 @@ export async function mountSettingsCategory({ container, category }) {
         const required = container.querySelector('[data-purge-required]');
         const checkingPurge = purgeOutcome === 'checking';
         if (required) required.hidden = getLastMachineSnapshot()?.pumpPurgeRequired !== true || isProcedureActive(procedureState) || checkingPurge;
-        const unsupported = container.querySelector('[data-purge-unsupported]');
-        if (unsupported) unsupported.hidden = purgeSupported;
+        container.querySelectorAll('[data-purge-unavailable]').forEach(notice => {
+            notice.hidden = notice.dataset.purgeUnavailable !== purgeSupport;
+        });
+        const retry = container.querySelector('[data-purge-retry]');
+        if (retry) retry.hidden = purgeSupport !== 'unknown';
 
         const photo = container.querySelector('[data-procedure-photo]');
         if (photo) photo.src = isProcedureActive(procedureState) ? TRANSPORT_PHOTOS.running : TRANSPORT_PHOTOS.idle;
@@ -204,7 +210,7 @@ export async function mountSettingsCategory({ container, category }) {
         const label = isProcedureActive(procedureState) ? 'Stop' : 'Start';
         button.dataset.i18nKey = label;
         button.textContent = getTranslation(label);
-        button.disabled = checkingPurge || (!purgeSupported && !isProcedureActive(procedureState));
+        button.disabled = checkingPurge || (purgeSupport !== 'supported' && !isProcedureActive(procedureState));
         button.classList.toggle('opacity-50', button.disabled);
     };
 
@@ -231,11 +237,25 @@ export async function mountSettingsCategory({ container, category }) {
         }, PROCEDURE_TICK_MS);
     };
 
+    const checkPurgeSupport = async () => {
+        purgeSupport = 'checking';
+        renderProcedure();
+        const support = await pistonPurgeSupport({ readCapabilities: getMachineCapabilities, readStatus: getPistonPurgeStatus });
+        if (!active) return;
+        purgeSupport = support;
+        if (support !== 'supported') logger.warn(`Pump purge unavailable: ${support}`);
+        renderProcedure();
+    };
+
     const onClick = async event => {
         const action = event.target.closest('[data-action]')?.dataset.action;
         if (!action) return;
         if (action === 'cancel') {
             container.querySelector('[data-procedure-confirm]')?.close();
+            return;
+        }
+        if (action === 'retry-purge-check') {
+            await checkPurgeSupport();
             return;
         }
         if (action === 'clean' || action === 'air-purge' || action === 'piston-purge') {
@@ -301,13 +321,7 @@ export async function mountSettingsCategory({ container, category }) {
     }
 
     if (procedure === PISTON_PURGE_PROCEDURE) {
-        getMachineCapabilities()
-            .then(capabilities => { purgeSupported = capabilities.includes('pistonPurge'); })
-            .catch(error => {
-                purgeSupported = false;
-                logger.warn('Reading machine capabilities failed:', error);
-            })
-            .finally(() => { if (active) renderProcedure(); });
+        void checkPurgeSupport();
     }
 
     container.addEventListener('click', onClick);

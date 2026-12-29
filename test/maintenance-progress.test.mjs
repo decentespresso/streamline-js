@@ -8,6 +8,7 @@ import {
     DESCALING_PROCEDURE,
     MAINTENANCE_START_TIMEOUT_MS,
     PISTON_PURGE_PROCEDURE,
+    PISTON_PURGE_UNAVAILABLE,
     WAKE_TIMEOUT_MS,
     advanceProcedureState,
     formatElapsed,
@@ -16,6 +17,7 @@ import {
     isContactLost,
     resumeDescale,
     isProcedureActive,
+    pistonPurgeSupport,
     pistonPurgeVerdict,
     procedureIndicatorView,
     shouldWakeBeforeStart,
@@ -445,6 +447,37 @@ test('only a fresh clear with a Done result counts as a cleared pump purge', () 
     assert.equal(pistonPurgeVerdict({ required: false, lastResult: 3 }), 'failed', 'stopped is not a finish');
     assert.equal(pistonPurgeVerdict({ required: false, lastResult: 99 }), 'pending', 'unknown code is not success');
     assert.equal(pistonPurgeVerdict(null), 'pending');
+});
+
+test('pump purge support names the real reason it is unavailable', async () => {
+    const support = (capabilities, readStatus) => pistonPurgeSupport({
+        readCapabilities: async () => capabilities,
+        readStatus,
+    });
+    const failWith = (status, detail) => async () => {
+        throw Object.assign(new Error('failed'), { status, detail });
+    };
+    const neverRead = async () => assert.fail('status must not be read when the capability is listed');
+
+    assert.equal(await support(['cupWarmer', 'pistonPurge'], neverRead), 'supported');
+    assert.equal(await support(['cupWarmer'], async () => ({ required: false })), 'supported', 'support arrived between the two reads');
+    assert.equal(await support(['cupWarmer'], failWith(404, '{"error":"pistonPurge not supported"}')), 'firmware');
+    assert.equal(await support(['cupWarmer'], failWith(404, '{"error":"Route not found","hint":"docs"}')), 'decaid');
+    assert.equal(await support(['cupWarmer'], failWith(404, 'Route not found')), 'decaid', 'older Decaid answers in plain text');
+    assert.equal(await support(['cupWarmer'], failWith(404, '<html>Not Found</html>')), 'unknown');
+    assert.equal(await support(['cupWarmer'], failWith(503, '{"error":"Machine write queue is full"}')), 'unknown');
+    assert.equal(await support(['cupWarmer'], async () => { throw new TypeError('Failed to fetch'); }), 'unknown');
+    assert.equal(await pistonPurgeSupport({
+        readCapabilities: async () => { throw new Error('no machine'); },
+        readStatus: neverRead,
+    }), 'unknown');
+});
+
+test('every pump purge unavailable message is a translation-sheet key', () => {
+    const csv = readFileSync(new URL('../src/ui/de1 gui translation - Sheet1.csv', import.meta.url), 'utf8');
+    for (const message of Object.values(PISTON_PURGE_UNAVAILABLE)) {
+        assert.ok(csv.includes(`\n${message},`) || csv.includes(`\n"${message}",`), `"${message}" is missing from the sheet`);
+    }
 });
 
 test('the purge timer reads m:ss', () => {

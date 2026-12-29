@@ -401,7 +401,10 @@ export async function getMachineCapabilities() {
 /** GET /machine/pistonPurge -> { required, cause, stage, lastResult }. 404 when unsupported. */
 export async function getPistonPurgeStatus() {
     const response = await fetch(`${API_BASE_URL}/machine/pistonPurge`);
-    if (!response.ok) throw new Error(`Failed to read pump purge status. Status: ${response.status}`);
+    if (!response.ok) {
+        const detail = await response.text().catch(() => '');
+        throw Object.assign(new Error(`Failed to read pump purge status. Status: ${response.status}`), { status: response.status, detail });
+    }
     return await response.json();
 }
 

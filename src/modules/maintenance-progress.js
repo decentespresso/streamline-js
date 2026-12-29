@@ -126,6 +126,25 @@ export const PISTON_PURGE_PROCEDURE = Object.freeze({
     showElapsed: true,
 });
 
+export const PISTON_PURGE_UNAVAILABLE = Object.freeze({
+    firmware: "This machine's firmware does not support pump purge.",
+    decaid: 'This version of Decaid does not support pump purge. Update Decaid, then try again.',
+    unknown: 'Could not check',
+});
+
+export async function pistonPurgeSupport({ readCapabilities, readStatus }) {
+    try {
+        if ((await readCapabilities()).includes('pistonPurge')) return 'supported';
+        await readStatus();
+        return 'supported';
+    } catch (error) {
+        if (error.status !== 404) return 'unknown';
+        if (error.detail?.includes('pistonPurge not supported')) return 'firmware';
+        if (error.detail?.includes('Route not found')) return 'decaid';
+        return 'unknown';
+    }
+}
+
 export const PISTON_PURGE_DONE = 1;
 const PISTON_PURGE_FAILURES = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
 
