@@ -173,9 +173,9 @@ function view(state) {
         </div>`;
 }
 
-function readProgress() {
+function readSavedProgress() {
     try {
-        return resumeDescale(JSON.parse(localStorage.getItem(PROGRESS_KEY)), Date.now());
+        return JSON.parse(localStorage.getItem(PROGRESS_KEY));
     } catch {
         return null;
     }
@@ -209,17 +209,25 @@ function switchSteamBackOn(switchedOff) {
     }).catch(error => logger.error('Restoring the steam heater failed:', error));
 }
 
-function afterCycle(callback) {
-    const timer = setInterval(() => {
+let restoreTimer = null;
+
+function restoreSteamAfterCycle(switchedOff, onRestored) {
+    clearInterval(restoreTimer);
+    restoreTimer = setInterval(() => {
         if (currentMachineState === MachineState.DESCALING) return;
-        clearInterval(timer);
-        callback();
+        clearInterval(restoreTimer);
+        switchSteamBackOn(switchedOff);
+        onRestored();
+        const saved = readSavedProgress();
+        if (saved) writeProgress({ ...saved, steamOff: false });
     }, TICK_MS);
 }
 
 export function mountDescaling(container) {
     let active = true;
-    const resumed = readProgress();
+    const mountedAt = Date.now();
+    const resumed = resumeDescale(readSavedProgress(), mountedAt);
+    if (resumed?.steamOff) clearInterval(restoreTimer);
     let phase = resumed?.phase ?? 'start';
     let cycles = resumed?.cycles ?? 0;
     let outcome = resumed?.outcome ?? null;
@@ -245,6 +253,7 @@ export function mountDescaling(container) {
     const toastError = (key, detail = '') => ui.showToast(getTranslation(key) + detail, 5000, 'error');
 
     const contactLost = () => isContactLost(currentMachineState, getMachineSnapshotAge());
+    const showsContactLost = () => isContactLost(currentMachineState, getMachineSnapshotAge() ?? Date.now() - mountedAt);
 
     const save = () => writeProgress(phase === 'start' ? null : { phase, solutionInside, steamOff, cycles, outcome, rinsed: [...rinsed], since, cooled, cooledAt });
 
@@ -257,7 +266,7 @@ export function mountDescaling(container) {
         const temperature = steamTemperature();
         const unit = getTranslation('min');
         const elapsed = since === null ? '--' : formatElapsed(Date.now() - since);
-        const cooldownMax = `\u2264 ${longestCooldown()} ${unit}`;
+        const cooldownMax = temperature === null ? `-- ${unit}` : `\u2264 ${longestCooldown()} ${unit}`;
         const cycleLength = `~${DESCALE_CYCLE_MINUTES} ${unit}`;
         return {
             cooldownMax,
@@ -278,7 +287,7 @@ export function mountDescaling(container) {
             cycles,
             outcome,
             waterLow: isWaterLow(),
-            lost: PHASES_NEEDING_CONTACT.has(phase) && contactLost(),
+            lost: PHASES_NEEDING_CONTACT.has(phase) && showsContactLost(),
             stopping: stoppingAt !== null,
             solutionInside,
             allRinsed: RINSE_LIST.every((_, index) => rinsed.has(index)),
@@ -345,9 +354,12 @@ export function mountDescaling(container) {
         if (!steamSwitchedOff) return;
         const switchedOff = steamSwitchedOff;
         steamSwitchedOff = null;
+        if (currentMachineState === MachineState.DESCALING) {
+            restoreSteamAfterCycle(switchedOff, () => { steamOff = false; });
+            return;
+        }
         steamOff = false;
-        if (currentMachineState === MachineState.DESCALING) afterCycle(() => switchSteamBackOn(switchedOff));
-        else switchSteamBackOn(switchedOff);
+        switchSteamBackOn(switchedOff);
     };
 
     const coolDown = async () => {
@@ -482,7 +494,7 @@ export function mountDescaling(container) {
 
     const actions = {
         begin: coolDown,
-        askCancel: () => container.querySelector('[data-confirm-cancel]')?.showModal(),
+        askCancel: () => (steamOff ? container.querySelector('[data-confirm-cancel]')?.showModal() : cancel()),
         keep: () => container.querySelector('[data-confirm-cancel]')?.close(),
         cancel,
         descale,
