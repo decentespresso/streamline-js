@@ -20,7 +20,7 @@ export function stepDots(milestone, labels, showLabels = false) {
         const barStyle = `width:40px;height:3px;background:${i < milestone ? STEP_DONE : STEP_PENDING}${showLabels ? ';align-self:flex-start;margin-top:20px' : ''}`;
         const bar = i < labels.length - 1 ? `<div class="shrink-0" style="${barStyle}"></div>` : '';
         if (!showLabels) return dot + bar;
-        const labelTone = isActive ? 'text-[var(--text-primary)] font-semibold' : 'text-[#959595]';
+        const labelTone = isActive ? 'text-[var(--text-primary)] font-semibold' : 'text-[var(--text-primary)] opacity-70';
         return `<div class="flex flex-col items-center gap-[8px]">${dot}<span class="text-[18px] whitespace-nowrap ${labelTone}">${getTranslation(label)}</span></div>${bar}`;
     }).join('');
 }

@@ -266,6 +266,37 @@ export function cooldownMinutesLeft(samples, now, previous = COOLDOWN_MAX_MINUTE
     return Math.min(previous, Math.max(1, Math.ceil(left / 60000)));
 }
 
+export const CONTACT_LOST_MS = 10000;
+
+/**
+ * Decaid keeps the snapshot socket open when the machine drops and only stops
+ * sending frames, so silence is the sign. A sleeping machine may be silent anyway.
+ */
+export function isContactLost(state, snapshotAge) {
+    return snapshotAge === null || (snapshotAge > CONTACT_LOST_MS && state !== 'sleeping');
+}
+
+export const DESCALE_CYCLE_MINUTES = 6;
+export const DESCALE_MAX_CYCLES = 3;
+const DESCALE_OUTCOMES = new Set(['finished', 'stopped', 'interrupted']);
+
+/**
+ * Where to pick up a descale that left solution in the machine. A cycle that was
+ * running when the page closed has no known outcome, so none is claimed.
+ */
+export function resumeDescale(saved, now) {
+    if (!saved || typeof saved !== 'object' || typeof saved.phase !== 'string') return null;
+    const wasRunning = saved.phase === 'running';
+    const recent = now - saved.since >= 0 && now - saved.since < 2 * DESCALE_CYCLE_MINUTES * 60000;
+    return {
+        phase: saved.phase === 'rinse' ? 'rinse' : 'between',
+        cycles: Number.isInteger(saved.cycles) ? Math.min(DESCALE_MAX_CYCLES, Math.max(0, saved.cycles)) : 0,
+        outcome: !wasRunning && DESCALE_OUTCOMES.has(saved.outcome) ? saved.outcome : null,
+        rinsed: Array.isArray(saved.rinsed) ? saved.rinsed.filter(Number.isInteger) : [],
+        since: wasRunning && recent ? saved.since : null,
+    };
+}
+
 /** How long to give the machine to wake before starting anyway. A Bengle takes about 23 s. */
 export const WAKE_TIMEOUT_MS = 35000;
 

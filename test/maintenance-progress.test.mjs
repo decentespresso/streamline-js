@@ -13,6 +13,8 @@ import {
     formatElapsed,
     initialProcedureState,
     isAwake,
+    isContactLost,
+    resumeDescale,
     isProcedureActive,
     pistonPurgeVerdict,
     procedureIndicatorView,
@@ -411,4 +413,31 @@ test('the purge timer reads m:ss', () => {
     assert.equal(formatElapsed(0), '0:00');
     assert.equal(formatElapsed(65_400), '1:05');
     assert.equal(formatElapsed(-5), '0:00');
+});
+
+test('silence from an awake machine is lost contact, silence from a sleeping one is not', () => {
+    assert.equal(isContactLost('descaling', 500), false);
+    assert.equal(isContactLost('descaling', 60000), true);
+    assert.equal(isContactLost('sleeping', 60000), false);
+    assert.equal(isContactLost(null, null), true);
+});
+
+test('a descale with solution inside resumes where the user left it', () => {
+    const now = 10_000_000;
+    assert.equal(resumeDescale(null, now), null);
+    assert.equal(resumeDescale('rinse', now), null);
+    assert.deepEqual(resumeDescale({ phase: 'rinse', cycles: 2, outcome: 'finished', rinsed: [0, 2] }, now),
+        { phase: 'rinse', cycles: 2, outcome: 'finished', rinsed: [0, 2], since: null });
+    assert.equal(resumeDescale({ phase: 'cooling', cycles: 1, outcome: 'interrupted' }, now).phase, 'between');
+    assert.equal(resumeDescale({ phase: 'between', cycles: 99 }, now).cycles, 3);
+    assert.equal(resumeDescale({ phase: 'between', outcome: 'bogus' }, now).outcome, null);
+});
+
+test('a cycle left running claims no outcome and keeps its clock only while it can still be running', () => {
+    const now = 10_000_000;
+    const recent = resumeDescale({ phase: 'running', cycles: 1, outcome: 'finished', since: now - 60000 }, now);
+    assert.equal(recent.phase, 'between');
+    assert.equal(recent.outcome, null);
+    assert.equal(recent.since, now - 60000);
+    assert.equal(resumeDescale({ phase: 'running', since: now - 3_600_000 }, now).since, null);
 });

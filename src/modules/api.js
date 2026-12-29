@@ -560,10 +560,16 @@ export async function setMachineCalibration(flowMultiplier) {
 // Last machine snapshot frame seen on the singleton snapshot socket. Null
 // until the first frame lands (machine asleep, or nothing connected).
 let lastMachineSnapshot = null;
+let lastMachineSnapshotAt = null;
 
 /** @returns {object|null} the most recent MachineSnapshot frame. */
 export function getLastMachineSnapshot() {
     return lastMachineSnapshot;
+}
+
+/** @returns {number|null} milliseconds since the last frame, or null before the first one. */
+export function getMachineSnapshotAge() {
+    return lastMachineSnapshotAt === null ? null : Date.now() - lastMachineSnapshotAt;
 }
 
 /**
@@ -616,6 +622,7 @@ export function connectWebSocket(onData, onReconnect) {
             // sensor calibration capture) can take one without opening a
             // second socket -- this one is a process-wide singleton.
             lastMachineSnapshot = data;
+            lastMachineSnapshotAt = Date.now();
             // logger.info('Current state after assignment:', currentMachineState);
             
             // Brightness follows the machine's confirmed state. See
