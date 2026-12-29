@@ -225,6 +225,7 @@ export function isProcedureActive(procedureState) {
  * this temperature first (Decent's descaling instructions).
  */
 export const DESCALE_STEAM_MAX_C = 60;
+export const DESCALE_START_STEAM_MAX_C = 62;
 
 /**
  * Whether the steam boiler is cool enough to descale.
@@ -233,13 +234,14 @@ export const DESCALE_STEAM_MAX_C = 60;
  * temperature at all on some machines, and blocking on a number that will never
  * arrive would make descaling impossible. Unknown proceeds, like the wake path.
  */
-export function steamCoolEnoughToDescale(steamTemperature) {
+export function steamCoolEnoughToDescale(steamTemperature, limit = DESCALE_STEAM_MAX_C) {
     return typeof steamTemperature !== 'number' || !Number.isFinite(steamTemperature)
-        || steamTemperature <= DESCALE_STEAM_MAX_C;
+        || steamTemperature <= limit;
 }
 
 export const COOLDOWN_MAX_MINUTES = 135;
 const COOLDOWN_AMBIENT_C = 35;
+const SLOWEST_COOLDOWN_TIME_CONSTANT_MINUTES = 82.7;
 const COOLDOWN_WINDOW_MS = 10 * 60 * 1000;
 const COOLDOWN_MIN_SPAN_MS = 2 * 60 * 1000;
 const COOLDOWN_MIN_DROP_C = 3;
@@ -253,17 +255,30 @@ export function addCooldownSample(samples, temperature, now) {
     return [...samples.filter(sample => now - sample.at <= COOLDOWN_WINDOW_MS), { temperature, at: now }];
 }
 
-/** Minutes until the boiler is cool enough, fitted to its recent fall. Never more than `previous`. */
-export function cooldownMinutesLeft(samples, now, previous = COOLDOWN_MAX_MINUTES) {
+const aboveAmbient = temperature => temperature - COOLDOWN_AMBIENT_C;
+
+export function cooldownMinutesAtMost(temperature) {
+    if (!Number.isFinite(temperature)) return COOLDOWN_MAX_MINUTES;
+    if (temperature <= DESCALE_STEAM_MAX_C) return 1;
+    const minutes = SLOWEST_COOLDOWN_TIME_CONSTANT_MINUTES * Math.log(aboveAmbient(temperature) / aboveAmbient(DESCALE_STEAM_MAX_C));
+    return Math.min(COOLDOWN_MAX_MINUTES, Math.ceil(minutes));
+}
+
+export function advanceCooldownPercent(percent, elapsedMs, minutesLeft) {
+    const elapsed = Math.max(0, elapsedMs);
+    return percent + (100 - percent) * elapsed / (elapsed + minutesLeft * 60000);
+}
+
+/** Minutes until the boiler is cool enough, fitted to its recent fall, or `previous` until that is measurable. Never more than `previous`. */
+export function cooldownMinutesLeft(samples, now, previous = null) {
     if (samples.length < 2) return previous;
     const first = samples[0];
     const last = samples[samples.length - 1];
     const span = last.at - first.at;
     if (span < COOLDOWN_MIN_SPAN_MS || first.temperature - last.temperature < COOLDOWN_MIN_DROP_C) return previous;
-    const above = temperature => temperature - COOLDOWN_AMBIENT_C;
-    const rate = Math.log(above(first.temperature) / above(last.temperature)) / span;
-    const left = Math.log(above(last.temperature) / above(DESCALE_STEAM_MAX_C)) / rate - (now - last.at);
-    return Math.min(previous, Math.max(1, Math.ceil(left / 60000)));
+    const rate = Math.log(aboveAmbient(first.temperature) / aboveAmbient(last.temperature)) / span;
+    const left = Math.log(aboveAmbient(last.temperature) / aboveAmbient(DESCALE_STEAM_MAX_C)) / rate - (now - last.at);
+    return Math.min(previous ?? cooldownMinutesAtMost(last.temperature), Math.max(1, Math.ceil(left / 60000)));
 }
 
 export const CONTACT_LOST_MS = 10000;
@@ -276,24 +291,28 @@ export function isContactLost(state, snapshotAge) {
     return snapshotAge === null || (snapshotAge > CONTACT_LOST_MS && state !== 'sleeping');
 }
 
-export const DESCALE_CYCLE_MINUTES = 6;
+export const DESCALE_CYCLE_MINUTES = 12;
 export const DESCALE_MAX_CYCLES = 3;
 const DESCALE_OUTCOMES = new Set(['finished', 'stopped', 'interrupted']);
 
-/**
- * Where to pick up a descale that left solution in the machine. A cycle that was
- * running when the page closed has no known outcome, so none is claimed.
- */
 export function resumeDescale(saved, now) {
     if (!saved || typeof saved !== 'object' || typeof saved.phase !== 'string') return null;
     const wasRunning = saved.phase === 'running';
     const recent = now - saved.since >= 0 && now - saved.since < 2 * DESCALE_CYCLE_MINUTES * 60000;
+    const solutionInside = saved.solutionInside !== false;
+    const wasCooling = !solutionInside && saved.phase === 'cooling';
+    const phaseWithSolution = saved.phase === 'rinse' ? 'rinse' : 'between';
+    const phaseWithoutSolution = wasCooling ? 'cooling' : 'prepare';
     return {
-        phase: saved.phase === 'rinse' ? 'rinse' : 'between',
+        phase: solutionInside ? phaseWithSolution : phaseWithoutSolution,
+        solutionInside,
+        steamOff: saved.steamOff === true,
+        cooled: wasCooling && Number.isFinite(saved.cooled) ? Math.min(100, Math.max(0, saved.cooled)) : 0,
+        cooledAt: wasCooling && Number.isFinite(saved.cooledAt) ? saved.cooledAt : null,
         cycles: Number.isInteger(saved.cycles) ? Math.min(DESCALE_MAX_CYCLES, Math.max(0, saved.cycles)) : 0,
         outcome: !wasRunning && DESCALE_OUTCOMES.has(saved.outcome) ? saved.outcome : null,
         rinsed: Array.isArray(saved.rinsed) ? saved.rinsed.filter(Number.isInteger) : [],
-        since: wasRunning && recent ? saved.since : null,
+        since: (wasRunning && recent) || (wasCooling && Number.isFinite(saved.since)) ? saved.since : null,
     };
 }
 

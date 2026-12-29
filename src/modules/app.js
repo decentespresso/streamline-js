@@ -409,7 +409,7 @@ async function attemptScaleAutoRetry() {
 
     scaleAutoRetryCount++;
     logger.info(`Scale auto-retry ${scaleAutoRetryCount}/${SCALE_AUTO_RETRY_MAX}`);
-    handleWeightClick();
+    handleWeightClick({ isAutoRetry: true });
     scaleAutoRetryTimer = setTimeout(attemptScaleAutoRetry, SCALE_AUTO_RETRY_INTERVAL_MS);
 }
 
@@ -1222,7 +1222,7 @@ function handleScaleData(data) {
     }
 }
 
-async function handleWeightClick() {
+async function handleWeightClick({ isAutoRetry = false } = {}) {
     if (isScaleConnected) {
         try {
             await tareScale();
@@ -1290,7 +1290,7 @@ async function handleWeightClick() {
 
             if (attempts > hardCap || (attempts > minAttempts && attempts - idleSince >= graceAttempts)) {
                 clearInterval(poll);
-                ui.showToast('Scale Not Found', 3000, 'error');
+                if (!isAutoRetry) ui.showToast('Scale Not Found', 3000, 'error');
                 isConnectingScale = false;
                 // Show vs. hide is decided by isScaleKnown (the live devices feed),
                 // not by this one attempt's own outcome — see renderScaleDisconnectedText.

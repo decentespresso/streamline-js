@@ -14,10 +14,12 @@ import { logger } from '../../modules/logger.js';
 import {
     addCooldownSample,
     advanceProcedureState,
-    COOLDOWN_MAX_MINUTES,
+    cooldownMinutesAtMost,
     cooldownMinutesLeft,
+    advanceCooldownPercent,
     DESCALE_CYCLE_MINUTES,
     DESCALE_MAX_CYCLES,
+    DESCALE_START_STEAM_MAX_C,
     DESCALE_STEAM_MAX_C,
     DESCALING_PROCEDURE,
     formatElapsed,
@@ -31,7 +33,7 @@ import { isMachineAsleep, setScreensaverSuppressed } from '../../modules/screens
 import { isSteamOff } from '../../modules/steam-mode.js';
 import { formatTemp } from '../../modules/units.js';
 import * as ui from '../../modules/ui.js';
-import { PRIMARY_BTN, SECONDARY_BTN, stepDots, wakeMachine } from './procedure-ui.js';
+import { CANCEL_BTN, PRIMARY_BTN, SECONDARY_BTN, stepDots, wakeMachine } from './procedure-ui.js';
 
 const ADD_SOLUTION = 'Add descaling solution';
 const STEPS = ['Cool down', ADD_SOLUTION, 'Descale', 'Flush to rinse'];
@@ -109,8 +111,8 @@ function outcomeStatus(outcome) {
     }
 }
 
-function panel({ phase, waterLow, cycles, outcome, lost, stopping, cool, solutionInside }) {
-    const askCancel = button('askCancel', 'Cancel', { style: SECONDARY_BTN });
+function panel({ phase, waterLow, cycles, outcome, lost, stopping, cool, solutionInside, allRinsed }) {
+    const askCancel = button('askCancel', 'Cancel', { style: CANCEL_BTN });
     if (lost) return status('problem', translated(LOST_CONTACT)) + text(KEEP_OPEN);
     switch (phase) {
         case 'cooling':
@@ -144,7 +146,7 @@ function panel({ phase, waterLow, cycles, outcome, lost, stopping, cool, solutio
         case 'rinse':
             return status('attention', translated(RINSE_REMINDER))
                 + checklist(RINSE_LIST)
-                + buttons(button('finish', 'Finished'));
+                + buttons(button('finish', 'Finished', { disabled: !allRinsed }));
         default:
             return text('Run a descaling cycle to remove mineral buildup')
                 + readings(reading('temperature', 'Steam'), cool ? '' : reading('cooldownMax', 'Cool down'), reading('cycleLength', 'Descale'))
@@ -222,13 +224,15 @@ export function mountDescaling(container) {
     let cycles = resumed?.cycles ?? 0;
     let outcome = resumed?.outcome ?? null;
     let rinsed = new Set(resumed?.rinsed);
-    let resumedSince = resumed?.since ?? null;
-    let solutionInside = resumed !== null;
+    let resumedSince = phase === 'cooling' ? null : resumed?.since ?? null;
+    let solutionInside = resumed?.solutionInside ?? false;
+    let steamOff = resumed?.steamOff ?? false;
     let procedureState = initialProcedureState();
     let samples = [];
-    let minutesLeft = COOLDOWN_MAX_MINUTES;
-    let since = null;
-    let coolingFrom = null;
+    let minutesLeft = null;
+    let since = phase === 'cooling' ? resumed.since : null;
+    let cooled = resumed?.cooled ?? 0;
+    let cooledAt = resumed?.cooledAt ?? null;
     let stoppingAt = null;
     let steamSwitchedOff = null;
     let screenKeptOn = false;
@@ -236,26 +240,24 @@ export function mountDescaling(container) {
     let painted = '';
 
     const steamTemperature = () => getLastMachineSnapshot()?.steamTemperature ?? null;
+    const longestCooldown = () => cooldownMinutesAtMost(samples[samples.length - 1]?.temperature ?? steamTemperature());
     const isWaterLow = () => currentMachineState === MachineState.NEEDS_WATER;
     const toastError = (key, detail = '') => ui.showToast(getTranslation(key) + detail, 5000, 'error');
 
     const contactLost = () => isContactLost(currentMachineState, getMachineSnapshotAge());
 
-    const save = () => writeProgress(solutionInside ? { phase, cycles, outcome, rinsed: [...rinsed], since } : null);
+    const save = () => writeProgress(phase === 'start' ? null : { phase, solutionInside, steamOff, cycles, outcome, rinsed: [...rinsed], since, cooled, cooledAt });
 
     const progressPercent = () => {
         if (phase === 'running') return Math.min(95, (Date.now() - since) / (DESCALE_CYCLE_MINUTES * 600));
-        const temperature = steamTemperature();
-        if (phase !== 'cooling' || coolingFrom === null || temperature === null) return 0;
-        const toLose = coolingFrom - DESCALE_STEAM_MAX_C;
-        return toLose > 0 ? Math.min(100, Math.max(0, (coolingFrom - temperature) / toLose * 100)) : 0;
+        return phase === 'cooling' ? cooled : 0;
     };
 
     const liveValues = () => {
         const temperature = steamTemperature();
         const unit = getTranslation('min');
         const elapsed = since === null ? '--' : formatElapsed(Date.now() - since);
-        const cooldownMax = `\u2264 ${COOLDOWN_MAX_MINUTES} ${unit}`;
+        const cooldownMax = `\u2264 ${longestCooldown()} ${unit}`;
         const cycleLength = `~${DESCALE_CYCLE_MINUTES} ${unit}`;
         return {
             cooldownMax,
@@ -264,7 +266,7 @@ export function mountDescaling(container) {
             cycleFinished: `${getTranslation('Finished')} (${cycles} / ${DESCALE_MAX_CYCLES})`,
             temperature: `${temperature === null ? '--' : formatTemp(temperature, 0)} \u2192 ${formatTemp(DESCALE_STEAM_MAX_C, 0)}`,
             elapsed,
-            left: `${minutesLeft === COOLDOWN_MAX_MINUTES ? cooldownMax : `~${minutesLeft} ${unit}`} ${getTranslation('remaining')}`,
+            left: `${minutesLeft === null ? cooldownMax : `~${minutesLeft} ${unit}`} ${getTranslation('remaining')}`,
             stage: getTranslation(DESCALING_PROCEDURE.milestones[Math.max(procedureState.milestone, 0)]),
         };
     };
@@ -279,6 +281,7 @@ export function mountDescaling(container) {
             lost: PHASES_NEEDING_CONTACT.has(phase) && contactLost(),
             stopping: stoppingAt !== null,
             solutionInside,
+            allRinsed: RINSE_LIST.every((_, index) => rinsed.has(index)),
             cool: steamTemperature() !== null && steamCoolEnoughToDescale(steamTemperature()),
         });
         if (html !== painted || !container.querySelector('[data-descaling]')) {
@@ -296,9 +299,9 @@ export function mountDescaling(container) {
         });
         const bar = container.querySelector('[data-bar]');
         if (bar) {
-            const percent = Math.round(progressPercent());
-            bar.style.width = `${percent}%`;
-            bar.parentElement.setAttribute('aria-valuenow', percent);
+            const percent = progressPercent();
+            bar.style.width = `${percent.toFixed(1)}%`;
+            bar.parentElement.setAttribute('aria-valuenow', Math.round(percent));
         }
     };
 
@@ -306,8 +309,9 @@ export function mountDescaling(container) {
         phase = next;
         if (next === 'cooling') {
             samples = [];
-            minutesLeft = COOLDOWN_MAX_MINUTES;
-            coolingFrom = steamTemperature();
+            minutesLeft = null;
+            cooled = 0;
+            cooledAt = Date.now();
         }
         if (next === 'cooling') since = Date.now();
         if (next === 'running') since = resumedSince ?? Date.now();
@@ -341,6 +345,7 @@ export function mountDescaling(container) {
         if (!steamSwitchedOff) return;
         const switchedOff = steamSwitchedOff;
         steamSwitchedOff = null;
+        steamOff = false;
         if (currentMachineState === MachineState.DESCALING) afterCycle(() => switchSteamBackOn(switchedOff));
         else switchSteamBackOn(switchedOff);
     };
@@ -352,7 +357,10 @@ export function mountDescaling(container) {
         try {
             const earlier = steamSwitchedOff;
             steamSwitchedOff = queueHeater(async () => await switchSteamOff() || (earlier ? await earlier : false));
-            await steamSwitchedOff;
+            const switchedOff = await steamSwitchedOff;
+            if (current !== token) return;
+            steamOff = switchedOff;
+            save();
         } catch (error) {
             if (current !== token) return;
             logger.error('Turning the steam heater off failed:', error);
@@ -368,8 +376,22 @@ export function mountDescaling(container) {
         enter(solutionInside ? 'between' : 'start');
     };
 
+    const resumeSteam = () => {
+        const current = token;
+        const stillOff = queueHeater(async () => {
+            const workflow = await getWorkflow().catch(() => null);
+            return !workflow || isSteamOff(workflow.steamSettings?.targetTemperature);
+        });
+        if (steamOff) steamSwitchedOff = stillOff;
+        if (phase !== 'cooling') return;
+        keepScreenOn();
+        stillOff.then(off => {
+            if (!off && current === token && phase === 'cooling') cancel();
+        });
+    };
+
     const descale = async () => {
-        if (!steamCoolEnoughToDescale(steamTemperature())) {
+        if (!steamCoolEnoughToDescale(steamTemperature(), DESCALE_START_STEAM_MAX_C)) {
             coolDown();
             return;
         }
@@ -407,6 +429,14 @@ export function mountDescaling(container) {
         }
     };
 
+    const fillBar = () => {
+        const now = Date.now();
+        const before = Math.floor(cooled);
+        cooled = advanceCooldownPercent(cooled, now - (cooledAt ?? now), minutesLeft ?? longestCooldown());
+        cooledAt = now;
+        if (Math.floor(cooled) !== before) save();
+    };
+
     const tick = () => {
         const snapshot = getLastMachineSnapshot();
         const previous = procedureState.phase;
@@ -439,9 +469,9 @@ export function mountDescaling(container) {
             token += 1;
             abandonStart();
         } else if (phase === 'cooling' && snapshot && !contactLost()) {
-            coolingFrom ??= steamTemperature();
             samples = addCooldownSample(samples, steamTemperature(), Date.now());
             minutesLeft = cooldownMinutesLeft(samples, Date.now(), minutesLeft);
+            fillBar();
             if (steamCoolEnoughToDescale(steamTemperature())) {
                 readyToDescale();
             }
@@ -467,12 +497,14 @@ export function mountDescaling(container) {
         if (event.target.checked) rinsed.add(Number(index));
         else rinsed.delete(Number(index));
         save();
+        render();
     };
 
     ensureMachineSnapshotSocket();
     container.addEventListener('click', onClick);
     container.addEventListener('change', onChange);
     const timer = setInterval(tick, TICK_MS);
+    if (resumed) resumeSteam();
     render();
 
     return () => {
@@ -482,6 +514,8 @@ export function mountDescaling(container) {
         container.removeEventListener('click', onClick);
         container.removeEventListener('change', onChange);
         restoreSteam();
+        if (!solutionInside) phase = 'start';
+        save();
         releaseScreen();
     };
 }

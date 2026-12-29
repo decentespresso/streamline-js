@@ -21,8 +21,11 @@ import {
     shouldWakeBeforeStart,
     startedProcedureState,
     steamCoolEnoughToDescale,
+    DESCALE_START_STEAM_MAX_C,
     addCooldownSample,
+    cooldownMinutesAtMost,
     cooldownMinutesLeft,
+    advanceCooldownPercent,
     COOLDOWN_MAX_MINUTES,
 } from '../src/modules/maintenance-progress.js';
 
@@ -286,17 +289,23 @@ test('the steam cooldown gate blocks only a reading that is actually hot', () =>
     assert.equal(steamCoolEnoughToDescale(NaN), true);
 });
 
+test('a cooled machine may start a descale despite a flickering reading, but not after reheating', () => {
+    assert.equal(steamCoolEnoughToDescale(61, DESCALE_START_STEAM_MAX_C), true);
+    assert.equal(steamCoolEnoughToDescale(62, DESCALE_START_STEAM_MAX_C), true);
+    assert.equal(steamCoolEnoughToDescale(63, DESCALE_START_STEAM_MAX_C), false);
+});
+
 test('the cooldown estimate only counts down, though the machine reports whole degrees', () => {
     for (const tau of [15, 32, 45, 57, 70]) {
         const end = tau * Math.log(128 / 25);
         let samples = [];
-        let left = COOLDOWN_MAX_MINUTES;
+        let left = null;
         for (let second = 0; second < end * 60; second += 1) {
             const now = second * 1000;
             const minute = second / 60;
             samples = addCooldownSample(samples, Math.round(35 + 128 * Math.exp(-minute / tau)), now);
             const next = cooldownMinutesLeft(samples, now, left);
-            assert.ok(next <= left, `rose from ${left} to ${next}`);
+            assert.ok(left === null || next <= left, `rose from ${left} to ${next}`);
             left = next;
             if (minute > 6 && end - minute < COOLDOWN_MAX_MINUTES - 8) {
                 assert.ok(Math.abs(left - (end - minute)) <= Math.max(6, (end - minute) * 0.1), `tau ${tau}, minute ${minute}: said ${left}, was ${end - minute}`);
@@ -306,12 +315,41 @@ test('the cooldown estimate only counts down, though the machine reports whole d
     }
 });
 
-test('the cooldown estimate stays at the maximum until the fall is measurable', () => {
-    assert.equal(cooldownMinutesLeft([], 0), COOLDOWN_MAX_MINUTES);
+test('the first cooldown figure follows the current steam temperature', () => {
+    assert.equal(cooldownMinutesAtMost(163), COOLDOWN_MAX_MINUTES);
+    assert.equal(cooldownMinutesAtMost(200), COOLDOWN_MAX_MINUTES);
+    assert.equal(cooldownMinutesAtMost(null), COOLDOWN_MAX_MINUTES);
+    assert.equal(cooldownMinutesAtMost(78), 45);
+    assert.equal(cooldownMinutesAtMost(60), 1);
+    for (let temperature = 61; temperature < 200; temperature += 1) {
+        assert.ok(cooldownMinutesAtMost(temperature) >= cooldownMinutesAtMost(temperature - 1));
+    }
+});
+
+test('the cooldown bar only moves forward, in small steps, and fills as the time runs out', () => {
+    let percent = 0;
+    for (let second = 0; second < 3600; second += 1) {
+        const estimate = second < 360 ? 90 : Math.max(1, Math.ceil(60 - second / 60));
+        const next = advanceCooldownPercent(percent, 1000, estimate);
+        assert.ok(next >= percent && next - percent < 0.5, `second ${second}: ${percent} to ${next}`);
+        percent = next;
+        if (second === 1800) assert.ok(Math.abs(percent - 50) < 6, `halfway read ${percent}`);
+    }
+    assert.ok(percent > 95 && percent < 100);
+});
+
+test('the cooldown bar catches up on time spent away and ignores a clock that went back', () => {
+    assert.equal(advanceCooldownPercent(20, 0, 30), 20);
+    assert.equal(advanceCooldownPercent(20, -5000, 30), 20);
+    assert.equal(advanceCooldownPercent(0, 30 * 60000, 30), 50);
+});
+
+test('no cooldown estimate is claimed until the fall is measurable', () => {
+    assert.equal(cooldownMinutesLeft([], 0), null);
     const flat = addCooldownSample(addCooldownSample([], 150, 0), 150, 600000);
-    assert.equal(cooldownMinutesLeft(flat, 600000), COOLDOWN_MAX_MINUTES);
+    assert.equal(cooldownMinutesLeft(flat, 600000), null);
     const slow = [{ temperature: 160, at: 0 }, { temperature: 157, at: 300000 }];
-    assert.equal(cooldownMinutesLeft(slow, 300000), COOLDOWN_MAX_MINUTES, 'never three digits');
+    assert.equal(cooldownMinutesLeft(slow, 300000), cooldownMinutesAtMost(157), 'never more than the first figure');
 });
 
 test('a descale that runs out of water is interrupted, not finished', () => {
@@ -427,10 +465,24 @@ test('a descale with solution inside resumes where the user left it', () => {
     assert.equal(resumeDescale(null, now), null);
     assert.equal(resumeDescale('rinse', now), null);
     assert.deepEqual(resumeDescale({ phase: 'rinse', cycles: 2, outcome: 'finished', rinsed: [0, 2] }, now),
-        { phase: 'rinse', cycles: 2, outcome: 'finished', rinsed: [0, 2], since: null });
+        { phase: 'rinse', solutionInside: true, steamOff: false, cooled: 0, cooledAt: null, cycles: 2, outcome: 'finished', rinsed: [0, 2], since: null });
     assert.equal(resumeDescale({ phase: 'cooling', cycles: 1, outcome: 'interrupted' }, now).phase, 'between');
     assert.equal(resumeDescale({ phase: 'between', cycles: 99 }, now).cycles, 3);
     assert.equal(resumeDescale({ phase: 'between', outcome: 'bogus' }, now).outcome, null);
+});
+
+test('a reload before the solution is in returns to the same step and keeps the steam heater debt', () => {
+    const now = 10_000_000;
+    const cooling = resumeDescale({ phase: 'cooling', solutionInside: false, steamOff: true, cooled: 42.5, cooledAt: now - 1000, since: now - 3_600_000 }, now);
+    assert.equal(cooling.cooled, 42.5);
+    assert.equal(cooling.cooledAt, now - 1000);
+    assert.equal(cooling.phase, 'cooling');
+    assert.equal(cooling.solutionInside, false);
+    assert.equal(cooling.steamOff, true);
+    assert.equal(cooling.since, now - 3_600_000);
+    assert.equal(resumeDescale({ phase: 'prepare', solutionInside: false }, now).phase, 'prepare');
+    assert.equal(resumeDescale({ phase: 'starting', solutionInside: false }, now).phase, 'prepare');
+    assert.equal(resumeDescale({ phase: 'cooling', solutionInside: true, steamOff: true }, now).phase, 'between');
 });
 
 test('a cycle left running claims no outcome and keeps its clock only while it can still be running', () => {

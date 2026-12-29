@@ -8,6 +8,7 @@ const STEP_PENDING = 'var(--button-grey)';
 
 export const PRIMARY_BTN = 'bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold';
 export const SECONDARY_BTN = 'border-[var(--mimoja-blue-v2)] text-[var(--mimoja-blue-v2)] h-[62px] rounded-[67.5px] border px-[32px] text-[24px] font-bold';
+export const CANCEL_BTN = 'settings-button text-[var(--text-primary)] h-[62px] px-[32px] rounded-[67.5px] text-[24px] font-bold uppercase';
 
 /** Dots + connectors, mirroring calStepIndicator() in the legacy settings module. */
 export function stepDots(milestone, labels, showLabels = false) {
