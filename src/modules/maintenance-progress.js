@@ -40,6 +40,8 @@
 //
 // DOM-free on purpose so `node --test test/` can import it (see test/README.md).
 
+import { isFrontSwitchOff } from './machine-status-policy.js';
+
 /** How long to wait for the machine to actually enter the state before giving up. */
 export const MAINTENANCE_START_TIMEOUT_MS = 20000;
 
@@ -124,7 +126,12 @@ export const PISTON_PURGE_PROCEDURE = Object.freeze({
     doneCaption: 'Finished',
     showLabels: true,
     showElapsed: true,
+    needsFrontSwitch: true,
 });
+
+export function isStoppedByFrontSwitch({ state, substate }, procedure) {
+    return procedure.needsFrontSwitch === true && state !== 'busy' && isFrontSwitchOff(substate);
+}
 
 export const PISTON_PURGE_UNAVAILABLE = Object.freeze({
     firmware: "This machine's firmware does not support pump purge.",
@@ -150,10 +157,14 @@ const PISTON_PURGE_FAILURES = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
 
 export const PISTON_PURGE_SETTLE_MS = 30000;
 
-export function pistonPurgeVerdict(status, timedOut = false) {
-    if (status?.lastResult === PISTON_PURGE_DONE) return status.required === false || timedOut ? 'finished' : 'parking';
-    if (timedOut || PISTON_PURGE_FAILURES.has(status?.lastResult)) return 'failed';
+export function pistonPurgeVerdict(status, gaveUp = false) {
+    if (status?.lastResult === PISTON_PURGE_DONE) return status.required === false || gaveUp ? 'finished' : 'parking';
+    if (gaveUp || PISTON_PURGE_FAILURES.has(status?.lastResult)) return 'failed';
     return 'checking';
+}
+
+export function hasNoResultAfterLostContact(procedureState, status, successfulReads) {
+    return procedureState.lostContact === true && successfulReads > 1 && status.lastResult !== PISTON_PURGE_DONE;
 }
 
 export function formatElapsed(ms) {
@@ -194,7 +205,8 @@ export function advanceProcedureState(previous, frame, procedure) {
         return prev.stale ? prev : { ...prev, stale: true };
     }
 
-    if (state === procedure.state) {
+    const stoppedByFrontSwitch = isStoppedByFrontSwitch({ state, substate }, procedure);
+    if (state === procedure.state && !stoppedByFrontSwitch) {
         // Never move backwards: a repeated or out-of-order frame must not rewind
         // the strip the user is watching. A run that starts after one finished is
         // the exception -- carrying the completed milestone forward would index
@@ -216,6 +228,7 @@ export function advanceProcedureState(previous, frame, procedure) {
             phase: 'done',
             milestone: procedure.milestones.length,
             stoppedAt: prev.milestone,
+            lostContact: prev.stale,
             entered: true,
             stale: false,
             waitedMs: 0,
@@ -227,7 +240,7 @@ export function advanceProcedureState(previous, frame, procedure) {
     // Count only frames we could actually see, so time spent waiting on the
     // socket or on a waking machine does not burn its window to enter the state.
     const waitedMs = prev.waitedMs + (state === 'busy' ? 0 : tickMs);
-    if (waitedMs >= MAINTENANCE_START_TIMEOUT_MS) {
+    if (stoppedByFrontSwitch || waitedMs >= MAINTENANCE_START_TIMEOUT_MS) {
         return { phase: 'timeout', milestone: -1, entered: false, stale: false, waitedMs };
     }
     return { ...prev, stale: false, waitedMs };
@@ -308,6 +321,10 @@ export const CONTACT_LOST_MS = 10000;
  */
 export function isContactLost(state, snapshotAge) {
     return snapshotAge === null || (snapshotAge > CONTACT_LOST_MS && state !== 'sleeping');
+}
+
+export function observedFrame(state, substate, snapshotAge) {
+    return isContactLost(state, snapshotAge) ? { state: null, substate: null } : { state, substate: substate ?? null };
 }
 
 export const DESCALE_CYCLE_MINUTES = 12;

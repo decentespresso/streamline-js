@@ -47,9 +47,11 @@ export function isMachineRunning(state) {
     return !READY_STATES.includes(state) && state !== 'sleeping' && state !== 'error';
 }
 
+export const FRONT_SWITCH_OFF = 'Turn on the front switch';
+
 const MACHINE_ERROR_KEYS = {
-    errorNoAC: 'Turn on the front switch',
-    errorFrontSwitchOff: 'Turn on the front switch',
+    errorNoAC: FRONT_SWITCH_OFF,
+    errorFrontSwitchOff: FRONT_SWITCH_OFF,
     errorBootFill: 'Please add water',
 };
 
@@ -58,6 +60,10 @@ export function machineErrorLabel(substate) {
     if (knownFix) return { key: knownFix, code: '' };
     const code = /^error(.+)$/.exec(substate ?? '')?.[1] ?? '';
     return { key: 'Machine error', code };
+}
+
+export function isFrontSwitchOff(substate) {
+    return MACHINE_ERROR_KEYS[substate] === FRONT_SWITCH_OFF;
 }
 
 // Retry for a refill kit that has stopped, in the status line.

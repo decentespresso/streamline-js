@@ -26,10 +26,9 @@ export function stepDots(milestone, labels, showLabels = false) {
     }).join('');
 }
 
-/** A sleeping DE1 ignores a start request, so wake it and wait, up to a limit, for it to say it is awake. */
 export async function wakeMachine(isStillMounted) {
-    if (!shouldWakeBeforeStart(currentMachineState)) return;
-    await setMachineState('idle');
+    if (shouldWakeBeforeStart(currentMachineState)) await setMachineState('idle');
+    else if (currentMachineState !== 'busy') return;
     const deadline = Date.now() + WAKE_TIMEOUT_MS;
     while (isStillMounted() && Date.now() < deadline && !isAwake(currentMachineState)) {
         await new Promise(resolve => setTimeout(resolve, 250));

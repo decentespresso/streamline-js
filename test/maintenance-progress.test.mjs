@@ -16,7 +16,9 @@ import {
     isAwake,
     isContactLost,
     resumeDescale,
+    hasNoResultAfterLostContact,
     isProcedureActive,
+    observedFrame,
     pistonPurgeSupport,
     pistonPurgeVerdict,
     procedureIndicatorView,
@@ -446,6 +448,40 @@ test('a purge that stops early remembers the step it stopped on', () => {
     assert.equal(PISTON_PURGE_PROCEDURE.milestones[state.stoppedAt], 'Filling');
 });
 
+test('a pump purge start ends at once with the front switch off, and a new start begins again', () => {
+    const p = PISTON_PURGE_PROCEDURE;
+    for (const substate of ['errorFrontSwitchOff', 'errorNoAC']) {
+        const refused = run(startedProcedureState(), { state: 'idle', substate }, p);
+        assert.equal(refused.phase, 'timeout', substate);
+        assert.equal(isProcedureActive(refused), false, 'the timer runs only while active');
+    }
+    let state = run(startedProcedureState(), { state: 'busy', substate: 'errorNoAC' }, p, 5);
+    assert.equal(state.phase, 'waiting', 'a machine powering up after the switch is turned on is not refused');
+    state = run(state, { state: 'busy', substate: 'pumpZeroing' }, p, 20);
+    state = run(state, { state: 'pistonPurge', substate: 'purgeCheck' }, p);
+    assert.equal(state.phase, 'running');
+});
+
+test('the front switch turned off during a pump purge stops it on its step', () => {
+    const p = PISTON_PURGE_PROCEDURE;
+    const purging = run(startedProcedureState(), { state: 'pistonPurge', substate: 'purgeFill' }, p);
+    for (const frame of [
+        { state: 'sleeping', substate: 'idle' },
+        { state: 'idle', substate: 'errorFrontSwitchOff' },
+        { state: 'pistonPurge', substate: 'errorFrontSwitchOff' },
+    ]) {
+        const stopped = run(purging, frame, p, 3);
+        assert.equal(stopped.phase, 'done', `${frame.state}/${frame.substate}`);
+        assert.equal(p.milestones[stopped.stoppedAt], 'Filling');
+        assert.equal(isProcedureActive(stopped), false);
+    }
+});
+
+test('no AC power does not refuse a clean, because a DE1 can report it with the switch on', () => {
+    const state = run(startedProcedureState(), { state: 'idle', substate: 'errorNoAC' }, CLEANING_PROCEDURE);
+    assert.equal(state.phase, 'waiting');
+});
+
 test('pump purge verdict separates finished, parking, checking and failed', () => {
     assert.equal(pistonPurgeVerdict({ required: false, lastResult: 1 }), 'finished');
     assert.equal(pistonPurgeVerdict({ required: true, lastResult: 1 }), 'parking', 'done, requirement not cleared yet');
@@ -501,6 +537,34 @@ test('silence from an awake machine is lost contact, silence from a sleeping one
     assert.equal(isContactLost('descaling', 60000), true);
     assert.equal(isContactLost('sleeping', 60000), false);
     assert.equal(isContactLost(null, null), true);
+});
+
+test('a purge that goes silent reads as lost contact, then picks up where the machine is', () => {
+    const p = PISTON_PURGE_PROCEDURE;
+    const purging = run(startedProcedureState(), observedFrame('pistonPurge', 'purgeFill', 100), p);
+    const silent = run(purging, observedFrame('pistonPurge', 'purgeFill', 60000), p, 30);
+    assert.equal(silent.phase, 'running', 'the machine keeps purging without us');
+    assert.equal(caption(silent, p), 'Lost contact with the machine. Reconnecting...');
+    assert.equal(caption(run(silent, observedFrame('pistonPurge', 'purgeWalkM1', 100), p), p), 'Purging');
+    assert.equal(run(silent, observedFrame('idle', 'idle', 100), p).phase, 'done');
+    assert.deepEqual(observedFrame('idle', 'errorFrontSwitchOff', 60000), { state: null, substate: null }, 'an old frame says nothing about the switch now');
+    assert.deepEqual(observedFrame('sleeping', undefined, 60000), { state: 'sleeping', substate: null });
+});
+
+test('after lost contact a purge without a done result has failed, once a second read agrees', () => {
+    const p = PISTON_PURGE_PROCEDURE;
+    const purging = run(startedProcedureState(), { state: 'pistonPurge', substate: 'purgeFill' }, p);
+    const lost = run(run(purging, { state: null }, p, 5), { state: 'idle', substate: 'idle' }, p);
+    assert.equal(lost.phase, 'done');
+    assert.equal(lost.lostContact, true);
+    assert.equal(hasNoResultAfterLostContact(lost, null, 0), false, 'an unread status is not a failure');
+    assert.equal(hasNoResultAfterLostContact(lost, { lastResult: 0 }, 1), false, 'the result can arrive just after idle');
+    assert.equal(hasNoResultAfterLostContact(lost, { lastResult: 0 }, 2), true);
+    assert.equal(hasNoResultAfterLostContact(lost, { lastResult: 1 }, 5), false);
+
+    const watched = run(purging, { state: 'idle', substate: 'idle' }, p);
+    assert.equal(watched.lostContact, false);
+    assert.equal(hasNoResultAfterLostContact(watched, { lastResult: 0 }, 5), false);
 });
 
 test('a descale with solution inside resumes where the user left it', () => {

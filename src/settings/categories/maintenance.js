@@ -3,6 +3,7 @@ import {
     ensureMachineSnapshotSocket,
     getLastMachineSnapshot,
     getMachineCapabilities,
+    getMachineSnapshotAge,
     getPistonPurgeStatus,
     MachineState,
     setMachineState,
@@ -15,8 +16,11 @@ import {
     PISTON_PURGE_UNAVAILABLE,
     advanceProcedureState,
     formatElapsed,
+    hasNoResultAfterLostContact,
     initialProcedureState,
     isProcedureActive,
+    isStoppedByFrontSwitch,
+    observedFrame,
     pistonPurgeSupport,
     pistonPurgeVerdict,
     procedureIndicatorView,
@@ -26,6 +30,7 @@ import { getTranslation, translatePage } from '../../modules/i18n.js';
 import { logger } from '../../modules/logger.js';
 import * as ui from '../../modules/ui.js';
 import { mountDescaling } from './descaling.js';
+import { FRONT_SWITCH_OFF, isFrontSwitchOff } from '../../modules/machine-status-policy.js';
 import { PRIMARY_BTN, SECONDARY_BTN, stepDots, wakeMachine } from './procedure-ui.js';
 
 const CAPTION_TONES = {
@@ -112,7 +117,8 @@ function pistonPurge() {
         action: 'piston-purge',
         description: PURGE_INSTRUCTIONS,
         confirmation: PURGE_INSTRUCTIONS,
-        extra: notice('data-purge-required', PURGE_REQUIRED)
+        extra: notice('data-front-switch-off', FRONT_SWITCH_OFF)
+            + notice('data-purge-required', PURGE_REQUIRED)
             + Object.entries(PISTON_PURGE_UNAVAILABLE).map(([reason, text]) => notice(`data-purge-unavailable="${reason}"`, text)).join('')
             + `<div data-purge-retry hidden><button type="button" data-action="retry-purge-check" class="${SECONDARY_BTN}" data-i18n-key="Retry">Retry</button></div>`,
     });
@@ -140,6 +146,8 @@ export async function mountSettingsCategory({ container, category }) {
     container.innerHTML = VIEWS[category]();
     translatePage();
 
+    const machineFrame = () => observedFrame(currentMachineState, getLastMachineSnapshot()?.state?.substate, getMachineSnapshotAge());
+
     const elapsedSuffix = () => (runStartedAt === null ? '' : ` (${formatElapsed(Date.now() - runStartedAt)})`);
 
     const purgeView = () => {
@@ -149,7 +157,10 @@ export async function mountSettingsCategory({ container, category }) {
         }
         if (procedureState.phase !== 'done') return null;
         const stopped = { milestone: procedureState.stoppedAt, labels: procedure.milestones };
-        if (purgeOutcome === 'failed') return { ...stopped, caption: PURGE_FAILED, tone: 'error' };
+        if (purgeOutcome === 'failed') {
+            const milestone = procedureState.lostContact ? -1 : stopped.milestone;
+            return { ...stopped, milestone, caption: PURGE_FAILED, tone: 'error' };
+        }
         if (purgeOutcome === 'checking') return { ...stopped, caption: procedure.milestones[procedureState.stoppedAt], tone: 'progress' };
         return null;
     };
@@ -158,14 +169,19 @@ export async function mountSettingsCategory({ container, category }) {
         purgeOutcome = 'checking';
         const deadline = Date.now() + PISTON_PURGE_SETTLE_MS;
         let status = null;
+        let successfulReads = 0;
         while (active && procedureState.phase === 'done') {
             try {
                 status = await getPistonPurgeStatus();
+                successfulReads += 1;
             } catch (error) {
                 logger.warn('Reading pump purge status failed:', error);
             }
             if (!active) return;
-            purgeOutcome = pistonPurgeVerdict(status, Date.now() > deadline);
+            const gaveUp = Date.now() > deadline
+                || isStoppedByFrontSwitch(machineFrame(), procedure)
+                || hasNoResultAfterLostContact(procedureState, status, successfulReads);
+            purgeOutcome = pistonPurgeVerdict(status, gaveUp);
             renderProcedure();
             if (purgeOutcome === 'finished' || purgeOutcome === 'failed') return;
             await new Promise(resolve => setTimeout(resolve, PURGE_RECHECK_MS));
@@ -190,6 +206,9 @@ export async function mountSettingsCategory({ container, category }) {
             caption.dataset.i18nKey = view.caption;
             caption.textContent = getTranslation(view.caption) + (view.suffix ?? '');
         }
+
+        const frontSwitchOff = container.querySelector('[data-front-switch-off]');
+        if (frontSwitchOff) frontSwitchOff.hidden = !isFrontSwitchOff(machineFrame().substate);
 
         const required = container.querySelector('[data-purge-required]');
         const checkingPurge = procedureState.phase === 'done' && (purgeOutcome === 'checking' || purgeOutcome === 'parking');
@@ -226,8 +245,7 @@ export async function mountSettingsCategory({ container, category }) {
         timer = setInterval(() => {
             const previous = procedureState;
             procedureState = advanceProcedureState(procedureState, {
-                state: currentMachineState,
-                substate: getLastMachineSnapshot()?.state?.substate ?? null,
+                ...machineFrame(),
                 tickMs: PROCEDURE_TICK_MS,
             }, procedure);
             runStartedAt = isProcedureActive(procedureState) ? runStartedAt ?? Date.now() : null;
@@ -302,6 +320,12 @@ export async function mountSettingsCategory({ container, category }) {
                 // Stop (or leaving the page) during the wake must
                 // not be undone by the start request that was already in flight.
                 if (!active || token !== startToken) return;
+                if (isStoppedByFrontSwitch(machineFrame(), procedure)) {
+                    procedureState = advanceProcedureState(procedureState, machineFrame(), procedure);
+                    runStartedAt = null;
+                    renderProcedure();
+                    return;
+                }
                 await setMachineState(procedure.state);
             } catch (error) {
                 if (!active || token !== startToken) return;

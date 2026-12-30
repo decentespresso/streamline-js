@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { resolveStatusStateKey, machineErrorLabel, isActionTailSubstate, offerPumpPurge, offerRefillRetry, hotWaterStopsAtWeight, isHeatingState, isMachineRunning } from '../src/modules/machine-status-policy.js';
+import { resolveStatusStateKey, machineErrorLabel, isActionTailSubstate, offerPumpPurge, offerRefillRetry, hotWaterStopsAtWeight, isHeatingState, isMachineRunning, isFrontSwitchOff } from '../src/modules/machine-status-policy.js';
 
 // Recorded [status, substate] frames. app.js builds the status from the MachineState
 // and never appends the filler `idle` substate, so the substate arrives separately.
@@ -103,6 +103,13 @@ test('a machine error names its fix, or its code when there is no known fix', ()
     assert.deepEqual(machineErrorLabel('errorTSensor'), { key: 'Machine error', code: 'TSensor' });
     for (const substate of ['idle', '', undefined]) {
         assert.deepEqual(machineErrorLabel(substate), { key: 'Machine error', code: '' }, String(substate));
+    }
+});
+
+test('only the two front switch codes count as the front switch being off', () => {
+    for (const substate of ['errorFrontSwitchOff', 'errorNoAC']) assert.equal(isFrontSwitchOff(substate), true, substate);
+    for (const substate of ['errorBootFill', 'errorTSensor', 'purgeFill', 'idle', '', null, undefined]) {
+        assert.equal(isFrontSwitchOff(substate), false, String(substate));
     }
 });
 

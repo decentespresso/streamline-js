@@ -728,6 +728,9 @@ when it needs one, and it cannot make drinks or clean until the purge is done.
 If the page says the purge did not finish, the highlighted step is where it stopped. Tap **Start** to
 run it again.
 
+If the page loses contact with the machine, the purge can still be running. The page shows the result
+when the connection returns. If the purge did not finish, the steps are cleared and you start again.
+
 ### 6. Skin
 Two sub-pages: **Theme** — light or dark — and **Active Skin**, the skin switcher. Applying a
 different skin reloads the page.
