@@ -157,13 +157,14 @@ export async function mountSettingsCategory({ container, category }) {
     const checkPurgeOutcome = async () => {
         purgeOutcome = 'checking';
         const deadline = Date.now() + PISTON_PURGE_SETTLE_MS;
+        let status = null;
         while (active && procedureState.phase === 'done') {
-            let status = null;
             try {
                 status = await getPistonPurgeStatus();
             } catch (error) {
                 logger.warn('Reading pump purge status failed:', error);
             }
+            if (!active) return;
             purgeOutcome = pistonPurgeVerdict(status, Date.now() > deadline);
             renderProcedure();
             if (purgeOutcome === 'finished' || purgeOutcome === 'failed') return;
