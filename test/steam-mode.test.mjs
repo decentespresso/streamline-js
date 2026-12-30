@@ -5,6 +5,7 @@ import {
     STEAM_FLOW_PRESETS_BY_MODEL,
     MILK_STOP_PRESETS,
     resolveSteamFlowPresetsForModel,
+    steamFlowPresetsFor,
     resolveSteamStopMode,
     MILK_PROBE_ABSENT_AFTER_MS,
     resolveMilkProbePresence,
@@ -39,6 +40,36 @@ import {
     ECO_STEAM_DELAY_MS,
     shouldEnterEcoSteam,
 } from '../src/modules/steam-mode.js';
+
+// ── steamFlowPresetsFor ─────────────────────────────────────────────────────
+
+test('own steam flow presets survive opening the app with no machine', () => {
+    const own = [0.7, 1.1, 1.3, 2.2];
+    for (const model of [null, undefined, '']) {
+        assert.deepEqual(steamFlowPresetsFor({ model, storedModel: 'Bengle 15A', storedPresets: own }),
+            { defaults: STEAM_FLOW_PRESETS_BY_MODEL.highGroup, presets: own });
+        assert.deepEqual(steamFlowPresetsFor({ model, storedModel: '', storedPresets: own }).presets, own);
+    }
+    assert.deepEqual(steamFlowPresetsFor({ model: 'DE1Pro', storedModel: 'DE1Pro', storedPresets: own }).presets, own);
+    assert.deepEqual(steamFlowPresetsFor({ model: 'DE1Pro', storedModel: '', storedPresets: own }).presets, own);
+});
+
+test('a different machine, a first run, or defaults saved without a machine use the defaults for that machine', () => {
+    const { standard, highGroup } = STEAM_FLOW_PRESETS_BY_MODEL;
+    assert.deepEqual(steamFlowPresetsFor({ model: 'Bengle 15A', storedModel: 'DE1Pro', storedPresets: [0.7, 1.1, 1.3, 2.2] }).presets, highGroup);
+    assert.deepEqual(steamFlowPresetsFor({ model: 'Bengle 15A', storedModel: '', storedPresets: [...standard] }).presets, highGroup);
+    assert.deepEqual(steamFlowPresetsFor({ model: 'Bengle 15A' }).presets, highGroup);
+    assert.deepEqual(steamFlowPresetsFor({ model: null }).presets, standard);
+});
+
+test('with no machine the page saves neither steam flow presets nor a model', () => {
+    const source = readFileSync(new URL('../src/modules/ui.js', import.meta.url), 'utf8');
+    const start = source.indexOf('export async function setSteamFlowPresetsFromMachineModel');
+    const body = source.slice(start, source.indexOf('\n}\n', start));
+    const guarded = body.slice(body.indexOf('        if (model) {'), body.indexOf('\n        }\n', body.indexOf('        if (model) {')));
+    assert.equal(body.match(/savePresetSetting\(/g).length, 2);
+    assert.equal(guarded.match(/savePresetSetting\(/g).length, 2);
+});
 
 // ── resolveSteamFlowPresetsForModel ─────────────────────────────────────────
 

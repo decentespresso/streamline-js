@@ -9,7 +9,7 @@ import { openDB, getSetting } from './idb.js';
 import { SCREENSAVER_CLOCK_FORMATS, SCREENSAVER_CLOCK_POSITIONS, SCREENSAVER_DATE_FORMATS, formatScreensaverClockDate, formatScreensaverClockTime, screensaverClockPositionStyle } from './screensaver-clock.js';
 import { deriveReturnWake, deriveSleepButtonAction, isWakePending, mayTapWakeMachine } from './screensaver-policy.js';
 import { isBengleMachine, isBengleModel, isRefillKitPresent } from './machine.js';
-import { MAX_STEAM_DURATION_S, MIN_STEAM_DURATION_S, STEAM_FLOW_PRESETS_BY_MODEL, MILK_STOP_PRESETS, resolveSteamFlowPresetsForModel, resolveSteamTileMode, milkModeSteamDuration, steamSlotField as resolveSteamSlotField, milkTelemetryValue, steamFlowHighlightIndex, STEAM_SYNC_SYNCED, steamSyncField, foldSteamSyncState, shouldRetrySteamSync, steamSyncRetryDelay } from './steam-mode.js';
+import { MAX_STEAM_DURATION_S, MIN_STEAM_DURATION_S, STEAM_FLOW_PRESETS_BY_MODEL, MILK_STOP_PRESETS, steamFlowPresetsFor, resolveSteamTileMode, milkModeSteamDuration, steamSlotField as resolveSteamSlotField, milkTelemetryValue, steamFlowHighlightIndex, STEAM_SYNC_SYNCED, steamSyncField, foldSteamSyncState, shouldRetrySteamSync, steamSyncRetryDelay } from './steam-mode.js';
 import { API_DEBOUNCE_MS } from './workflow-watch.js';
 import { shouldUseNumpad } from './numpad-policy.js';
 import { openContextMenu } from './context-menu.js';
@@ -1691,23 +1691,17 @@ export async function setSteamFlowPresetsFromMachineModel(model) {
     updateSteamModeOptions(milkAvailable);
     if (steamMode !== 'auto') steamMode = resolveSteamTileMode(steamMode, milkAvailable, milkStopArmed, readSteamStopFallback());
     try {
-        const baseline = resolveSteamFlowPresetsForModel(model);
-        DEFAULT_STEAM_FLOW_PRESETS = [...baseline];
-
         const storedModel = await readPresetSetting(STEAM_FLOW_PRESETS_MODEL_KEY);
         const userPresets = await readPresetSetting(STEAM_FLOW_PRESETS_KEY);
         const storedIndex = await readPresetSetting(STEAM_FLOW_PRESET_INDEX_KEY);
 
-        // If model changed since last save, drop the old user array — its values
-        // are tuned for a different group head and would be misleading.
-        const sameModel = storedModel && storedModel === String(model || '');
-        if (Array.isArray(userPresets) && userPresets.length === 4 && sameModel) {
-            steamFlowPresets = userPresets.map(Number);
-        } else {
-            steamFlowPresets = [...baseline];
-            savePresetSetting(STEAM_FLOW_PRESETS_KEY, [...steamFlowPresets]);
+        const { defaults, presets } = steamFlowPresetsFor({ model, storedModel, storedPresets: userPresets });
+        DEFAULT_STEAM_FLOW_PRESETS = defaults;
+        steamFlowPresets = presets;
+        if (model) {
+            if (String(presets) !== String(userPresets)) savePresetSetting(STEAM_FLOW_PRESETS_KEY, [...presets]);
+            savePresetSetting(STEAM_FLOW_PRESETS_MODEL_KEY, String(model));
         }
-        savePresetSetting(STEAM_FLOW_PRESETS_MODEL_KEY, String(model || ''));
 
         selectedSteamFlowPresetIndex = (Number.isInteger(storedIndex) && storedIndex >= 0 && storedIndex < 4)
             ? storedIndex

@@ -27,6 +27,16 @@ export function resolveSteamFlowPresetsForModel(model) {
     return STEAM_FLOW_PRESETS_BY_MODEL.standard;
 }
 
+export function steamFlowPresetsFor({ model, storedModel, storedPresets }) {
+    const lastKnownModel = String(model || storedModel || '');
+    const defaults = [...resolveSteamFlowPresetsForModel(lastKnownModel)];
+    const complete = Array.isArray(storedPresets) && storedPresets.length === 4;
+    const savedForThisMachine = storedModel === lastKnownModel;
+    const customizedBeforeAnyMachine = !storedModel && String(storedPresets) !== String(STEAM_FLOW_PRESETS_BY_MODEL.standard);
+    const keepStored = complete && (savedForThisMachine || customizedBeforeAnyMachine);
+    return { defaults, presets: keepStored ? storedPresets.map(Number) : [...defaults] };
+}
+
 /**
  * Index of the steam-flow preset to highlight for a given flow value, or -1
  * when the flow matches no preset (no highlight — the honest state for a

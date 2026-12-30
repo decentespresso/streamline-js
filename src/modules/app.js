@@ -1950,7 +1950,6 @@ async function loadInitialData() {
             await ui.setSteamFlowPresetsFromMachineModel(machineInfo?.model ?? null);
         } catch (e) {
             logger.warn('Could not init GHC controls / steam presets:', e);
-            // Fall back to standard presets so the UI still works offline
             await ui.setSteamFlowPresetsFromMachineModel(null);
         }
 
