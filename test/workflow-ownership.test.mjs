@@ -396,6 +396,6 @@ test('the settings page stages flush temperature and flow onto the workflow, not
     assert.match(source, /updateRinseSetting\('targetTemperature'/);
     assert.match(source, /updateRinseSetting\('flow'/);
     assert.match(source, /stageWorkflowField\(pendingChanges\.workflow, 'rinseData', key, value\)/);
-    assert.match(source, /updateWorkflow\(\{ rinseData: pendingChanges\.workflow\.rinseData \}, 'settings\.rinse'\)/);
+    assert.match(source, /updateWorkflow\(\{ rinseData: rinse \}, 'settings\.rinse'\)/);
     assert.equal(assertDeclaredFields('settings.rinse', { rinseData: { targetTemperature: 92, flow: 4 } }), true);
 });

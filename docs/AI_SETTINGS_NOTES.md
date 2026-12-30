@@ -80,6 +80,8 @@ The save loop deliberately handles a mutation that occurs while an earlier batch
 
 Use the shared data API for fields it owns. Legacy categories can still have their own established save paths; do not create a second owner for the same field.
 
+In `settings.js`, a page that reads `settingsCache.de1` or `settingsCache.de1Advanced` must be listed in `MACHINE_SETTINGS_CATEGORIES` and have its own case in the loading gate. Every other page must open, stay unrepainted and save while the machine is slow or missing. Do not add a USB charger switch to Smart Charging: Decaid's battery controller rewrites that register from the charging mode (decaid#1080).
+
 ## Common Changes
 
 ### Plugin-Owned Settings UI

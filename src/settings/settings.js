@@ -382,31 +382,35 @@ async function flushPendingChanges() {
         workflow: { ...pendingChanges.workflow },
         profile: { ...pendingChanges.profile },
     };
-    const tasks = [];
+    const writes = [];
+    let landed = noChanges();
+    const send = (write, saved) => writes.push(write.then(() => {
+        const changes = { ...noChanges(), ...saved };
+        landed = addSavedChanges(landed, changes);
+        pendingChanges = withoutSentChanges(pendingChanges, changes);
+        savedSincePreload = addSavedChanges(savedSincePreload, changes);
+    }));
+    const recordMachineWrites = async () => {
+        const { de1, de1Advanced } = landed;
+        if (Object.keys(de1).length || Object.keys(de1Advanced).length) await syncMachineSettingsRecord({ de1, de1Advanced });
+    };
     const usbPowerSettingsChanged = Object.prototype.hasOwnProperty.call(
         pendingChanges.rea,
         'skalePoweredByUsbByDevice',
     );
-    if (Object.keys(pendingChanges.rea).length) {
-        tasks.push(setReaSettings(pendingChanges.rea).then(() => {
+    if (Object.keys(sent.rea).length) {
+        send(setReaSettings(sent.rea).then(() => {
             // The USB write can succeed even when an unrelated settings write fails.
             if (shouldInvalidateScaleInfoAfterWrite({ reaSucceeded: true, usbPowerSettingsChanged })) {
                 invalidateScaleInfo();
                 renderDeviceListFromCache();
             }
-        }));
+        }), { rea: sent.rea });
     }
-    if (Object.keys(pendingChanges.de1).length) tasks.push(setDe1Settings(pendingChanges.de1));
-    if (Object.keys(pendingChanges.de1Advanced).length) tasks.push(setDe1AdvancedSettings(pendingChanges.de1Advanced));
-    // The boot resync (api.resyncIfDrifted) compares Rea's workflow record
-    // against the shared KV record of what the user last set, and KV wins. This
-    // page writes the workflow directly instead of going through the api
-    // setters that maintain that record, so every field with a KV key has to be
-    // written here too -- otherwise the older main-page value is pushed back
-    // over whatever was just saved here, on the next load.
-    if (pendingChanges.workflow.steamSettings) {
-        const steam = pendingChanges.workflow.steamSettings;
-        tasks.push(withMilkModeDuration(steam).then(patch => updateWorkflow({ steamSettings: patch }, 'settings.steam')));
+    if (Object.keys(sent.de1).length) send(setDe1Settings(sent.de1), { de1: sent.de1 });
+    if (Object.keys(sent.de1Advanced).length) send(setDe1AdvancedSettings(sent.de1Advanced), { de1Advanced: sent.de1Advanced });
+    const { steamSettings: steam, hotWaterData: water, rinseData: rinse } = sent.workflow;
+    if (steam) {
         // Enabled values only, same rule as the temperature below: 0 is the
         // heater switched off, and the key is what we switch back ON to.
         if (steam.duration > 0) recordSavedValue(STEAM_DURATION_LAST_VALUE_KEY, steam.duration);
@@ -418,28 +422,24 @@ async function flushPendingChanges() {
         // Armed targets only: 0 means the stop was switched off, not a
         // temperature worth remembering -- see api.setStopAtTemperature.
         if (steam.stopAtTemperature > 0) recordSavedValue(MILK_STOP_LAST_VALUE_KEY, steam.stopAtTemperature);
+        send(withMilkModeDuration(steam).then(patch => updateWorkflow({ steamSettings: patch }, 'settings.steam')).then(() => {
+            if (Object.keys(sent.profile).length) saveContextToActiveProfile(sent.profile);
+        }), { workflow: { steamSettings: steam }, profile: sent.profile });
     }
-    if (pendingChanges.workflow.hotWaterData) {
-        const water = pendingChanges.workflow.hotWaterData;
-        tasks.push(updateWorkflow({ hotWaterData: water }, 'settings.hotWater'));
+    if (water) {
         if (isNum(water.volume)) recordSavedValue(HOT_WATER_VOLUME_LAST_VALUE_KEY, water.volume);
         if (isNum(water.targetTemperature)) recordSavedValue(HOT_WATER_TEMP_LAST_VALUE_KEY, water.targetTemperature);
+        send(updateWorkflow({ hotWaterData: water }, 'settings.hotWater'), { workflow: { hotWaterData: water } });
     }
-    if (pendingChanges.workflow.rinseData) {
-        tasks.push(updateWorkflow({ rinseData: pendingChanges.workflow.rinseData }, 'settings.rinse'));
+    if (rinse) send(updateWorkflow({ rinseData: rinse }, 'settings.rinse'), { workflow: { rinseData: rinse } });
+    try {
+        await Promise.all(writes);
+    } catch (error) {
+        Promise.allSettled(writes).then(recordMachineWrites);
+        throw error;
     }
-    const written = { de1: sent.de1, de1Advanced: sent.de1Advanced };
-    if (tasks.length) await Promise.all(tasks);
-    if (Object.keys(sent.profile).length) saveContextToActiveProfile(sent.profile);
-    pendingChanges = withoutSentChanges(pendingChanges, sent);
-    savedSincePreload = addSavedChanges(savedSincePreload, sent);
     saveSettingsBackup();
-    // Only after the writes resolved: a rejected write never reached the
-    // machine, and recording it would make the next visit offer to restore
-    // something that never applied.
-    if (Object.keys(written.de1).length || Object.keys(written.de1Advanced).length) {
-        await syncMachineSettingsRecord(written);
-    }
+    await recordMachineWrites();
 }
 
 // Live device state cache from WebSocket
@@ -650,22 +650,27 @@ async function mountMaintenanceCategory(category, container) {
 let lastRenderedCategory = null;
 let renderedCacheSignature = null;
 
-function settingsCacheSignature() {
+const MACHINE_SETTINGS_CATEGORIES = new Set([
+    'de1', 'fanthreshold', 'flush', 'steam', 'hotwater', 'watertank', 'de1advanced', 'calib_fan', 'calib_voltage',
+]);
+
+function settingsCacheSignature(category) {
     const c = settingsCache;
     return JSON.stringify([
-        c.rea, c.de1, c.de1Advanced, c.workflow, c.appInfo, c.machineInfo, c.skinInfo, c.allSkins,
-        c.reaLoading, c.de1Loading, c.de1AdvancedLoading,
-        c.reaError, c.de1Error, c.de1AdvancedError, c.appInfoError, c.machineInfoError,
+        c.rea, c.workflow, c.appInfo, c.machineInfo, c.skinInfo, c.allSkins,
+        c.reaLoading, c.reaError, c.appInfoError, c.machineInfoError,
+        MACHINE_SETTINGS_CATEGORIES.has(category)
+            && [c.de1, c.de1Advanced, c.de1Loading, c.de1AdvancedLoading, c.de1Error, c.de1AdvancedError],
     ]);
 }
 
 function refreshActiveCategoryIfChanged() {
-    if (!activeSettingsCategory || settingsCacheSignature() === renderedCacheSignature) return;
+    if (!activeSettingsCategory || settingsCacheSignature(activeSettingsCategory) === renderedCacheSignature) return;
     updateSettingsContentArea(activeSettingsCategory);
 }
 
 function updateSettingsContentArea(category, nav = null) {
-    renderedCacheSignature = settingsCacheSignature();
+    renderedCacheSignature = settingsCacheSignature(category);
     if (category === 'maint_descaling' && category === lastRenderedCategory && maintenanceCleanup) {
         translatePage();
         return;
@@ -1068,7 +1073,7 @@ async function checkMachineSettingsDrift() {
         await Promise.all(tasks);
         await syncMachineSettingsRecord();
         // Silent on success: putting back a value Decaid reset is not news.
-        if (activeSettingsCategory) updateSettingsContentArea(activeSettingsCategory);
+        refreshActiveCategoryIfChanged();
     } catch (e) {
         logger.error('Failed to restore machine settings', e);
         ui.showToast(`${getTranslation('Failed')}: ${e.message || e}`, 5000, 'error');
@@ -1117,8 +1122,8 @@ export function renderSettingsContent(category) {
             error = settingsCache.de1Error;
             break;
         case 'usbchargermode':
-            isLoading = settingsCache.de1Loading || settingsCache.reaLoading;
-            error = settingsCache.de1Error || settingsCache.reaError;
+            isLoading = settingsCache.reaLoading;
+            error = settingsCache.reaError;
             break;
         case 'machineinfo':
             isLoading = settingsCache.machineInfoLoading;
@@ -1126,15 +1131,14 @@ export function renderSettingsContent(category) {
             break;
         case 'de1advanced':
             isLoading = settingsCache.de1AdvancedLoading || settingsCache.reaLoading;
-            error = settingsCache.de1AdvancedError || settingsCache.reaError;
+            error = settingsCache.reaError;
             break;
         case 'calib_voltage':
             isLoading = settingsCache.de1AdvancedLoading;
             error = settingsCache.de1AdvancedError;
             break;
         default:
-            // For categories that don't require specific settings, check if any settings are loading
-            isLoading = settingsCache.reaLoading || settingsCache.de1Loading || settingsCache.de1AdvancedLoading;
+            isLoading = settingsCache.reaLoading;
             break;
     }
 
@@ -1237,7 +1241,7 @@ export function renderSettingsContent(category) {
         case 'fanthreshold':
             return renderFanThresholdSettings(settingsCache.de1);
         case 'usbchargermode':
-            return renderUsbChargerModeSettings(settingsCache.de1);
+            return renderUsbChargerModeSettings(settingsCache.rea);
         case 'cupwarmer':
             return renderCupWarmerSettings();
         case 'ledstrip':
@@ -1693,11 +1697,8 @@ export function renderFanThresholdSettings(settings) {
     `;
 }
 
-// Render the Smart Charging page: charging mode, night mode and live status.
-// No manual USB switch -- see the note in the markup below.
-export function renderUsbChargerModeSettings(settings) {
-    const reaSettings = settingsCache.rea;
-    if (!settings || !reaSettings) {
+export function renderUsbChargerModeSettings(reaSettings) {
+    if (!reaSettings) {
         return `
             <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
                 <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
@@ -1720,7 +1721,7 @@ export function renderUsbChargerModeSettings(settings) {
     // them keeps the page short instead of two full-height stacked sections.
     const timeField = (id, label, value, kind) => `
         <div class="flex-1 flex items-center justify-between gap-[16px] bg-[var(--box-color)] border-2 border-[var(--mimoja-blue-v2)] rounded-[16px] px-[24px] h-[80px]">
-            <span class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px]">${label}</span>
+            <span class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px]" data-i18n-key="${label}">${label}</span>
             <input type="time" id="${id}" lang="en-US"
                    style="color-scheme: ${pickerScheme}"
                    class="bg-transparent text-[var(--text-primary)] text-[30px] font-semibold text-right w-[210px] outline-none cursor-pointer"
@@ -1761,15 +1762,6 @@ export function renderUsbChargerModeSettings(settings) {
                 <p class="leading-[1.2]" data-i18n-key="Smart Charging">${getTranslation('Smart Charging')}</p>
             </div>
 
-            <!-- No manual USB switch here. Decaid's battery controller owns the DE1's
-                 allowUSBCharging register: it writes setUsbChargerMode(decision) on a
-                 60s loop from Charging Mode and the battery level, re-asserts "off"
-                 every 5 minutes while a managed mode says don't charge, and forces it
-                 ON below 15% and whenever Charge-to-100% transitions to charging
-                 (reaprime battery_controller.dart / charging_logic.dart). A toggle
-                 here could not hold its value in ANY mode, so it only ever lied about
-                 the machine. Charging Mode below is the control; the live state is in
-                 Charging Status. -->
             <div class="content-stretch flex flex-col items-start relative w-full">
                 <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
                     <div class="flex flex-col font-semibold justify-center leading-[0] not-italic relative text-[var(--mimoja-blue-v2)] text-[30px]">
@@ -1778,10 +1770,10 @@ export function renderUsbChargerModeSettings(settings) {
                     <div class="grid grid-cols-2 gap-[12px] w-full">
                         ${[
                             { value: 'disabled',         label: 'Charge to 100%',   sub: 'no battery management' },
-                            { value: 'highAvailability', label: 'Charge to 95%',    sub: 'slightly better battery life' },
-                            { value: 'balanced',         label: 'Charge up to 80%', sub: 'better battery life' },
-                            { value: 'longevity',        label: 'Charge up to 55%', sub: 'best battery life' }
-                        ].map(({ value, label, sub }) => {
+                            { value: 'highAvailability', label: 'Charge to 95%',    sub: 'slightly better battery life', start: 'starts charging at 80%' },
+                            { value: 'balanced',         label: 'Charge up to 80%', sub: 'better battery life', start: 'starts charging at 40%' },
+                            { value: 'longevity',        label: 'Charge up to 55%', sub: 'best battery life', start: 'starts charging at 45%' }
+                        ].map(({ value, label, sub, start }) => {
                             const active = chargingMode === value;
                             return `<button
                                 onclick="handleSmartChargingModeChange('${value}')"
@@ -1790,8 +1782,11 @@ export function renderUsbChargerModeSettings(settings) {
                                     ${active
                                         ? 'bg-[var(--button-primary-bg)] border-[var(--mimoja-blue-v2)] text-white'
                                         : 'bg-[var(--box-color)] border-[var(--profile-button-outline-color)] text-[var(--text-primary)]'}">
-                                <span class="font-semibold text-[30px] leading-tight">${label}</span>
-                                <span class="font-normal text-[20px] leading-snug opacity-80">${sub}</span>
+                                <span class="font-semibold text-[30px] leading-tight" data-i18n-key="${label}">${label}</span>
+                                <span class="flex flex-wrap justify-between gap-[16px] w-full font-normal text-[20px] leading-snug opacity-80">
+                                    <span data-i18n-key="${sub}">${sub}</span>
+                                    ${active && start ? `<span data-i18n-key="${start}">${start}</span>` : ''}
+                                </span>
                             </button>`;
                         }).join('')}
                     </div>
@@ -1820,27 +1815,8 @@ export function renderUsbChargerModeSettings(settings) {
     `;
 }
 
-// Render DE1 Advanced settings form
-export function renderDe1AdvancedSettingsForm(settings) {
-    if (!settings) {
-        return `
-            <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-                <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                    <p class="leading-[1.2]" data-i18n-key="Advanced Brewing Settings">Advanced Brewing Settings</p>
-                </div>
-                <div class="text-red-500 p-4 text-[24px]" data-i18n-key="Failed to load DE1 advanced settings">Failed to load DE1 advanced settings</div>
-            </div>
-        `;
-    }
-
+function renderEspressoStartRows(settings) {
     return `
-        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
-            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
-                <p class="leading-[1.2]" data-i18n-key="Advanced Brewing Settings">Advanced Brewing Settings</p>
-            </div>
-
-            <h2 class="-mb-[30px] font-semibold leading-[1.2] text-[var(--text-primary)] text-[32px]" data-i18n-key="Before espresso starts">Before espresso starts</h2>
-
             <div class="content-stretch flex flex-col items-start relative w-full">
                 <div class="content-stretch flex flex-col gap-[30px] items-start relative w-full">
                     <div class="content-stretch flex items-center justify-between relative w-full">
@@ -2005,6 +1981,25 @@ export function renderDe1AdvancedSettingsForm(settings) {
                     </p>
                 </div>
             </div>
+
+    `;
+}
+
+export function renderDe1AdvancedSettingsForm(settings) {
+    const machineSettingsMissing = settingsCache.de1AdvancedError || !settings;
+    return `
+        <div class="content-stretch flex flex-col gap-[60px] items-start relative w-full">
+            <div class="settings-page-title flex flex-col font-semibold justify-center leading-[0] min-w-full not-italic relative text-[var(--text-primary)] text-[36px] text-center w-[min-content]">
+                <p class="leading-[1.2]" data-i18n-key="Advanced Brewing Settings">Advanced Brewing Settings</p>
+            </div>
+
+            <h2 class="-mb-[30px] font-semibold leading-[1.2] text-[var(--text-primary)] text-[32px]" data-i18n-key="Before espresso starts">Before espresso starts</h2>
+
+            ${machineSettingsMissing ? `
+            <div class="flex items-center justify-between gap-[24px] w-full" role="alert">
+                <p class="text-red-500 text-[24px]" data-i18n-key="Failed to load DE1 advanced settings">Failed to load DE1 advanced settings</p>
+                <button class="bg-[var(--button-primary-bg)] h-[62px] px-[32px] rounded-[67.5px] text-white text-[24px] font-bold" onclick="window.retryLoadSettings()" data-i18n-key="Retry">Retry</button>
+            </div>` : renderEspressoStartRows(settings)}
 
             <div class="h-0 relative w-full">
                 <hr class="border-t border-[var(--border-primary)] w-full" />
@@ -11161,13 +11156,10 @@ window.handleNightModeToggle = async function(enabled) {
     await updateReaSetting('nightModeEnabled', enabled);
 };
 
-window.handleNightModeTimeChange = async function(type, timeStr) {
-    const minutes = timeStringToMinutes(timeStr);
-    if (type === 'sleep') {
-        await updateReaSetting('nightModeSleepTime', minutes);
-    } else {
-        await updateReaSetting('nightModeMorningTime', minutes);
-    }
+window.handleNightModeTimeChange = function(type, timeStr) {
+    if (!timeStr) return;
+    const key = type === 'sleep' ? 'nightModeSleepTime' : 'nightModeMorningTime';
+    updateReaSetting(key, timeStringToMinutes(timeStr), false);
 };
 
 // The Bluetooth pages paint from the devices-socket cache — renderDeviceListFromCache(),

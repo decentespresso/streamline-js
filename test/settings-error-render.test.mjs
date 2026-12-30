@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { isPlaceholderRender } from '../src/modules/settings-search.js';
 
 function loadRenderer() {
     const source = readFileSync(new URL('../src/settings/settings.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -28,4 +29,28 @@ test('settings error values render literally', () => {
     assert.doesNotMatch(html, /<(?:draft|offline)>/i);
     assert.match(html, /Profile &lt;draft&gt;/);
     assert.match(html, /DE1 returned &lt;offline&gt;/);
+});
+
+test('Advanced Brewing keeps the look-ahead settings when the machine settings are missing', () => {
+    const source = readFileSync(new URL('../src/settings/settings.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const form = source.match(/export function renderDe1AdvancedSettingsForm\(settings\) \{[\s\S]*?\n\}/)?.[0].replace('export ', '');
+    assert.ok(form);
+    const render = (settings, de1AdvancedError) => new Function('settings', 'settingsCache', `
+        const renderEspressoStartRows = () => 'MACHINE ROWS';
+        const renderLookAheadRows = () => 'LOOK-AHEAD ROWS';
+        ${form}
+        return renderDe1AdvancedSettingsForm(settings);
+    `)(settings, { rea: {}, de1AdvancedError });
+
+    for (const html of [render(null, null), render({ heaterIdleTemp: 99 }, 'offline')]) {
+        assert.match(html, /LOOK-AHEAD ROWS/);
+        assert.match(html, /Failed to load DE1 advanced settings/);
+        assert.match(html, /retryLoadSettings/);
+        assert.equal(isPlaceholderRender(html), true);
+        assert.doesNotMatch(html, /MACHINE ROWS/);
+    }
+    const working = render({ heaterIdleTemp: 99 }, null);
+    assert.match(working, /MACHINE ROWS[\s\S]*LOOK-AHEAD ROWS/);
+    assert.doesNotMatch(working, /Failed to load/);
+    assert.equal(isPlaceholderRender(working), false);
 });

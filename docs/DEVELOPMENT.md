@@ -97,7 +97,7 @@ A modern web UI skin for the Decent Espresso DE1, built on top of [Decaid](https
 - [x] Skin: Theme toggle, Skin Apply (set active skin)
 - [ ] Miscellaneous: Screen Saver toggle, Units selector, Resolution selector (UI exists, not wired to backend)
 - [x] Miscellaneous: Display Size (zoom) — saves to localStorage
-- [x] Miscellaneous: Smart Charging — mode selector, night mode schedule, live charging status
+- [x] Miscellaneous: Smart Charging — mode selector, night mode schedule
 - [ ] Updates: Firmware Check, App Update Check buttons (UI exists, not wired)
 - [x] Updates: Firmware file upload to DE1
 - [ ] Bluetooth: Machine auto-connect (scale auto-connect works)
