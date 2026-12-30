@@ -40,6 +40,7 @@ import { finishedShotNote, noteClearContext } from './workflow-note.js';
 import { sleepProfileMark, shouldApplyWakeProfile, createSleepMarkStore, sleepTransition } from './wake-profile.js';
 import { legacyKeysToPurge, LEGACY_VISUALIZER_PURGED_FLAG } from './legacy-credentials-purge.js';
 import { shouldPromptReload } from './skin-version.js';
+import { createBatteryAudit } from './battery-audit.js';
 import { APP_VERSION } from '../version.js';
 
 window.app = { api, ui, chart };
@@ -514,7 +515,10 @@ const machineLink = createMachineLinkWatcher({
     },
 });
 
+const auditBattery = createBatteryAudit(logger.audit);
+
 function handleDeviceWsData(data) {
+    auditBattery(data);
     // reaprime #591 also broadcasts a DeviceConnectResult (deviceId/operation/
     // outcome/state) on this same channel after a connect command; it carries
     // no 'scanning' key, so don't let its absence read as "scanning stopped".
