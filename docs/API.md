@@ -112,7 +112,11 @@ curl -X PUT http://localhost:8080/api/v1/machine/state/sleeping
 `idle` is the stop command. This is exactly what the Coffee/Water/Steam/Flush/Stop buttons do.
 
 The full state set is: `booting`, `busy`, `idle`, `sleeping`, `heating`, `preheating`, `espresso`,
-`hotWater`, `flush`, `steam`, `steamRinse`, `skipStep`, `cleaning`, `descaling`, `calibration`.
+`hotWater`, `flush`, `steam`, `steamRinse`, `skipStep`, `cleaning`, `descaling`, `calibration`,
+`airPurge`, `pistonPurge`.
+
+`idle` does not always mean ready. Check the substate for an `error*` value, and check
+`pumpPurgeRequired` on a Bengle.
 
 ### Everything else
 
@@ -128,6 +132,7 @@ The full state set is: `booting`, `busy`, `idle`, `sleeping`, `heating`, `prehea
 | `/api/v1/machine/calibration` | Calibration values |
 | `/api/v1/machine/waterLevels` | Tank level |
 | `/api/v1/machine/cupWarmer` | Cup warmer on/off |
+| `/api/v1/machine/pistonPurge` | Bengle pump purge status: `required`, `cause`, `stage`, `lastResult`. 404 when not supported |
 | `/api/v1/machine/ledStrip`, `/ledStrip/commit`, `/ledStrip/reset` | LED strip colour control |
 | `/api/v1/machine/firmware`, `/firmware/apply` | Upload and apply firmware |
 | `/api/v1/machine/heartbeat` | Keep‑alive |

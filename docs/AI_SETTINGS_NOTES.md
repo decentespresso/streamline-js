@@ -42,7 +42,7 @@ It owns:
 
 Current partial-extraction modules are:
 
-- `src/settings/categories/maintenance.js`
+- `src/settings/categories/maintenance.js` (Clean, Transport Mode and Pump Purge share one template and one container, so async work must check `active` before rendering. The end of a pump purge comes from `lastResult`; `required` can stay `true` for some seconds after that while the machine parks)
 - `src/settings/categories/descaling.js` (mounted by `maintenance.js`; its cool-down can last an hour, so `updateSettingsContentArea` leaves a mounted descaling page alone on background re-renders. Progress is kept in `localStorage` from cool-down on, including whether the page switched the steam heater off, so a reload still restores steam. Leaving the page before solution is inside cancels; after that it is kept until the user presses Finished, because rinsing means leaving the page. Lost contact is judged by snapshot age: Decaid keeps the socket open when the machine drops)
 - `src/settings/categories/connections.js` (the Grinder page; Machine and Scale fall through to the legacy bridge). The skin never writes a grinder: follow and send belong to grinder plugins, see `docs/grinders.md`
 

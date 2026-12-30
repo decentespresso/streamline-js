@@ -93,8 +93,7 @@ A modern web UI skin for the Decent Espresso DE1, built on top of [Decaid](https
 - [ ] Quick Adjustments: Steam, Water, Limit save buttons (UI exists, not wired)
 - [ ] Calibration: Reset defaults, Refill Kit calibrate, Voltage / Stop-at-Weight / Steam save, Slow Start (disabled — not supported by firmware API)
 - [x] Calibration: Fan threshold save
-- [ ] Maintenance: Transport Mode (not supported by firmware API)
-- [x] Maintenance: Descaling Start, Air Purge
+- [x] Maintenance: Clean, Descaling, Transport Mode, Pump Purge (Bengle)
 - [x] Skin: Theme toggle, Skin Apply (set active skin)
 - [ ] Miscellaneous: Screen Saver toggle, Units selector, Resolution selector (UI exists, not wired to backend)
 - [x] Miscellaneous: Display Size (zoom) — saves to localStorage

@@ -278,6 +278,17 @@ Everything lives on one page. It is laid out to put extraction information front
 *Shown with DYE2 switched on, so the P/F/R tabs and the DYE button are present. With DYE2 off —
 the default — the top bar carries the favourite slots and nothing else.*
 
+### Machine status
+
+The status line shows what the machine is doing, such as **Ready** or **Heating**. Some messages ask
+you to do something:
+
+| Message | What to do |
+|---|---|
+| **Turn on the front switch** | Turn on the switch on the front of the machine. It cannot make drinks until you do |
+| **Run Pump Purge Now** | Bengle only. Fill the water tank halfway, then tap the message. The purge starts at once and its page opens (§13) |
+| **Out of water** | Refill the tank |
+
 ### Top bar
 
 **The top bar has two forms, depending on whether the DYE2 plugin is switched on.** DYE2 is **off by
@@ -697,11 +708,25 @@ Warmer** and **Lighting** (LED strip).
 The machine serial number is on **Machine Info**.
 
 ### 5. Maintenance
-Three sub-pages: **Clean** (a backflush cycle for the group head), **Machine Descaling**, and
-**Transport Mode** (air purge). Each walks the machine through its own procedure and can be
-stopped part-way. A sleeping DE1 is woken first.
+Four sub-pages: **Clean** (a backflush cycle for the group head), **Machine Descaling**,
+**Transport Mode** (air purge) and **Pump Purge** (Bengle only). Each walks the machine through its
+own procedure and can be stopped part-way. A sleeping machine is woken first.
 
 ![The Clean page, ready to run a cleaning cycle](docs/media/maintenance-clean.jpg)
+
+#### Pump Purge (Bengle)
+
+Run a pump purge when you first set up a Bengle, and again after Transport Mode. The machine reports
+when it needs one, and it cannot make drinks or clean until the purge is done.
+
+1. Fill the water tank halfway. The water returns to the tank.
+2. Tap **Start** and confirm. The purge takes 3–5 minutes.
+3. Follow the four steps: **Starting**, **Filling**, **Purging** and **Flush**.
+4. Wait for **Finished** and *Bengle is ready to use now.* **Start** can stay greyed out for up to
+   30 seconds while the machine confirms the result.
+
+If the page says the purge did not finish, the highlighted step is where it stopped. Tap **Start** to
+run it again.
 
 ### 6. Skin
 Two sub-pages: **Theme** — light or dark — and **Active Skin**, the skin switcher. Applying a
@@ -824,6 +849,8 @@ The keyboard shortcut reference (§15) lives under **Application Settings** (§9
 | Edited profile disappeared | Your edited profiles live in Decaid's memory | Check you are on the same Decaid instance you saved from |
 | Uploading a profile appears to do nothing | Profiles are content-addressed — an identical one exists | Change the content, not just the title |
 | Portrait "rotate device" prompt | The skin is landscape-only | Rotate, or lock the tablet to landscape |
+| Bengle won't make drinks after Transport Mode | It needs a pump purge | Tap **Run Pump Purge Now** on the main screen, or open Settings → Maintenance → Pump Purge (§13) |
+| Pump Purge says it is not supported | The machine's firmware or Decaid is too old | Update the one the message names, then open the page again |
 | Chart stops updating mid-shot | Snapshot WebSocket dropped | It reconnects automatically; the machine keeps running regardless |
 
 ---
@@ -862,5 +889,6 @@ Bindings are remappable and stored in `localStorage` under `keyboardBindings`.
 | **DYE2** | *Describe Your Espresso 2* — a separate Decaid plugin (`dye2.reaplugin`) for bean/grinder/notes, auto‑favourites and recipes. Off by default in Streamline.js |
 | **Workflow** | A profile plus its shot settings, bean and grinder as one unit |
 | **Assisted dial-in** | A Decaid plugin (`assisted-dialin.reaplugin`) that reads your shots and suggests a grind or dose change. Reached from the shot-history long-press menu (§12) |
+| **Pump purge** | A Bengle procedure that clears air from the pumps, needed after Transport Mode (§13) |
 | **Content‑addressed** | Identified by a hash of the content, not by name |
 | **Snapshot** | One frame of live machine data on the WebSocket feed |
