@@ -1945,6 +1945,9 @@ async function loadInitialData() {
             if (machineInfo && machineInfo.GHC === false) {
                 isNonGhcMachine = true;
                 ui.showGhcControls();
+            } else if (machineInfo) {
+                isNonGhcMachine = false;
+                ui.hideGhcControls();
             }
             await ui.setSteamFlowPresetsFromMachineModel(machineInfo?.model ?? null);
         } catch (e) {

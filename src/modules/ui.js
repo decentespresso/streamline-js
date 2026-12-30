@@ -4268,6 +4268,7 @@ export function showGhcControls() {
 
     // Shrink Pressure column so it doesn't overlap GHC
     document.querySelectorAll('.shot-data-cols').forEach(grid => {
+        grid.dataset.columnsWithoutGhc = grid.style.gridTemplateColumns;
         grid.style.gridTemplateColumns = '90px 90px 90px 100px 200px 110px';
     });
 
@@ -4295,7 +4296,7 @@ export function hideGhcControls() {
 
     // Restore Pressure column width
     document.querySelectorAll('.shot-data-cols').forEach(grid => {
-        grid.style.gridTemplateColumns = '';
+        grid.style.gridTemplateColumns = grid.dataset.columnsWithoutGhc;
     });
 
     const chartEl = document.getElementById('plotly-chart');

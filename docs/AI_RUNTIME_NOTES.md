@@ -19,6 +19,10 @@ Do not reorder these stages casually. A preference read before hydration, a dupl
 
 `src/modules/reconnecting-websocket.js` is the one exception to the ES-module rule. `index.html` loads it as a classic script and it defines a global; `src/modules/api.js` uses that global rather than importing it. Keep the tag ahead of the module entry point, and do not convert the file to a module or add an `import` for it without changing both sides together.
 
+## Demo Mode
+
+`src/demo/boot.js` runs before `settingsSync.js`. On `*.github.io` and `demo.localhost` only, it replaces `window.fetch` for Decaid URLs and the global `ReconnectingWebSocket` with the in-memory Decaid in `src/demo/demo-decaid.js`. App code does not know about the demo. `src/` ships to tablets, so keep the switch on the hostname: a URL parameter or stored flag could replace a real machine with the simulated one.
+
 ## Main-Page Initialization
 
 `initMainPageOnce()` is intentionally idempotent and promise-coalesced. It may be called during normal boot or later when a direct settings/profile route returns to the main page.

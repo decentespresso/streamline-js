@@ -125,6 +125,8 @@ python3 -m http.server
 
 Open `http://localhost:8000` in your browser.
 
+**Demo without a machine:** open `http://demo.localhost:8000` instead. It runs against a simulated DE1 and scale, the same demo as https://decentespresso.github.io/streamline-js/. Choose the DE1 with or without a GHC under Settings → Connection → Machine. Changes and shots made in the demo's simulated Decaid are gone after a reload.
+
 **Custom hostname:** If Decaid runs on a different host, set it before loading the app:
 
 ```js
