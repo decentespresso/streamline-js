@@ -1079,6 +1079,7 @@ function handleData(data) {
         isClickable: (substate === 'preinfusion' || substate === 'pouring'), // Make preinfusion/pouring steps clickable
         isHeating: isHeating, // Pass heating state to UI
         isHeatingFromTimeToReady: heatingSeconds > 0, // countdown available -> render the two-colour form
+        pumpPurgeRequired: data.pumpPurgeRequired,
         steamTemperature: data.steamTemperature // Steam boiler temp — gates the steam "Heating" message
     }));
     if (mainPageShown) measure('strip', () => paintMainPageStrip(lastMainPageFrame));

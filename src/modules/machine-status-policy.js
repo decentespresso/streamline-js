@@ -79,6 +79,10 @@ export function offerRefillRetry(state, refillKitPresent) {
     return state === 'needsWater' && refillKitPresent === true;
 }
 
+export function offerPumpPurge(state, substate, required) {
+    return required === true && READY_STATES.includes(state) && !substate?.startsWith('error');
+}
+
 export function hotWaterStopsAtWeight(reaSettings, scaleConnected) {
     return !!scaleConnected
         && (reaSettings?.stopHotWaterAtWeight ?? true)

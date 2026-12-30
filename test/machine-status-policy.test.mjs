@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { resolveStatusStateKey, machineErrorLabel, isActionTailSubstate, offerRefillRetry, hotWaterStopsAtWeight, isHeatingState, isMachineRunning } from '../src/modules/machine-status-policy.js';
+import { resolveStatusStateKey, machineErrorLabel, isActionTailSubstate, offerPumpPurge, offerRefillRetry, hotWaterStopsAtWeight, isHeatingState, isMachineRunning } from '../src/modules/machine-status-policy.js';
 
 // Recorded [status, substate] frames. app.js builds the status from the MachineState
 // and never appends the filler `idle` substate, so the substate arrives separately.
@@ -113,4 +113,23 @@ test('a scheduled wake heats and rests like idle', () => {
     assert.equal(isHeatingState('espresso', 'preparingForShot'), false);
     for (const state of ['espresso', 'steam', 'flush', 'descaling']) assert.equal(isMachineRunning(state), true, state);
     for (const state of ['sleeping', 'error']) assert.equal(isMachineRunning(state), false, state);
+});
+
+test('a required pump purge replaces Ready, but not a front switch warning or a running purge', () => {
+    for (const substate of ['pumpPurgeNeeded', 'preparingForShot', 'idle', undefined]) {
+        assert.equal(offerPumpPurge('idle', substate, true), true, String(substate));
+    }
+    assert.equal(offerPumpPurge('schedIdle', 'idle', true), true);
+    assert.equal(offerPumpPurge('idle', 'errorNoAC', true), false);
+    for (const state of ['pistonPurge', 'busy', 'sleeping', 'needsWater', 'error']) {
+        assert.equal(offerPumpPurge(state, 'idle', true), false, state);
+    }
+    for (const required of [false, null, undefined]) assert.equal(offerPumpPurge('idle', 'idle', required), false, String(required));
+});
+
+test('the pump purge status label is a translation-sheet key', () => {
+    const csv = readFileSync(new URL('../src/ui/de1 gui translation - Sheet1.csv', import.meta.url), 'utf8');
+    const label = uiSource.match(/PUMP_PURGE_ID\}.*getTranslation\('([^']+)'\)/)?.[1];
+    assert.equal(label, 'Run Pump Purge Now');
+    assert.ok(csv.includes(`\n${label},`));
 });

@@ -3,7 +3,7 @@ import { manualSteamMode, steamModeCycle } from './auto-steam-capability.js';
 
 import { getProfile, getWorkflow, updateWorkflow, setMachineState, setTargetHotWaterVolume, getScaleReading, setTargetHotWaterTemp, setTargetHotWaterDuration, setDe1Settings, setTargetSteamFlow, setTargetSteamDuration, setSteamHeaterEnabled, setStopAtTemperature, resyncSteamFromStore, MachineState, persistSharedValue, FLUSH_DURATION_LAST_VALUE_KEY, isBlackScreenSaver, getSaverBrightness, getReaSettings } from './api.js';
 import { DECAID_THEME_KEY, resolveTheme } from './theme-policy.js';
-import { resolveStatusStateKey, machineErrorLabel, isActionTailSubstate, offerRefillRetry } from './machine-status-policy.js';
+import { resolveStatusStateKey, machineErrorLabel, isActionTailSubstate, offerPumpPurge, offerRefillRetry } from './machine-status-policy.js';
 import { createSteamTimer, foldSteamFrame, steamElapsedSeconds, steamElapsedMs, steamAuditFrame, isSteamDelivering, steamStopReason } from './steam-timer.js';
 import { openDB, getSetting } from './idb.js';
 import { SCREENSAVER_CLOCK_FORMATS, SCREENSAVER_CLOCK_POSITIONS, SCREENSAVER_DATE_FORMATS, formatScreensaverClockDate, formatScreensaverClockTime, screensaverClockPositionStyle } from './screensaver-clock.js';
@@ -16,6 +16,8 @@ import { openContextMenu } from './context-menu.js';
 import { initCalibratedSteam } from './calibrated-steam-ui.js';
 import { logger } from './logger.js';
 import { shouldWriteStatus } from './machine-status-render.js';
+import { loadPage } from './router.js';
+import { writeSettingsLocation } from '../settings/settings-location.js';
 import { SETTINGS_RESTORED_EVENT } from './settingsSync.js';
 import * as chart from './chart.js';
 
@@ -3288,6 +3290,42 @@ function bindRefillRetryHandler() {
     };
 }
 
+const PUMP_PURGE_ID = 'pump-purge-indicator';
+let pumpPurgeStarting = false;
+
+function pumpPurgeMarkup() {
+    return `<span id="${PUMP_PURGE_ID}" role="button" tabindex="0" class="text-[var(--status-red-color)] cursor-pointer">${getTranslation('Run Pump Purge Now')}</span>`;
+}
+
+async function startPumpPurge() {
+    if (pumpPurgeStarting) return;
+    pumpPurgeStarting = true;
+    try {
+        logger.info('Pump purge started from the status line');
+        await setMachineState('pistonPurge');
+        writeSettingsLocation('maintenance', 'maint_pistonpurge');
+        await loadPage('src/settings/settings.html');
+    } catch (error) {
+        logger.error('Failed to start the pump purge:', error);
+        showToast(`${getTranslation('Failed to start')}: ${error.message}`, 5000, 'error');
+    } finally {
+        pumpPurgeStarting = false;
+    }
+}
+
+function bindPumpPurgeHandler() {
+    const purge = document.getElementById(PUMP_PURGE_ID);
+    if (!purge) return;
+    const run = (e) => {
+        e.stopPropagation();
+        startPumpPurge();
+    };
+    purge.onclick = run;
+    purge.onkeydown = (e) => {
+        if (e.key === 'Enter' || e.key === ' ') run(e);
+    };
+}
+
 function bindSkipStepHandler() {
     const skipIndicator = document.getElementById('skip-step-indicator');
     if (!skipIndicator) return;
@@ -3329,7 +3367,7 @@ document.addEventListener('streamline:languagechange', () => {
 
 export function updateMachineStatus(data) {
     lastMachineStatusData = data;
-    const { status, state, substate, stepName, profileStepName, timeValue, isClickable,  isHeating, isHeatingFromTimeToReady, steamTemperature } = data;
+    const { status, state, substate, stepName, profileStepName, timeValue, isClickable,  isHeating, isHeatingFromTimeToReady, steamTemperature, pumpPurgeRequired } = data;
     // Before any branching, so the count follows the machine rather than
     // whichever message won the status line. A language change replays the last
     // frame through here; folding it again is a no-op while frozen, and while
@@ -3490,8 +3528,10 @@ export function updateMachineStatus(data) {
     const isHeatingWithTimeRemaining = isHeating && isHeatingFromTimeToReady && status && status.includes('Heating: ') && status.includes('s remaining');
 
     
-    // Handle Needs Water state - takes priority
-    if (isNeedsWaterState) {
+    if (offerPumpPurge(state, substate, pumpPurgeRequired)) {
+        setMachineStatusContent(machineStatusEl, pumpPurgeMarkup());
+        bindPumpPurgeHandler();
+    } else if (isNeedsWaterState) {
         const outOfWaterText = getTranslation('Out of water') || 'Out of water';
         // With a refill kit this state also covers the kit having stopped with
         // water still in the tank, and the machine then waits to be told to try
