@@ -439,6 +439,13 @@ test('pump purge walks Starting -> Filling -> Purging -> Flush and never rewinds
     assert.equal(caption(state, p), 'Finished');
 });
 
+test('a purge that stops early remembers the step it stopped on', () => {
+    let state = run(startedProcedureState(), { state: 'pistonPurge', substate: 'purgeFill' }, PISTON_PURGE_PROCEDURE);
+    state = run(state, { state: 'idle', substate: 'idle' }, PISTON_PURGE_PROCEDURE, 2);
+    assert.equal(state.phase, 'done');
+    assert.equal(PISTON_PURGE_PROCEDURE.milestones[state.stoppedAt], 'Filling');
+});
+
 test('pump purge verdict separates finished, parking, checking and failed', () => {
     assert.equal(pistonPurgeVerdict({ required: false, lastResult: 1 }), 'finished');
     assert.equal(pistonPurgeVerdict({ required: true, lastResult: 1 }), 'parking', 'done, requirement not cleared yet');

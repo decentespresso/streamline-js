@@ -49,7 +49,7 @@ function procedureView({ title, action, description, confirmation, extra = '', c
                     <p class="font-semibold text-[var(--mimoja-blue-v2)] text-[30px]" data-i18n-key="${title}">${title}</p>
                     <button type="button" data-action="${action}" data-procedure-start class="${PRIMARY_BTN}" data-i18n-key="Start">Start</button>
                 </div>
-                <p class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="${description}">${description}</p>
+                <p data-procedure-description class="font-normal leading-[1.4] text-[var(--text-primary)] text-[24px] w-full" data-i18n-key="${description}">${description}</p>
                 ${extra}
                 <div class="flex flex-col gap-[16px] w-full" role="status" aria-live="polite" data-procedure-progress hidden>
                     <div class="flex items-center justify-center w-full" style="gap:10px" data-procedure-dots></div>
@@ -102,6 +102,7 @@ function airPurge() {
 const PURGE_INSTRUCTIONS = 'Fill the water tank halfway. The purge takes 3–5 minutes. Water returns to the tank.';
 const PURGE_REQUIRED = 'Your machine needs a pump purge before it can make drinks or clean.';
 const PURGE_FAILED = 'The pump purge did not finish. Try again.';
+const PURGE_READY = 'Bengle is ready to use now.';
 
 function pistonPurge() {
     const notice = (attr, text) =>
@@ -147,9 +148,9 @@ export async function mountSettingsCategory({ container, category }) {
             return { ...procedureIndicatorView(procedureState, procedure), suffix: elapsedSuffix() };
         }
         if (procedureState.phase !== 'done') return null;
-        const last = procedure.milestones.length - 1;
-        if (purgeOutcome === 'failed') return { milestone: last, labels: procedure.milestones, caption: PURGE_FAILED, tone: 'error' };
-        if (purgeOutcome === 'checking') return { milestone: last, labels: procedure.milestones, caption: procedure.milestones[last], tone: 'progress' };
+        const stopped = { milestone: procedureState.stoppedAt, labels: procedure.milestones };
+        if (purgeOutcome === 'failed') return { ...stopped, caption: PURGE_FAILED, tone: 'error' };
+        if (purgeOutcome === 'checking') return { ...stopped, caption: procedure.milestones[procedureState.stoppedAt], tone: 'progress' };
         return null;
     };
 
@@ -191,7 +192,14 @@ export async function mountSettingsCategory({ container, category }) {
 
         const required = container.querySelector('[data-purge-required]');
         const checkingPurge = procedureState.phase === 'done' && (purgeOutcome === 'checking' || purgeOutcome === 'parking');
-        if (required) required.hidden = getLastMachineSnapshot()?.pumpPurgeRequired !== true || isProcedureActive(procedureState) || checkingPurge;
+        if (required) {
+            const purgeRequired = getLastMachineSnapshot()?.pumpPurgeRequired === true;
+            required.hidden = !purgeRequired || isProcedureActive(procedureState) || checkingPurge;
+            const description = container.querySelector('[data-procedure-description]');
+            const ready = procedureState.phase === 'done' && purgeOutcome === 'finished' && !purgeRequired;
+            description.dataset.i18nKey = ready ? PURGE_READY : PURGE_INSTRUCTIONS;
+            description.textContent = getTranslation(description.dataset.i18nKey);
+        }
         container.querySelectorAll('[data-purge-unavailable]').forEach(notice => {
             notice.hidden = notice.dataset.purgeUnavailable !== purgeSupport;
         });

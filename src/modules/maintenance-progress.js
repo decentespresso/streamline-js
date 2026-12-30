@@ -215,6 +215,7 @@ export function advanceProcedureState(previous, frame, procedure) {
         return {
             phase: 'done',
             milestone: procedure.milestones.length,
+            stoppedAt: prev.milestone,
             entered: true,
             stale: false,
             waitedMs: 0,
