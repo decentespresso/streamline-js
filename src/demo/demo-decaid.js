@@ -440,7 +440,7 @@ export function createDemoDecaid({ profiles: rawProfiles, now = Date.now }) {
         const machine = connectedDevice('machine');
         if (!machine) return failure(503, 'No machine connected');
         if (path === 'machine/info') {
-            return ok({ version: '1337', model: 'DE1Pro', serialNumber: 'demo', GHC: machine.id === 'demo-de1-ghc', extra: { refillKit: false, voltage: 230 } });
+            return ok({ version: '1337', model: 'DE1Pro', serialNumber: 'mock-de1', GHC: machine.id === 'demo-de1-ghc', extra: { refillKit: false, voltage: 230 } });
         }
         if (path === 'machine/state') return ok(simulator.machineFrame(iso(time)));
         if (path === 'machine/heartbeat') return ok({ timeout: 0 });

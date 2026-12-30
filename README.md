@@ -862,7 +862,8 @@ The keyboard shortcut reference (§15) lives under **Application Settings** (§9
 ### A. Keyboard shortcuts
 
 Shortcuts fire only when a DE1 is connected, the machine is **non‑GHC**, and no text field has
-focus. On GHC machines they are disabled — the physical controller is the input.
+focus. On GHC machines they are disabled — the physical controller is the input. Decaid's
+mock DE1 and the online demo have no controller to press, so there the keys always work.
 
 | Key | Action |
 |---|---|

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { shouldHandleMachineShortcut } from '../src/modules/machine-shortcut.js';
+import { shouldHandleMachineShortcut, machineTakesShortcuts, shortcutState } from '../src/modules/machine-shortcut.js';
 
 // Exact-token match: substring matching would make '[role="spinbutton"]' answer to 'button'.
 const matchesToken = (query, selector) =>
@@ -45,4 +45,20 @@ test('shortcuts survive focus on non-text controls', () => {
         const target = { closest: (query) => matchesToken(query, selector) ? {} : null };
         assert.equal(shouldHandleMachineShortcut(keyboardEvent({ target }), true, false), true, selector);
     }
+});
+
+test('shortcuts work with Caps Lock on, whichever case the key was saved in', () => {
+    const bindings = { e: 'espresso', ' ': 'idle', X: 'steam' };
+    for (const [key, state] of [['e', 'espresso'], ['E', 'espresso'], [' ', 'idle'], ['X', 'steam'], ['x', 'steam'], ['q', undefined], [undefined, undefined]]) {
+        assert.equal(shortcutState(bindings, key), state, String(key));
+    }
+    assert.equal(shortcutState({ e: 'espresso', E: 'flush' }, 'E'), 'flush');
+});
+
+test('shortcuts run on machines without a GHC and on the mock DE1, never on a real GHC machine', () => {
+    assert.equal(machineTakesShortcuts({ GHC: false, serialNumber: '10035' }), true);
+    assert.equal(machineTakesShortcuts({ GHC: true, serialNumber: 'mock-de1' }), true);
+    assert.equal(machineTakesShortcuts({ GHC: false, serialNumber: 'mock-de1' }), true);
+    assert.equal(machineTakesShortcuts({ GHC: true, serialNumber: '10035' }), false);
+    assert.equal(machineTakesShortcuts({}), false);
 });

@@ -30,7 +30,7 @@ import { workflowTileValues, tilesToPaint, profileChanged, WORKFLOW_EDIT_GUARD_M
 import { cupWarmerIsOn, resolveCupWarmerTarget, resolvePrewarm, getCupWarmerState, refreshCupWarmerState, writeCupWarmerState, invalidateCupWarmerState, onCupWarmerStateChange, CUP_WARMER_TARGET_KEY } from './cup-warmer.js';
 import { openDB, getSetting, setSetting } from './idb.js';
 import { openContextMenu } from './context-menu.js';
-import { shouldHandleMachineShortcut } from './machine-shortcut.js';
+import { shouldHandleMachineShortcut, machineTakesShortcuts, shortcutState } from './machine-shortcut.js';
 import { initEcoSteam, noteEcoSteamActivity } from './eco-steam.js';
 import { loadStyle } from './vendor-loader.js';
 import { loadECharts } from './echarts-loader.js';
@@ -282,7 +282,7 @@ let liveShotId = null;
 let dataTimeout;
 let de1DeviceId = null;
 let isDe1Connected = false;
-let isNonGhcMachine = false;
+let shortcutsEnabled = false;
 let isScaleConnected = false; // New variable to track Scale connection status
 let previousState = {}; // Track previous machine state object {state, substate}
 let lastSettledState = null;
@@ -1942,12 +1942,10 @@ async function loadInitialData() {
         // Show GHC machine controls column only for non-GHC machines, and pick steam-flow
         // presets based on machine model (group-head size).
         try {
-            if (machineInfo && machineInfo.GHC === false) {
-                isNonGhcMachine = true;
-                ui.showGhcControls();
-            } else if (machineInfo) {
-                isNonGhcMachine = false;
-                ui.hideGhcControls();
+            if (machineInfo) {
+                shortcutsEnabled = machineTakesShortcuts(machineInfo);
+                if (machineInfo.GHC === false) ui.showGhcControls();
+                else ui.hideGhcControls();
             }
             await ui.setSteamFlowPresetsFromMachineModel(machineInfo?.model ?? null);
         } catch (e) {
@@ -2311,10 +2309,10 @@ function getKeyboardStateMap() {
 }
 
 document.addEventListener('keydown', async (e) => {
-    if (!isDe1Connected || !isNonGhcMachine) return;
+    if (!isDe1Connected || !shortcutsEnabled) return;
     const onMainPage = !isSubPage() && document.getElementById('main-page')?.style.display === '';
     if (!shouldHandleMachineShortcut(e, onMainPage, !!document.querySelector('dialog[open]'))) return;
-    const state = getKeyboardStateMap()[e.key];
+    const state = shortcutState(getKeyboardStateMap(), e.key);
     if (!state) return;
     e.preventDefault();
     try {

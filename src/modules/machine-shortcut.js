@@ -19,3 +19,13 @@ export function shouldHandleMachineShortcut(event, onMainPage, dialogOpen) {
         !event.target?.closest?.(TEXT_ENTRY_SELECTOR)
     );
 }
+
+const DECAID_MOCK_DE1_SERIAL = 'mock-de1';
+
+export function machineTakesShortcuts({ GHC, serialNumber }) {
+    return GHC === false || serialNumber === DECAID_MOCK_DE1_SERIAL;
+}
+
+export function shortcutState(bindings, key) {
+    return bindings[key] ?? bindings[key?.toLowerCase()] ?? bindings[key?.toUpperCase()];
+}

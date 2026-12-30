@@ -21,7 +21,7 @@ Do not reorder these stages casually. A preference read before hydration, a dupl
 
 ## Demo Mode
 
-`src/demo/boot.js` runs before `settingsSync.js`. On `*.github.io` and `demo.localhost` only, it replaces `window.fetch` for Decaid URLs and the global `ReconnectingWebSocket` with the in-memory Decaid in `src/demo/demo-decaid.js`. App code does not know about the demo. `src/` ships to tablets, so keep the switch on the hostname: a URL parameter or stored flag could replace a real machine with the simulated one.
+`src/demo/boot.js` runs before `settingsSync.js`. On `*.github.io` and `demo.localhost` only, it replaces `window.fetch` for Decaid URLs and the global `ReconnectingWebSocket` with the in-memory Decaid in `src/demo/demo-decaid.js`. App code does not know about the demo. Its machines report Decaid's mock serial `mock-de1`, which keeps the keyboard shortcuts on even with a GHC (`machineTakesShortcuts`). `src/` ships to tablets, so keep the switch on the hostname: a URL parameter or stored flag could replace a real machine with the simulated one.
 
 ## Main-Page Initialization
 
