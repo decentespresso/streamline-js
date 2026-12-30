@@ -150,11 +150,10 @@ const PISTON_PURGE_FAILURES = new Set([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
 
 export const PISTON_PURGE_SETTLE_MS = 30000;
 
-export function pistonPurgeVerdict(status) {
-    if (!status) return 'pending';
-    if (status.required === false && status.lastResult === PISTON_PURGE_DONE) return 'cleared';
-    if (PISTON_PURGE_FAILURES.has(status.lastResult)) return 'failed';
-    return 'pending';
+export function pistonPurgeVerdict(status, timedOut = false) {
+    if (status?.lastResult === PISTON_PURGE_DONE) return status.required === false || timedOut ? 'finished' : 'parking';
+    if (timedOut || PISTON_PURGE_FAILURES.has(status?.lastResult)) return 'failed';
+    return 'checking';
 }
 
 export function formatElapsed(ms) {

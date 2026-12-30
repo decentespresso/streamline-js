@@ -149,7 +149,7 @@ export async function mountSettingsCategory({ container, category }) {
         if (procedureState.phase !== 'done') return null;
         const last = procedure.milestones.length - 1;
         if (purgeOutcome === 'failed') return { milestone: last, labels: procedure.milestones, caption: PURGE_FAILED, tone: 'error' };
-        if (purgeOutcome !== 'cleared') return { milestone: last, labels: procedure.milestones, caption: procedure.milestones[last], tone: 'progress', suffix: elapsedSuffix() };
+        if (purgeOutcome === 'checking') return { milestone: last, labels: procedure.milestones, caption: procedure.milestones[last], tone: 'progress' };
         return null;
     };
 
@@ -163,13 +163,9 @@ export async function mountSettingsCategory({ container, category }) {
             } catch (error) {
                 logger.warn('Reading pump purge status failed:', error);
             }
-            const verdict = pistonPurgeVerdict(status);
-            if (verdict !== 'pending' || Date.now() > deadline) {
-                purgeOutcome = verdict === 'cleared' ? 'cleared' : 'failed';
-                runStartedAt = null;
-                renderProcedure();
-                return;
-            }
+            purgeOutcome = pistonPurgeVerdict(status, Date.now() > deadline);
+            renderProcedure();
+            if (purgeOutcome === 'finished' || purgeOutcome === 'failed') return;
             await new Promise(resolve => setTimeout(resolve, PURGE_RECHECK_MS));
         }
     };
@@ -194,7 +190,7 @@ export async function mountSettingsCategory({ container, category }) {
         }
 
         const required = container.querySelector('[data-purge-required]');
-        const checkingPurge = purgeOutcome === 'checking';
+        const checkingPurge = procedureState.phase === 'done' && (purgeOutcome === 'checking' || purgeOutcome === 'parking');
         if (required) required.hidden = getLastMachineSnapshot()?.pumpPurgeRequired !== true || isProcedureActive(procedureState) || checkingPurge;
         container.querySelectorAll('[data-purge-unavailable]').forEach(notice => {
             notice.hidden = notice.dataset.purgeUnavailable !== purgeSupport;
@@ -225,10 +221,9 @@ export async function mountSettingsCategory({ container, category }) {
                 substate: getLastMachineSnapshot()?.state?.substate ?? null,
                 tickMs: PROCEDURE_TICK_MS,
             }, procedure);
-            if (isProcedureActive(procedureState) && runStartedAt === null) runStartedAt = Date.now();
+            runStartedAt = isProcedureActive(procedureState) ? runStartedAt ?? Date.now() : null;
             if (procedure.showElapsed) {
                 if (procedureState.phase === 'done' && previous.phase !== 'done') checkPurgeOutcome();
-                if (procedureState.phase === 'timeout') runStartedAt = null;
                 renderProcedure();
                 return;
             }

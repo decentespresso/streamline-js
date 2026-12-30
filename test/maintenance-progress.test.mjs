@@ -439,14 +439,17 @@ test('pump purge walks Starting -> Filling -> Purging -> Flush and never rewinds
     assert.equal(caption(state, p), 'Finished');
 });
 
-test('only a fresh clear with a Done result counts as a cleared pump purge', () => {
-    assert.equal(pistonPurgeVerdict({ required: false, lastResult: 1 }), 'cleared');
-    assert.equal(pistonPurgeVerdict({ required: true, lastResult: 1 }), 'pending', 'still parking');
-    assert.equal(pistonPurgeVerdict({ required: false, lastResult: 0 }), 'pending');
+test('pump purge verdict separates finished, parking, checking and failed', () => {
+    assert.equal(pistonPurgeVerdict({ required: false, lastResult: 1 }), 'finished');
+    assert.equal(pistonPurgeVerdict({ required: true, lastResult: 1 }), 'parking', 'done, requirement not cleared yet');
+    assert.equal(pistonPurgeVerdict({ required: false, lastResult: 0 }), 'checking');
     assert.equal(pistonPurgeVerdict({ required: true, lastResult: 12 }), 'failed');
     assert.equal(pistonPurgeVerdict({ required: false, lastResult: 3 }), 'failed', 'stopped is not a finish');
-    assert.equal(pistonPurgeVerdict({ required: false, lastResult: 99 }), 'pending', 'unknown code is not success');
-    assert.equal(pistonPurgeVerdict(null), 'pending');
+    assert.equal(pistonPurgeVerdict({ required: false, lastResult: 99 }), 'checking', 'unknown code is not success');
+    assert.equal(pistonPurgeVerdict(null), 'checking');
+    assert.equal(pistonPurgeVerdict({ required: true, lastResult: 1 }, true), 'finished', 'slow parking is not a failure');
+    assert.equal(pistonPurgeVerdict({ required: false, lastResult: 0 }, true), 'failed');
+    assert.equal(pistonPurgeVerdict(null, true), 'failed');
 });
 
 test('pump purge support names the real reason it is unavailable', async () => {
