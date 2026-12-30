@@ -49,6 +49,7 @@ export function isMachineRunning(state) {
 
 const MACHINE_ERROR_KEYS = {
     errorNoAC: 'Turn on the front switch',
+    errorFrontSwitchOff: 'Turn on the front switch',
     errorBootFill: 'Please add water',
 };
 

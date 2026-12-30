@@ -97,6 +97,8 @@ test('hot water stops at weight only with the setting on, a scale and no full ga
 test('a machine error names its fix, or its code when there is no known fix', () => {
     assert.equal(resolveStatusStateKey('Idle (Error No A C)', 'errorNoAC'), 'error');
     assert.deepEqual(machineErrorLabel('errorNoAC'), { key: 'Turn on the front switch', code: '' });
+    assert.equal(resolveStatusStateKey('Idle (Error Front Switch Off)', 'errorFrontSwitchOff'), 'error');
+    assert.deepEqual(machineErrorLabel('errorFrontSwitchOff'), { key: 'Turn on the front switch', code: '' });
     assert.deepEqual(machineErrorLabel('errorBootFill'), { key: 'Please add water', code: '' });
     assert.deepEqual(machineErrorLabel('errorTSensor'), { key: 'Machine error', code: 'TSensor' });
     for (const substate of ['idle', '', undefined]) {
@@ -121,6 +123,7 @@ test('a required pump purge replaces Ready, but not a front switch warning or a 
     }
     assert.equal(offerPumpPurge('schedIdle', 'idle', true), true);
     assert.equal(offerPumpPurge('idle', 'errorNoAC', true), false);
+    assert.equal(offerPumpPurge('idle', 'errorFrontSwitchOff', true), false);
     for (const state of ['pistonPurge', 'busy', 'sleeping', 'needsWater', 'error']) {
         assert.equal(offerPumpPurge(state, 'idle', true), false, state);
     }
