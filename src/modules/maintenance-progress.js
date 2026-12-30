@@ -386,6 +386,6 @@ export function procedureIndicatorView(procedureState, procedure) {
         case 'interrupted':
             return { ...base, caption: 'Out of water', tone: 'error' };
         default:
-            return { ...base, caption: 'The machine did not start. Check that it is awake and connected.', tone: 'error' };
+            return { ...base, caption: 'The machine did not start. Check that it is awake and its front switch is on.', tone: 'error' };
     }
 }

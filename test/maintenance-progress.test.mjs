@@ -243,7 +243,7 @@ test('the wake wait is bounded, so a machine that never reports awake still star
 // reuses a row the sheet already has.
 const INTENTIONAL_NEW_KEYS = new Set([
     'Lost contact with the machine. Reconnecting...',
-    'The machine did not start. Check that it is awake and connected.',
+    'The machine did not start. Check that it is awake and its front switch is on.',
 ]);
 
 test('milestone labels and captions are translation-sheet keys, or declared new', () => {

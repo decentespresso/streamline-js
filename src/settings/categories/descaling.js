@@ -476,7 +476,7 @@ export function mountDescaling(container) {
             enter('between');
         } else if (previous === 'waiting' && procedureState.phase === 'timeout') {
             abandonStart();
-            toastError('The machine did not start. Check that it is awake and connected.');
+            toastError('The machine did not start. Check that it is awake and its front switch is on.');
         } else if (phase === 'starting' && isWaterLow()) {
             token += 1;
             abandonStart();
