@@ -138,6 +138,39 @@ export function coachRequest(shot, session, conversationId, question) {
     return { ...common, conversation_id: conversationId, query: question };
 }
 
+export function stepNotesFormat(steps) {
+    return `\n\nThe steps are: ${steps.map(s => `Step ${s.id} = "${s.name}"`).join(', ')}.\n` +
+        `Reply with exactly ${steps.length + 1} bullet points and nothing else: no headings, introduction or closing text. ` +
+        'Write one bullet per step, at most two short sentences each. ' +
+        'Start each bullet with its label exactly as written here, in English, without the step name:\n' +
+        steps.map(s => `- **Step ${s.id}:** `).join('\n') + '\n- **Next shot:** the one change to make';
+}
+
+const NOTE_LINE = /^\s*(?:[-*•]\s+)?\**(?:Step\s+(\d+)|Next shot)(?:\s*\([^)]*\))?\**\s*[:：]\**\s*(.+)$/i;
+
+export function parseStepNotes(text, steps) {
+    const notes = new Map();
+    const rest = [];
+    let suggestion = '';
+    for (const line of text.split('\n')) {
+        const [, id, body] = line.match(NOTE_LINE) || [];
+        const step = id && steps.find(s => s.id === Number(id));
+        if (!body || (id && !step)) {
+            rest.push(line);
+            continue;
+        }
+        const note = body.replaceAll('**', '').trim();
+        if (!step) suggestion = [suggestion, note].filter(Boolean).join(' ');
+        else notes.set(step.id, [notes.get(step.id), note.replace(`(${step.name})`, '').trim()].filter(Boolean).join(' '));
+    }
+    if (!notes.size) return { review: null, rest: text };
+    const findings = steps.filter(s => notes.has(s.id))
+        .map(s => ({ step_id: s.id, focus: 'step', explanation: notes.get(s.id) }));
+    const last = findings[findings.length - 1];
+    if (suggestion) last.suggestion = suggestion;
+    return { review: { findings, priority_step_id: suggestion ? last.step_id : null }, rest: rest.join('\n').trim() };
+}
+
 export function chartFocus(step, key) {
     if (key === 'tracking' && step.tracking) {
         return { series: step.control, t: step.tracking.max_gap_at_s, value: step.tracking.actual_at_gap };

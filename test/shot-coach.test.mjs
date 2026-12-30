@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-    buildShotReview, chartFocus, coachRequest, createCoachSession, isCoachAnswer,
+    buildShotReview, chartFocus, coachRequest, createCoachSession, isCoachAnswer, parseStepNotes, stepNotesFormat,
 } from '../src/modules/shot-coach.js';
 
 function sample(ms, frame, flow, pressure, targetFlow, targetPressure, state = 'pouring') {
@@ -122,4 +122,31 @@ test('a result without a usable review is not a coach answer, so the chat falls 
     assert.equal(isCoachAnswer({ answer_text: 'x', shot_review: { findings: [{}] } }, true), true);
     assert.equal(isCoachAnswer({ answer_text: 'x' }, false), true);
     assert.equal(isCoachAnswer(rejected, false), false);
+});
+
+const namedSteps = [{ id: 1, name: 'Fill' }, { id: 2, name: '6 bar' }];
+
+test('step bullets become step notes, with the next-shot advice on the last one', () => {
+    const { review, rest } = parseStepNotes(
+        '- **Step 1:** (Fill) Fast **fill** [1].\n\n**Step 2**: Never reached 6 bar: too coarse.\n* Next shot: Grind finer.', namedSteps);
+    assert.deepEqual(review.findings, [
+        { step_id: 1, focus: 'step', explanation: 'Fast fill [1].' },
+        { step_id: 2, focus: 'step', explanation: 'Never reached 6 bar: too coarse.', suggestion: 'Grind finer.' },
+    ]);
+    assert.equal(review.priority_step_id, 2);
+    assert.equal(rest, '');
+});
+
+test('anything outside the step format is kept as text, never dropped', () => {
+    const essay = '## What the data shows\n\nStep 1 was fast.\n- **Next shot:** Grind finer.';
+    assert.deepEqual(parseStepNotes(essay, namedSteps), { review: null, rest: essay });
+    const mixed = parseStepNotes('- **Step 1:** Fast.\n- **Step 9:** Unknown.\nTaste decides.', namedSteps);
+    assert.equal(mixed.review.priority_step_id, null);
+    assert.equal(mixed.rest, '- **Step 9:** Unknown.\nTaste decides.');
+});
+
+test('the requested format can be read back by the parser', () => {
+    const { review } = parseStepNotes(stepNotesFormat(namedSteps).replaceAll(':** \n', ':** x\n'), namedSteps);
+    assert.deepEqual(review.findings.map(f => f.step_id), [1, 2]);
+    assert.equal(review.findings[1].suggestion, 'the one change to make');
 });

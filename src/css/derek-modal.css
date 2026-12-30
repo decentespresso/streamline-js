@@ -6,7 +6,8 @@
 .derek-modal-log { flex: 1; overflow-y: auto; padding: 24px 0; display: flex; flex-direction: column; gap: 20px; }
 .derek-msg { font-size: 26px; line-height: 1.45; max-width: 85%; padding: 16px 22px; border-radius: 16px; white-space: normal; overflow-wrap: anywhere; }
 .derek-msg p { margin: 0 0 12px; } .derek-msg p:last-child { margin-bottom: 0; }
-.derek-msg ul { margin: 0 0 12px 28px; padding: 0; }
+.derek-msg ul, .derek-msg ol { margin: 0 0 12px 28px; padding: 0; }
+.derek-msg ul { list-style: disc; } .derek-msg ol { list-style: decimal; }
 .derek-msg-user { align-self: flex-end; background: var(--button-primary-bg); color: #fff; }
 .derek-msg-derek { align-self: flex-start; background: rgba(128,128,128,.15); }
 .derek-msg-status { font-style: italic; opacity: .7; }

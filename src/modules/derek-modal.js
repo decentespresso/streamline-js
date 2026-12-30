@@ -5,7 +5,7 @@ import { loadStyle } from './vendor-loader.js';
 import { buildShotQuery, buildFollowUpQuery, buildTranscript, createStallWatchdog, DEREK_STALL_MS, renderMarkdown, conversationPageBase, buildConversationUrl,
     CONVERSATION_NAMESPACE, newConversationId, conversationsToDrop, shortConversationUrl } from './derek-stream.js';
 import { SKIN_ID } from '../version.js';
-import { buildShotReview, coachRequest, createCoachSession, isCoachAnswer, COACH_STALL_MS } from './shot-coach.js';
+import { buildShotReview, coachRequest, createCoachSession, isCoachAnswer, stepNotesFormat, parseStepNotes, COACH_STALL_MS } from './shot-coach.js';
 import { generateShotSummary } from './shotSummary.js';
 import { mountShotCoach, sourceLinks } from './shot-coach-view.js';
 import { logger } from './logger.js';
@@ -96,7 +96,7 @@ export function openDerekModal(shot, { onCopyText } = {}) {
         const conversation = {
             title: 'Derek',
             ...coachView?.snapshot(),
-            messages: transcript.filter((e) => e.text.trim() && !e.review)
+            messages: transcript.map((e) => ({ ...e, text: e.bubbleText ?? e.text })).filter((e) => e.text.trim())
                 .map(({ from, text, citations }) => ({ from, text, sources: sourceLinks(citations) })),
             download: getTranslation('Download'),
             phone: {
@@ -142,6 +142,7 @@ export function openDerekModal(shot, { onCopyText } = {}) {
     async function requestAnswer({ question, reply, entry, ctl }) {
         const initial = question === undefined;
         const coached = coaching;
+        const fillsSteps = initial && Boolean(coachView);
         let lastStage = 'request';
         let answered = false;
         let failed = false;
@@ -160,6 +161,19 @@ export function openDerekModal(shot, { onCopyText } = {}) {
             renderMarkdown(reply, text);
             if (!initial) log.scrollTop = log.scrollHeight;
         };
+        const showBelowSteps = (text) => {
+            const { review: notes, rest } = parseStepNotes(text, review.shot.steps);
+            if (notes) coachView.present(notes, entry.citations);
+            if (rest) {
+                log.appendChild(reply.parentElement);
+                show(rest);
+                if (!notes) log.scrollTop = reply.parentElement.offsetTop - log.offsetTop;
+            } else {
+                reply.parentElement.remove();
+            }
+            entry.text = text;
+            entry.bubbleText = rest;
+        };
         const watchdog = createStallWatchdog(() => giveUp('stream stalled'), coached ? COACH_STALL_MS : DEREK_STALL_MS);
         let streamed = '';
         try {
@@ -167,7 +181,7 @@ export function openDerekModal(shot, { onCopyText } = {}) {
             if (coached) request = coachRequest(review.shot, session, conversationId, question);
             else {
                 const summary = generateShotSummary(shot);
-                request = { query: initial ? buildShotQuery(summary) : buildFollowUpQuery(summary, question) };
+                request = { query: initial ? buildShotQuery(summary) + (fillsSteps ? stepNotesFormat(review.shot.steps) : '') : buildFollowUpQuery(summary, question) };
             }
             request.ui_language = languageTag(getCurrentLanguage());
             await streamDerekAnswer(request, ({ event, data }) => {
@@ -180,7 +194,7 @@ export function openDerekModal(shot, { onCopyText } = {}) {
                 lastStage = data?.phase || event;
                 if (event === 'delta' && data.text && !(coached && initial)) {
                     streamed += data.text;
-                    show(streamed);
+                    if (!fillsSteps) show(streamed);
                 } else if (event === 'result') {
                     if (coached && !isCoachAnswer(data, initial)) {
                         giveUp('returned no review');
@@ -189,8 +203,10 @@ export function openDerekModal(shot, { onCopyText } = {}) {
                     if (coached && initial) {
                         coachView.present(data.shot_review, data.citations);
                         entry.text = data.answer_text;
-                        entry.review = true;
+                        entry.bubbleText = '';
                         reply.parentElement.remove();
+                    } else if (fillsSteps) {
+                        streamed = data.answer_text || streamed;
                     } else if (data.answer_text) {
                         show(data.answer_text);
                     }
@@ -199,7 +215,7 @@ export function openDerekModal(shot, { onCopyText } = {}) {
                         conversationId = data.conversation_id || 'new';
                         coaching = conversationId !== 'new';
                     }
-                    answered = Boolean(entry.text);
+                    answered = Boolean(fillsSteps && !coached ? streamed : entry.text);
                 }
             }, attempt.signal);
         } catch {
@@ -208,6 +224,7 @@ export function openDerekModal(shot, { onCopyText } = {}) {
             watchdog.stop();
             ctl.signal.removeEventListener('abort', cancel);
         }
+        if (fillsSteps && !coached && streamed && !ctl.signal.aborted) showBelowSteps(streamed);
         if (answered) return 'answered';
         return failed ? 'failed' : 'empty';
     }

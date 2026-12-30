@@ -87,22 +87,28 @@ export function thinPoints(points, max = 200) {
     return kept.map((p) => [twoDecimals(p.t), twoDecimals(p.pressure), twoDecimals(p.flow)]);
 }
 
+export function readListItem(line) {
+    const [, number, text] = line.match(/^(?:[-*]|(\d{1,2})[.)])\s+(.*)/) || [];
+    return text === undefined ? null : { tag: number ? 'ol' : 'ul', number: Number(number) || null, text };
+}
+
 export function renderMarkdown(el, text) {
     el.textContent = '';
     let list = null;
     for (const raw of text.split('\n')) {
         const line = raw.trim();
-        const bullet = line.match(/^[-*]\s+(.*)/);
+        const item = readListItem(line);
         if (!line) { list = null; continue; }
         let target;
-        if (bullet) {
-            if (!list) list = el.appendChild(document.createElement('ul'));
+        if (item) {
+            if (list?.localName !== item.tag) list = el.appendChild(document.createElement(item.tag));
             target = list.appendChild(document.createElement('li'));
+            if (item.number) target.value = item.number;
         } else {
             list = null;
             target = el.appendChild(document.createElement('p'));
         }
-        for (const part of splitBold((bullet ? bullet[1] : line).replace(/^#+\s*/, ''))) {
+        for (const part of splitBold((item ? item.text : line).replace(/^#+\s*/, ''))) {
             const node = document.createElement(part.bold ? 'strong' : 'span');
             node.textContent = part.text;
             target.appendChild(node);

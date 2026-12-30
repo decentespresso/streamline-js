@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSse, buildFollowUpQuery, splitBold, buildTranscript, createStallWatchdog, conversationPageBase, buildConversationUrl, readConversation, thinPoints, newConversationId, isConversationId, conversationsToDrop, shortConversationUrl, conversationStoreUrl } from '../src/modules/derek-stream.js';
+import { parseSse, readListItem, buildFollowUpQuery, splitBold, buildTranscript, createStallWatchdog, conversationPageBase, buildConversationUrl, readConversation, thinPoints, newConversationId, isConversationId, conversationsToDrop, shortConversationUrl, conversationStoreUrl } from '../src/modules/derek-stream.js';
 
 test('stall watchdog fires only after a full quiet period and never once stopped', (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -86,4 +86,10 @@ test('saved conversations get sortable ids and only the newest are kept', () => 
     assert.deepEqual(conversationsToDrop(ids.slice(0, 3), 10), []);
     assert.equal(shortConversationUrl('http://h:1/p.html', older), `http://h:1/p.html?id=${older}`);
     assert.equal(conversationStoreUrl('10.0.0.5', older), `http://10.0.0.5:8080/api/v1/store/derek-conversations/${older}`);
+});
+
+test('numbered and dashed lines are list items; bold and decimal openings are not', () => {
+    assert.deepEqual(readListItem('2. **Grind finer**'), { tag: 'ol', number: 2, text: '**Grind finer**' });
+    assert.deepEqual(readListItem('- Taste'), { tag: 'ul', number: null, text: 'Taste' });
+    for (const line of ['**Bold** text', '4.5 bar at the end', '2026. A year']) assert.equal(readListItem(line), null, line);
 });
