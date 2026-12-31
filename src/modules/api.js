@@ -1070,7 +1070,7 @@ export function connectDeviceWebSocket(onData, onReconnect, onDisconnect, onErro
             // on the previous one and suppress a genuine drop.
             if (err && err.timestamp !== deviceLastErrorTimestamp) {
                 deviceLastErrorTimestamp = err.timestamp;
-                logger.warn('Device connection error:', err);
+                logger.warn(`Device connection error: ${err.kind ?? 'unknown'} ${err.deviceId ?? err.deviceName ?? '-'}: ${err.message ?? ''}`);
                 deviceErrorListeners.forEach((fn) => {
                     try { fn(err); } catch (e) { logger.error('Device error listener failed:', e); }
                 });
@@ -1248,7 +1248,7 @@ export function connectDisplayWebSocket(onData) {
  */
 export function sendDisplayCommand(command) {
     if (!displayWebSocket || !displayWebSocketReady || displayWebSocket.readyState !== WebSocket.OPEN) {
-        logger.warn('Display WebSocket not ready. Queuing command:', command);
+        logger.warn('Display WebSocket not ready. Queuing command:', command?.command);
         if (command?.command === 'setBrightness') pendingBrightnessCommand = command;
         else pendingDisplayCommand = command;
         return 'queued';
@@ -3055,8 +3055,13 @@ export async function setPluginSettings(pluginId, settings) {
         });
 
         if (!response.ok) {
-            const errorBody = await response.text();
-            throw new Error(`Failed to set plugin settings for ${pluginId}. Status: ${response.status}, Body: ${errorBody}`);
+            if (response.status === 401 || response.status === 403) {
+                pluginManagementProbe = null;
+                pluginManagementProbeAt = 0;
+                pluginManagementProbeInFlight = null;
+                pluginManagementProbeGeneration += 1;
+            }
+            throw pluginEndpointError(pluginId, 'settings', response.status, await response.text());
         }
         logger.info(`Plugin settings for ${pluginId} updated successfully.`);
         document.dispatchEvent(new CustomEvent('streamline:plugins-changed', { detail: { pluginId } }));
@@ -3066,10 +3071,19 @@ export async function setPluginSettings(pluginId, settings) {
     }
 }
 
+const PLUGIN_MANAGEMENT_PROBE_TTL_MS = 5 * 60 * 1000;
 let pluginManagementProbe = null;
+let pluginManagementProbeAt = 0;
+let pluginManagementProbeInFlight = null;
+let pluginManagementProbeGeneration = 0;
 
 export function probePluginManagement() {
-    pluginManagementProbe ??= getPlugins()
+    if (pluginManagementProbe && Date.now() - pluginManagementProbeAt < PLUGIN_MANAGEMENT_PROBE_TTL_MS) {
+        return pluginManagementProbe;
+    }
+    if (pluginManagementProbeInFlight) return pluginManagementProbeInFlight;
+    const generation = pluginManagementProbeGeneration;
+    const probe = getPlugins()
         .then(plugins => {
             const target = pluginManagementProbeTarget(plugins);
             if (!target) return null;
@@ -3080,8 +3094,21 @@ export function probePluginManagement() {
             }).then(response => response.status);
         })
         .catch(() => null)
-        .finally(() => { pluginManagementProbe = null; });
-    return pluginManagementProbe;
+        .then(status => {
+            if (generation === pluginManagementProbeGeneration) {
+                if (pluginManagementProbeInFlight === probe) pluginManagementProbeInFlight = null;
+                if (Number.isInteger(status)) {
+                    pluginManagementProbe = probe;
+                    pluginManagementProbeAt = Date.now();
+                } else {
+                    pluginManagementProbe = null;
+                    pluginManagementProbeAt = 0;
+                }
+            }
+            return status;
+        });
+    pluginManagementProbeInFlight = probe;
+    return probe;
 }
 
 function pluginEndpointError(pluginId, endpoint, status, errorBody) {
