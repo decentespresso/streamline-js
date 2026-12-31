@@ -1,10 +1,10 @@
 # plugin-ui: a shared look for Decaid plugin pages
 
 `plugin-ui.css` and `plugin-ui.js` give pages that a Decaid plugin serves (setup wizards, settings, diagnostics)
-the Streamline look. Pages built with them follow the host's theme and language, use tablet-sized touch
-targets, and return correctly whether they run in a Streamline overlay, in Decaid's in-app browser, or in a
-plain browser tab. There are no dependencies and no build step. A plugin copies the two files into its
-`plugin.js` with `vendor.mjs` and serves them inline.
+the Streamline look. Pages built with them follow the host's theme and language when the host passes them, use
+tablet-sized touch targets, and return correctly whether they run in a Streamline overlay, in a Decaid surface
+sheet, in Decaid's in-app browser, or in a plain browser tab. There are no dependencies and no build step. A
+plugin copies the two files into its `plugin.js` with `vendor.mjs` and serves them inline.
 
 Open [`demo.html`](demo.html) for every component and a four-step wizard. `?theme=dark`, `?lang=de` and
 `?embed=1` show the variants.
@@ -15,15 +15,17 @@ A page reads these from its own URL. Unknown or missing values fall back to the 
 
 | Parameter | Sent by | Effect |
 |---|---|---|
-| `theme=light\|dark` | Streamline overlays (`data-theme`); a host link that adds it | Sets `data-theme` on `<html>`. Without it, `prefers-color-scheme` decides. |
-| `lang=<bcp47>` | the host's current language | Picks the `pu.t()` table. Only the primary subtag is used. Defaults to English. |
-| `embed=1` | Streamline overlays and surface dialogs | Hides `[data-pu-done]` because the host draws its own close button, and makes `body` transparent. `pu.init()` posts `streamline:ready` when `embed=1`. |
+| `theme=light\|dark` | Streamline overlays (`data-theme`); hosts that add it, including the Decaid surface sheet in decentespresso/decaid#1535 | Sets `data-theme` on `<html>`. Without it, `prefers-color-scheme` decides. |
+| `lang=<bcp47>` | the host's current language (Streamline overlays; Decaid surface sheets in decentespresso/decaid#1535) | Picks the `pu.t()` table. Only the primary subtag is used. Defaults to English. |
+| `embed=1` | Streamline overlays and surface dialogs; Decaid plugin and device surface sheets in decentespresso/decaid#1535 | Hides `[data-pu-done]` because the host draws its own close button, and makes `body` transparent. `pu.init()` posts `streamline:ready` when `embed=1`. |
 | `returnTo`, `return` | Streamline Extensions "Open"; a skin's own link | Where `pu.done()` goes in a plain tab. Validated as described under `pu.done()`. |
 | `ui=1`, `deviceId`, `deviceName` | Decaid device surfaces | Unchanged; for the page itself. |
 
-Decaid's native per-device surface URL currently carries only `ui=1`, `deviceId` and `deviceName`; it does not
-add `embed=1`, `theme` or `lang`. Such a page keeps its Done button and should work standalone in the in-app
-browser.
+Current Decaid hosts send only `ui=1`, `deviceId` and `deviceName` on a native per-device surface URL, without
+`embed`, `theme` or `lang`; such a page keeps its Done button and should work standalone in the in-app browser.
+decentespresso/decaid#1535 adds `embed`, `theme` and `lang` to plugin-level and device surface sheets;
+decentespresso/decaid#1537 builds on that for notification actions. Pages should handle both: hide the page's
+own Done button only when `embed=1` is present, and keep the standalone Done path otherwise.
 
 ## Markup
 
@@ -70,9 +72,12 @@ instead.
 - `pu.done()` closes the page in whatever opened it:
   - inside a frame (Streamline overlays and surface dialogs): posts `streamline:close`;
   - otherwise: goes to `returnTo` or `return` when valid, then falls back to `history.back()`.
-  - Decaid's native per-device page opens in the platform in-app browser; that browser supplies its own close
-    control, and Decaid exposes no JavaScript close handler. A standalone page should still provide a Done or
-    Close control that calls `pu.done()` (or relies on the browser back action).
+  - Current Decaid per-device pages open in the platform in-app browser; that browser supplies its own close
+    control, and those hosts expose no JavaScript close handler. In the plugin and device surface sheets added
+    by decentespresso/decaid#1535 (used for notification actions in decentespresso/decaid#1537), the host passes
+    `embed=1` and closes the sheet through `window.flutter_inappwebview?.callHandler("pluginSurface", { type: "close" })`.
+    A standalone page should still provide a Done or Close control that calls `pu.done()` (or relies on the
+    browser back action).
   - Only same-host HTTP(S) targets without credentials are followed. `returnTo` is an absolute URL on the
     current hostname; any port on that host is allowed because the skin runs on a different port than the
     Decaid API origin. A skin-local `return` path must start with a single `/` (no `//` or `\`), is resolved
