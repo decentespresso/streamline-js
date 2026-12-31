@@ -44,6 +44,9 @@
           if (/^https?:$/.test(u.protocol) && u.hostname === location.hostname && !u.username && !u.password && (!skinOrigin || u.origin === skinOrigin)) return location.assign(u.href);
         }
       } catch (e) { target = null; }
+      if (embedded && window.flutter_inappwebview && typeof window.flutter_inappwebview.callHandler === "function") {
+        return window.flutter_inappwebview.callHandler("pluginSurface", {type: "close"});
+      }
       history.back();
     },
     api: async function (path, opts) {

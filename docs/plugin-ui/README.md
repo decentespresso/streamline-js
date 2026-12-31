@@ -71,13 +71,15 @@ instead.
   English text is the key.
 - `pu.done()` closes the page in whatever opened it:
   - inside a frame (Streamline overlays and surface dialogs): posts `streamline:close`;
-  - otherwise: goes to `returnTo` or `return` when valid, then falls back to `history.back()`.
+  - otherwise: goes to `returnTo` or `return` when valid, then closes the page:
+    - when the page is embedded (`embed=1`) and `window.flutter_inappwebview.callHandler` exists, calls
+      `window.flutter_inappwebview.callHandler("pluginSurface", { type: "close" })` (the Decaid surface sheet
+      contract in decentespresso/decaid#1535, used for notification actions in decentespresso/decaid#1537;
+      only `{ type: "close" }` is understood and the sheet also draws its own close button);
+    - otherwise falls back to `history.back()`.
   - Current Decaid per-device pages open in the platform in-app browser; that browser supplies its own close
-    control, and those hosts expose no JavaScript close handler. In the plugin and device surface sheets added
-    by decentespresso/decaid#1535 (used for notification actions in decentespresso/decaid#1537), the host passes
-    `embed=1` and closes the sheet through `window.flutter_inappwebview?.callHandler("pluginSurface", { type: "close" })`.
-    A standalone page should still provide a Done or Close control that calls `pu.done()` (or relies on the
-    browser back action).
+    control, and those hosts expose no JavaScript close handler. A standalone page should still provide a Done
+    or Close control that calls `pu.done()` (or relies on the browser back action).
   - Only same-host HTTP(S) targets without credentials are followed. `returnTo` is an absolute URL on the
     current hostname; any port on that host is allowed because the skin runs on a different port than the
     Decaid API origin. A skin-local `return` path must start with a single `/` (no `//` or `\`), is resolved
@@ -145,7 +147,7 @@ node docs/plugin-ui/check.mjs
 ```
 
 It tests inject and check (a hand edit, a stale copy, missing markers, remote download HTTP failures) and
-runs the script checks for `pu.done()` target validation, frame close, `pu.secureValue`, `pu.api`, `pu.init`
-and an empty `pu.wizard()`. When Playwright is available it renders `demo.html` at 412px and 1280px in both
+runs the script checks for `pu.done()` target validation, frame close, embedded Decaid bridge close,
+`pu.secureValue`, `pu.api`, `pu.init` and an empty `pu.wizard()`. When Playwright is available it renders `demo.html` at 412px and 1280px in both
 themes, and checks touch-target sizes, horizontal overflow, theme background and the German strings. It uses
 Playwright's browser, or the installed Chrome when Playwright's browser is not downloaded.

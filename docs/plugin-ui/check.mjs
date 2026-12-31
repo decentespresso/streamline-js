@@ -137,12 +137,28 @@ function loadKit(query = '', { parent = null, fetchImpl = null } = {}) {
     assert.deepEqual(plain(posted), [[{ type: 'streamline:close' }, '*']], 'framed page asks the host to close');
     assert.equal(kit.calls.back, 0);
 
-    let flutterCloseCalls = 0;
+    let bridgeCalls = [];
     kit = loadKit('');
-    kit.ctx.flutter_inappwebview = { callHandler() { flutterCloseCalls += 1; } };
+    kit.ctx.flutter_inappwebview = { callHandler(...args) { bridgeCalls.push(args); } };
     await kit.pu.done();
-    assert.equal(flutterCloseCalls, 0, 'no unimplemented flutter_inappwebview close handler is called');
+    assert.deepEqual(plain(bridgeCalls), [], 'a standalone page does not call the Decaid bridge');
     assert.equal(kit.calls.back, 1, 'a standalone page without a valid target goes back');
+
+    kit = loadKit('?embed=1');
+    kit.ctx.flutter_inappwebview = { callHandler(...args) { bridgeCalls.push(args); } };
+    await kit.pu.done();
+    assert.deepEqual(plain(bridgeCalls), [['pluginSurface', { type: 'close' }]], 'an embedded page closes through the Decaid surface sheet handler');
+    assert.equal(kit.calls.back, 0, 'the Decaid bridge close replaces history.back');
+
+    bridgeCalls = [];
+    kit = loadKit('?embed=1', { parent: { postMessage() {} } });
+    kit.ctx.flutter_inappwebview = { callHandler(...args) { bridgeCalls.push(args); } };
+    await kit.pu.done();
+    assert.deepEqual(plain(bridgeCalls), [], 'a framed page posts streamline:close instead of using the Decaid bridge');
+
+    kit = loadKit('?embed=1');
+    await kit.pu.done();
+    assert.equal(kit.calls.back, 1, 'an embedded page without a bridge falls back to history.back');
 
     kit = loadKit('');
     assert.equal(kit.pu.secureValue({ value: 's3cret' }, true), 's3cret');
