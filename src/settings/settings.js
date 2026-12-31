@@ -4869,7 +4869,7 @@ export function renderQuickAdjustmentsSettings() {
 // firmware solves both per-cell gains. Each cal REST call blocks ~15 s (10 s
 // settle + 5 s average). State is module-level; the 4-step flow re-renders the
 // settings content area on each transition (the app's "swap innerHTML" idiom).
-let calStep = 1;                 // 1=zero 2=left 3=right 4=verify
+let calStep = 1;                 // 1=zero 2=right 3=left 4=verify
 let calWeightG = CAL_WEIGHT_DEFAULT_G; // reference mass (g)
 let calBusy = false;             // a cal/tare call is in flight
 let calError = '';               // last error message
@@ -4914,7 +4914,7 @@ function calReleaseScaleWs() {
 }
 
 function calStepIndicator() {
-    const labels = ['Zero', 'Left cell', 'Right cell', 'Verify'];
+    const labels = ['Zero', 'Right cell', 'Left cell', 'Verify'];
     let dots = '';
     for (let i = 1; i <= 4; i++) {
         const isDone = calDone[i] || i < calStep;
