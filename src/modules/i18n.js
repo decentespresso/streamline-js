@@ -67,6 +67,9 @@ export function translatePage() {
         const key = element.getAttribute('data-i18n-key');
         element.textContent = getTranslation(key);
     });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach(element => {
+        element.placeholder = getTranslation(element.getAttribute('data-i18n-placeholder'));
+    });
     // NOT invalidateTextFits() here. New strings need no invalidation: a fit is
     // cached per element AND per text (state.sizes), so a changed string is a
     // cache miss already, while the element's box and font -- the expensive half

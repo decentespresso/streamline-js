@@ -142,8 +142,8 @@ function createModalHTML() {
                 <div class="numpad-modal-header">
                     <span class="numpad-modal-title">DOSE</span>
                     <div class="numpad-modal-actions">
-                        <button class="numpad-modal-cancel" id="numpad-cancel">CANCEL</button>
-                        <button class="numpad-modal-confirm" id="numpad-confirm">CONFIRM</button>
+                        <button class="numpad-modal-cancel uppercase" id="numpad-cancel" data-i18n-key="Cancel">Cancel</button>
+                        <button class="numpad-modal-confirm uppercase" id="numpad-confirm" data-i18n-key="Confirm">Confirm</button>
                     </div>
                 </div>
 
@@ -163,7 +163,7 @@ function createModalHTML() {
 
                         <div class="numpad-modal-previous-values" id="numpad-previous-values-container" style="display: none;">
                             <div class="numpad-modal-previous-container">
-                                <div class="numpad-modal-previous-title">Previous Values</div>
+                                <div class="numpad-modal-previous-title" data-i18n-key="Previous Values">Previous Values</div>
                                 <div class="numpad-modal-previous-grid" id="numpad-previous-grid"></div>
                             </div>
                         </div>
@@ -251,7 +251,7 @@ function updateDisplay() {
     cursor.className = 'numpad-modal-input-cursor';
     const unit = document.createElement('span');
     unit.className = 'numpad-unit-text';
-    unit.textContent = config.unit || '';
+    unit.textContent = getTranslation(config.unit || '');
     displayElement.replaceChildren(document.createTextNode(currentValue), cursor, unit);
 }
 
@@ -354,6 +354,7 @@ function getDesignScale() {
 }
 
 let currentFieldType = 'dose-in';
+const RANGE_LABEL = 'Input value between';
 
 const fieldConfig = {
     'dose-in': { title: 'DOSE', unit: 'g', defaultValue: '20', label: 'Input value between 1–120' },
@@ -415,6 +416,9 @@ async function openModal(inputElement, options = {}) {
     if (titleEl) {
         titleEl.textContent = getTranslation(config.title);
     }
+    document.querySelectorAll('#numpad-modal-overlay [data-i18n-key]').forEach(el => {
+        el.textContent = getTranslation(el.dataset.i18nKey);
+    });
 
     const labelEl = document.querySelector('.numpad-modal-input-label');
     if (labelEl) {
@@ -422,9 +426,9 @@ async function openModal(inputElement, options = {}) {
         // always reflects the actual valid range + unit for the field.
         const hasRange = config.min !== undefined && config.max !== undefined;
         const labelText = hasRange
-            ? `Input value between ${config.min}–${config.max}${config.unit ? ' ' + config.unit : ''}`
+            ? `${RANGE_LABEL} ${config.min}–${config.max}${config.unit ? ' ' + getTranslation(config.unit) : ''}`
             : (config.label || '');
-        labelEl.textContent = getTranslation(labelText);
+        labelEl.textContent = getTranslation(labelText).replace(RANGE_LABEL, () => getTranslation(RANGE_LABEL));
     }
     
     // Load previous values
