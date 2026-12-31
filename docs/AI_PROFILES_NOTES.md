@@ -7,7 +7,11 @@ Read this when changing profile loading, selection, editing, metadata, visibilit
 - `src/modules/profileManager.js`: profile records, API/cache loading, favorites, active profile metadata, workflow updates, and migrations.
 - `src/modules/active-profile.js`: pure title-to-record resolution.
 - `src/modules/profile_selector.js`: selector UI and route lifecycle.
-- `src/modules/profile_editor.js`: editor state, validation, preview, and save flow.
+- `src/modules/profile_editor.js`: tablet editor state, validation, and preview.
+- `src/modules/profile-edit-rules.js`: pure step, pump, limiter, and save-target rules shared by the tablet and phone editors.
+- `src/modules/profile-save.js`: the one save flow both editors use.
+- `edit.html` and `src/phone/`: the phone editor, a standalone page outside the SPA router.
+- `src/modules/phone-edit-link.js` and `src/modules/phone-edit-sync.js`: the QR link, and the tablet's side of a phone save.
 - `src/profiles/profile_selector.html` and `src/profiles/profile_editor.html`: injected page markup.
 - `src/modules/api.js`: profile, workflow, metadata, and store transport.
 - `src/modules/idb.js`: local fallback/cache primitives.
@@ -35,7 +39,17 @@ Edits can produce a new content-derived ID. When that occurs, remap any favorite
 
 Plain SAVE on a bundled default takes the same hide+replace route as a user profile: Decaid refuses content edits on a default (`ProfileController.update`), so the fork is the only edit path, and the bundled record is then retired to `hidden` so the edit can keep the title the user knows. Leaving it visible is the mistake to avoid — the edit lands as `… (2)` while the original keeps the name, the favorite slot, `wakeProfileId`, and every title lookup. Retiring it is reversible: `setVisibility` accepts `hidden` for a default (only `deleted` is refused), a hidden default survives Decaid's boot re-seed, `/lineage` ignores visibility so Revert still offers it, and the selector's hidden view can restore it.
 
-`retiredSource` in `saveProfile` is the single gate for everything keyed by the old ID — favorites/`wakeProfileId` remap, and moving the `streamlineProfileOverrides` record. Save As New never sets it: its source stays visible with its own numbers, so the new profile starts from the profile's own defaults rather than inheriting a dial-in the user did not ask it to copy.
+`replaceSource` in `saveEditedProfile` is the single gate for everything keyed by the old ID — favorites/`wakeProfileId` remap, and moving the `streamlineProfileOverrides` record. Save As New never sets it: its source stays visible with its own numbers, so the new profile starts from the profile's own defaults rather than inheriting a dial-in the user did not ask it to copy.
+
+## Phone Editor
+
+The phone page and the tablet share no memory, so a phone save leaves one record in Decaid KV, `streamline-app/phone-edit`: `{from, to, queued, loaded, at}`. The tablet follows it to move its active profile and favorites to the new ID.
+
+A phone save always loads the profile on the machine, except during `espresso`: rewriting the frames mid-shot would change the shot. It is then stored with `queued: true` and sent when the shot ends, by the tablet's espresso-end hook, or by the phone page if no tablet page picks it up. A queued record older than ten minutes is ignored, so a forgotten edit cannot replace a later profile choice.
+
+`edit.html` carries `data-companion-page`, which keeps `settingsSync.js` from mirroring. Without it the phone's own locale overwrites the tablet's synchronized language. The phone reads the tablet's `language` and moves `wakeProfileId` through explicit KV calls instead; its theme follows the phone.
+
+The phone's version history (`src/phone/profile-versions.js`) walks the loaded records instead of calling `/lineage`: that endpoint returns ancestors and descendants only, so versions abandoned by an earlier restore drop out of it. The walk stops at another visible profile, whose content cannot be saved a second time. Picking a version only fills the editor; Save then revives the hidden record. Decaid ignores the title when a POST matches an existing record, so `revive` in `profile-save.js` writes the title, author, and notes back afterwards.
 
 ## Favorites
 

@@ -472,6 +472,8 @@ async function boot() {
 
 // Await this before reading any synced preference. Resolves either way — a
 // hydrate failure must not stop the app booting.
-export const settingsReady = typeof window === 'undefined'
+export const isCompanionPage = (root) => root.hasAttribute('data-companion-page');
+
+export const settingsReady = typeof window === 'undefined' || isCompanionPage(document.documentElement)
     ? Promise.resolve()
     : boot().catch(e => { logger.warn('Settings hydrate failed', e); });

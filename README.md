@@ -449,8 +449,8 @@ Tap one to preview its graph and notes on the right.
 
 ![The profile selector with the help overlay showing](docs/media/profile-selector-help.jpg)
 
-**Tap** a profile to preview it. **Long-press** for more options: hide it, duplicate it, edit it, or
-assign it to one of the five favourite slots. Long-pressing a favourite slot on the main screen
+**Tap** a profile to preview it. **Long-press** for more options: hide it, duplicate it, edit it on
+your phone, or assign it to one of the five favourite slots. Long-pressing a favourite slot on the main screen
 brings you here too — then the top-right button reads **Assign to favourite 3** instead of
 **CONFIRM**, and tapping it puts the selected profile in that slot.
 
@@ -472,6 +472,23 @@ And the buttons around the preview:
 | **EDIT** | Open the selected profile in the editor |
 | **RESET** | Only for a profile you have saved over: pick an earlier version to restore. Your current copy is deleted, and that cannot be undone |
 | Pencil | Rename the selected profile |
+
+### Editing on your phone
+
+Long-press a profile and choose **Edit on your phone**, then scan the QR code. The phone must be on
+the same wifi as the tablet. The shot runs down the screen: drag a dot sideways to change the
+pressure or flow, or the dashed line to change its limit. Tap a step to change everything else about it. **Add new** in the phone's profile
+list starts a new profile. The page uses the language set on the tablet.
+
+The clock button lists earlier versions of the profile by day. Tap one to compare it with the current
+version, and **Restore** to open it in the editor. Nothing changes until you press **Save**, and the newer
+versions stay in the list.
+
+The share button on each profile in the phone's list, and next to **Save** when a profile is open, shows a QR
+code and a link for it, the same ones as **Share** on the tablet. Save your changes first: only the saved
+version can be shared.
+
+Saving loads the profile on the machine. If a shot is running, it loads when the shot ends.
 
 ### Adding a profile
 

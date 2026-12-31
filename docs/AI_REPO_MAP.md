@@ -31,6 +31,7 @@ Use this file for orientation. Read the smallest matching topic note, inspect th
 - `src/modules/settingsSync.js`: starts durable preference hydration before other modules read preferences.
 - `src/modules/app.js`: main orchestrator, state, UI initialization, machine data handlers, and main-page initialization.
 - `src/modules/api.js`: Decaid REST and WebSocket boundary.
+- `share.html` and `edit.html`: pages a phone opens from a QR code; they do not load `app.js`.
 - `src/modules/router.js`: query-string SPA routes and injected subpage lifecycle.
 - `src/modules/ui.js`: shared DOM update and interaction behavior.
 - `src/settings/settings-shell.js`: lightweight settings-page mount and category loader.

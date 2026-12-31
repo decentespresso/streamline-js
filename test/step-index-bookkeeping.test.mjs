@@ -1,25 +1,11 @@
-// Check of removeStepAt()/insertStepAfter()/moveStep() in src/modules/profile_editor.js
-// (mirrored here — the module touches the DOM at import time). Both the grid and
-// text tabs used to splice profile.steps directly, which left
+// Check of removeStepAt()/insertStepAfter()/moveStep() in
+// src/modules/profile-edit-rules.js. Splicing profile.steps directly left
 // profile.target_volume_count_start pointing at whichever step had shifted into
-// the old position — so "preinfusion ends after step 3" silently came to mean a
+// the old position, so "preinfusion ends after step 3" silently came to mean a
 // different step, or an index past the end of the array.
 // Run: node test/step-index-bookkeeping.test.mjs
 import assert from 'node:assert';
-
-// target_volume_count_start is a 1-based step index; 0 means "None".
-function removeStepAt(p, index) {
-    p.steps.splice(index, 1);
-    const start = p.target_volume_count_start || 0;
-    if (start === index + 1) p.target_volume_count_start = index;
-    else if (start > index + 1) p.target_volume_count_start = start - 1;
-}
-
-function insertStepAfter(p, index) {
-    p.steps.splice(index + 1, 0, { name: 'New Step' });
-    const start = p.target_volume_count_start || 0;
-    if (start > index + 1) p.target_volume_count_start = start + 1;
-}
+import { insertStepAfter, moveStep, removeStepAt } from '../src/modules/profile-edit-rules.js';
 
 const mk = (names, start) => ({ steps: names.map(n => ({ name: n })), target_volume_count_start: start });
 // Name of the step the marker points at, null for None, 'DANGLING' if off the end.
@@ -75,22 +61,10 @@ assert.strictEqual(naive.steps[naive.target_volume_count_start - 1].name, 'd',
     'sanity: an unfixed splice repoints the marker from c to d');
 
 // ─── moveStep() ─────────────────────────────────────────────────────────────
-// Same marker concern, third mutator. Unlike the two above this one is read
-// straight out of the module rather than mirrored here: slicing the source text
-// keeps it honest (a mirror silently passes once the real function changes)
-// while still never importing the DOM-touching module.
-import { readFileSync } from 'node:fs';
-
-const SRC = readFileSync(new URL('../src/modules/profile_editor.js', import.meta.url), 'utf8');
-const MOVE_SRC = SRC.slice(SRC.indexOf('function moveStep(from, to)'),
-                           SRC.indexOf('\n}', SRC.indexOf('function moveStep(from, to)')) + 2);
-assert.ok(MOVE_SRC.includes('target_volume_count_start'), 'moveStep source located');
-const bindMove = (editorState) => new Function('editorState', MOVE_SRC + '\nreturn moveStep;')(editorState);
-
 const move = (names, start, from, to) => {
-    const editorState = { profile: mk(names, start) };
-    const ok = bindMove(editorState)(from, to);
-    return { ok, p: editorState.profile, order: editorState.profile.steps.map(s => s.name).join('') };
+    const p = mk(names, start);
+    const ok = moveStep(p, from, to);
+    return { ok, p, order: p.steps.map(s => s.name).join('') };
 };
 
 // Ordering

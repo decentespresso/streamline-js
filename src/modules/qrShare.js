@@ -1,3 +1,4 @@
+import { getTranslation } from './i18n.js';
 import { logger } from './logger.js';
 import { loadQrCodeGen } from './vendor-loader.js';
 
@@ -213,9 +214,6 @@ export async function showProfileQrModal(profile) {
     modal.showModal();
 }
 
-// navigator.clipboard is gated on a secure context, and the skin is served over
-// plain http from Decaid on :3000 -- so on the tablet it is simply absent. The
-// execCommand path is the one that actually runs there.
 export function copyToClipboard(text) {
     if (navigator.clipboard?.writeText) {
         return navigator.clipboard.writeText(text);
@@ -223,7 +221,7 @@ export function copyToClipboard(text) {
     const ta = document.createElement('textarea');
     ta.value = text;
     ta.style.cssText = 'position:fixed;opacity:0';
-    document.body.append(ta);
+    (document.querySelector('dialog[open]') ?? document.body).append(ta);
     ta.select();
     try {
         if (!document.execCommand('copy')) throw new Error('copy rejected');
@@ -243,7 +241,7 @@ export function initQrShareModal() {
             const original = copyBtn.textContent;
             try {
                 await copyToClipboard(currentShareUrl);
-                copyBtn.textContent = 'Copied';
+                copyBtn.textContent = getTranslation('Copied');
             } catch (e) {
                 logger.warn('Clipboard copy failed:', e);
                 copyBtn.textContent = 'Copy failed';

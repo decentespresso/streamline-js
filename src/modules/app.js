@@ -2105,6 +2105,9 @@ async function refreshWorkflowTiles() {
         // loadInitialData is the path that does all of that -- dyeStrip's
         // refreshAfterApply picks it for the same reason -- and it re-seeds the
         // snapshot on the way out.
+        await import('./phone-edit-sync.js')
+            .then(m => m.adoptPhoneEdit())
+            .catch(err => logger.warn('Could not pick up the phone edit:', err));
         await loadInitialData();
         return;
     }
@@ -2370,8 +2373,8 @@ function bindPendingProfileSendFlush() {
     if (pendingProfileSendBound) return;
     pendingProfileSendBound = true;
     document.addEventListener('streamline:espresso-end', () => {
-        import('./profileManager.js')
-            .then(m => m.flushPendingProfileSend())
+        import('./phone-edit-sync.js')
+            .then(m => m.flushHeldProfiles())
             .catch(err => logger.warn('Could not send the held profile:', err));
     });
 }

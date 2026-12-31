@@ -7,15 +7,17 @@ import { getTranslation, fitTextToWidth } from './i18n.js';
 import { callPluginEndpoint, getPluginSettings, getPlugins, getMachineState, enablePlugin,
     installPluginFromRelease, API_BASE_URL } from './api.js';
 import { validateProfileStructure, isActiveProfile, translateProfileTitle } from './profileManager.js';
-import { getProfileOverride, saveProfileOverride,
-    clearProfileOverride, ensureProfileOverridesLoaded } from './profile-overrides.js';
 import { findPlugin, pluginUiUrl, pluginChangeBlockedByMachine,
     AUTO_FLOW_CAL_PLUGIN_ID } from '../settings/plugin-view.js';
 import { loadECharts } from './echarts-loader.js';
 import { renderChart, destroyChart } from './echarts-renderer.js';
 import { parseProfileFile } from './tcl-profile.js';
 import { isBengleMachine } from './machine.js';
-import { FIELD_LIMITS, valueGrid, pumpFlowLimit, EXIT_TYPES, EXIT_UNIT_MAP, EXIT_STEP_MAP, EXIT_MAX_MAP, DEFAULT_LIMITER_RANGE } from './profile-field-limits.js';
+import { FIELD_LIMITS, valueGrid, pumpFlowLimit, EXIT_TYPES, EXIT_UNIT_MAP, EXIT_STEP_MAP, EXIT_MAX_MAP } from './profile-field-limits.js';
+import { applyPumpCycleState, BEVERAGE_TYPE_TILES, clamp, deepCopy, insertStepAfter, limitedSteps, limiterRangeOf, moveStep,
+    newLimiterRange, normalizeLegacySteps, readExitDef, recallExitValue, rememberExitValue, removeStepAt, roundTo,
+    snapToStep } from './profile-edit-rules.js';
+import { canSaveAsNew, saveEditedProfile } from './profile-save.js';
 
 // ─── State ──────────────────────────────────────────────────────────────────
 
@@ -138,18 +140,6 @@ function maskIcon(svgPath, size, color) {
 // copy that can drift the way the grid/text tabs once did (see that module's
 // header comment).
 
-// A step with no `exit` has no exit condition, so it reads as 'off'. Both tabs
-// go through this so they agree: the grid used to default a missing exit to
-// { pressure, over, 0 } and render "Pressure is over 0.0 bar", announcing an
-// exit the step does not have and the save path would not write.
-function readExitDef(step) {
-    const e = step.exit;
-    if (!e || (e.type !== 'pressure' && e.type !== 'flow')) {
-        return { type: 'off', condition: 'over', value: 0 };
-    }
-    return { type: e.type, condition: e.condition || 'over', value: e.value ?? 0 };
-}
-
 // Builds a numpad config from a FIELD_LIMITS entry so the displayed range label
 // can never disagree with the range actually enforced.
 function numpadConfig(fieldType, title, unit, lim) {
@@ -163,51 +153,6 @@ const MAX_NUMPAD = {
     volume:  { fieldType: 'pe-max-volume',  title: 'MAX VOLUME' },
 };
 
-// Seed values used when the pump-toggle switches between flow and pressure
-// modes. Not part of the persisted step shape — see makeNewStep().
-const PUMP_SEED_FLOW = 6.0;
-const PUMP_SEED_PRESSURE = 6.0;
-
-const DEFAULT_STEP = {
-    name: 'New Step',
-    pump: 'flow',
-    transition: 'fast',
-    flow: PUMP_SEED_FLOW,
-    temperature: 93,
-    sensor: 'coffee',
-    seconds: 30,
-    weight: 0,
-    volume: 0,
-    exit: { type: 'pressure', condition: 'over', value: 9.0 },
-    limiter: null,
-};
-
-// Factory for new steps inserted from the "+" button. Seeds from `neighbor`
-// (the step it's being inserted next to) when given, so continuing a profile
-// -- e.g. a "hold" step right after "preinfusion" -- starts from those same
-// pump/temperature/exit settings instead of the generic default; falls back
-// to DEFAULT_STEP when there is no neighbor (first step in an empty
-// profile). The name always resets to DEFAULT_STEP's: two steps sharing a
-// label in the list is more confusing than starting blank on just that one
-// field.
-function makeNewStep(neighbor) {
-    const seed = JSON.parse(JSON.stringify(neighbor || DEFAULT_STEP));
-    seed.name = DEFAULT_STEP.name;
-    return seed;
-}
-
-// profile.target_volume_count_start is a 1-based step index (0 = None), so it
-// has to move with the steps around it. Splicing the array directly — as both
-// the grid and text tabs used to do — silently repointed it at a different
-// step, or left it dangling past the end of the array.
-function removeStepAt(index) {
-    const p = editorState.profile;
-    p.steps.splice(index, 1);
-    const start = p.target_volume_count_start || 0;
-    if (start === index + 1) p.target_volume_count_start = index; // the marked step is gone → fall back to the one before it (0 = None)
-    else if (start > index + 1) p.target_volume_count_start = start - 1;
-}
-
 // Deleting a step throws away everything configured on it and there is no undo,
 // so it asks first. Composed from keys the translation sheet already carries
 // ('Delete', 'Step', 'Cancel') rather than adding a new sentence to translate —
@@ -220,38 +165,6 @@ function confirmDeleteStep(index) {
         confirmLabel: getTranslation('Delete'),
         cancelLabel: getTranslation('Cancel'),
     });
-}
-
-function insertStepAfter(index) {
-    const p = editorState.profile;
-    p.steps.splice(index + 1, 0, makeNewStep(p.steps[index]));
-    const start = p.target_volume_count_start || 0;
-    if (start > index + 1) p.target_volume_count_start = start + 1;
-}
-
-// Move a step to a new position. Like removeStepAt/insertStepAfter this has to
-// carry profile.target_volume_count_start with it — a 1-based step index where
-// 0 means None. Reordering steps under it would otherwise silently re-point
-// preinfusion at whichever step happened to land in that slot.
-function moveStep(from, to) {
-    const p = editorState.profile;
-    if (to < 0 || to >= p.steps.length || from === to) return false;
-
-    const [moved] = p.steps.splice(from, 1);
-    p.steps.splice(to, 0, moved);
-
-    const start = p.target_volume_count_start || 0;
-    if (start === 0) return true;            // None — nothing to track
-    let marked = start - 1;                  // to 0-based
-    if (marked === from) {
-        marked = to;                         // the marked step is the one that moved
-    } else if (from < to && marked > from && marked <= to) {
-        marked -= 1;                         // steps it passed shift left
-    } else if (from > to && marked >= to && marked < from) {
-        marked += 1;                         // steps it passed shift right
-    }
-    p.target_volume_count_start = marked + 1;
-    return true;
 }
 
 const TAB_COUNT = 3;
@@ -273,28 +186,6 @@ const STEPPER_BTN_CLASS = 'bg-[var(--stepper-btn-bg)] rounded-[15px] w-[72px] h-
 function setStepperLimit(btn, atLimit) {
     btn.firstChild.style.backgroundColor = atLimit ? 'var(--stepper-icon-disabled)' : 'var(--stepper-icon)';
     btn.style.backgroundColor = atLimit ? 'var(--stepper-btn-bg-disabled)' : '';
-}
-
-function deepCopy(obj) {
-    return JSON.parse(JSON.stringify(obj));
-}
-
-function clamp(value, min, max) {
-    if (min !== undefined && value < min) return min;
-    if (max !== undefined && value > max) return max;
-    return value;
-}
-
-function roundTo(value, step) {
-    value = typeof value === 'number' ? value : parseFloat(value) || 0;
-    const decimals = step < 1 ? String(step).split('.')[1].length : 0;
-    return parseFloat(value.toFixed(decimals));
-}
-
-function snapToStep(value, step) {
-    const grid = step > 0 ? step : 1;
-    const num = typeof value === 'number' ? value : parseFloat(value) || 0;
-    return roundTo(Math.round(num / grid) * grid, grid);
 }
 
 // ─── Spinner Factory ────────────────────────────────────────────────────────
@@ -410,34 +301,6 @@ function createSpinner(initialValue, step, unit, onChange, opts = {}) {
     wrapper._setValue = (v) => { value = v; updateDisplay(); };
 
     return wrapper;
-}
-
-// ─── Limiter tolerance ──────────────────────────────────────────────────────
-// `range` is the softness of a limiter: 0 clamps hard at the limit, larger
-// values taper into it (decaid's _applyLimiter). It is a per-step field the
-// editor presents profile-wide, one control per pump type, so the read has to
-// pick a step that actually carries a limiter -- profiles routinely limit only
-// their last step, and the earlier steps' dead `value: 0` limiters keep a stale
-// range. Live limiters agree within a profile, so the first live one wins.
-// DEFAULT_LIMITER_RANGE itself lives in profile-field-limits.js (imported above).
-
-function limitedSteps(pump) {
-    return (editorState.profile?.steps || []).filter(s => s.pump === pump && s.limiter);
-}
-
-function limiterRangeOf(pump, fallback) {
-    const limited = limitedSteps(pump);
-    const step = limited.find(s => parseFloat(s.limiter.value) > 0) || limited[0];
-    const range = parseFloat(step?.limiter?.range);
-    return Number.isFinite(range) ? range : fallback;
-}
-
-// What a limiter created from a step card gets. It inherits the profile's
-// existing tolerance so adding one doesn't quietly introduce a second range;
-// with no limiter anywhere it takes the DE1's conventional band, NOT the 0 the
-// tolerance spinner shows for "none" -- that would hard-clamp the new limiter.
-function newLimiterRange(pump) {
-    return limiterRangeOf(pump, DEFAULT_LIMITER_RANGE);
 }
 
 // ─── Grid Stepper ───────────────────────────────────────────────────────────
@@ -675,49 +538,6 @@ function isChevronDisabled(index, dir, total) {
     return target < 0 || target >= total;
 }
 
-function applyPumpCycleState(step, state) {
-    const nextPump = state.pump === 'pressure' ? 'pressure' : 'flow';
-    const prevPump = step.pump === 'pressure' ? 'pressure' : 'flow';
-    if (nextPump !== prevPump) {
-        step.pump = nextPump;
-        if (nextPump === 'pressure') {
-            if (!step.pressure) step.pressure = PUMP_SEED_PRESSURE;
-            delete step.flow;
-        } else {
-            if (!step.flow) step.flow = PUMP_SEED_FLOW;
-            delete step.pressure;
-        }
-        step.limiter = null;
-    }
-    step.transition = state.transition;
-    return step;
-}
-
-// What POST /profiles actually handed back. A record's id IS its content hash
-// (ProfileController.create), and the lookup ignores visibility, so a save that
-// lands on a hash the store already holds gets that record back — which is
-// three different situations, not one failure:
-//
-//  'new'       — a record nothing else holds: the save minted it.
-//  'revive'    — a hidden or soft-deleted record: almost always a snapshot THIS
-//                editor retired on an earlier save (or a retired bundled
-//                default). Re-saving those values is exactly the versioning
-//                Decaid's lineage exists for, so bring it back rather than
-//                refusing the save.
-//  'source'    — the very record being edited: our execution diff spans a wider
-//                field set than the server's hash, so the content is unchanged
-//                as far as the store is concerned. A metadata PUT is the save.
-//  'duplicate' — another visible profile, or a visible default, already holds
-//                these values. Minting a second one is impossible; say so.
-//  'failed'    — no usable record came back; nothing to rebind to.
-function classifySavedRecord(record, sourceId, knownIds) {
-    if (!record?.id) return 'failed';
-    if (sourceId && record.id === sourceId) return 'source';
-    if (record.visibility !== undefined && record.visibility !== 'visible') return 'revive';
-    if (knownIds.has(record.id) || record.isDefault === true) return 'duplicate';
-    return 'new';
-}
-
 function editingStepAfterRemoval(editing, removed) {
     if (editing === null || editing === removed) return null;
     return editing > removed ? editing - 1 : editing;
@@ -857,36 +677,6 @@ function initCardPaging() {
 }
 
 // ─── Exit-value memory ──────────────────────────────────────────────────────
-// readExitDef reports a step with no exit as { type: 'off', value: 0 } — that
-// 0 is a display fallback, not a real value (see the comment on readExitDef).
-// Cycling the exit chip away from Off must not write it as one: a live
-// { type: 'pressure', condition: 'over', value: 0 } exit fires on essentially
-// any pressure at all, silently changing how the step runs. This remembers
-// the last real value per pump type per step (keyed by the step object, so it
-// survives a reorder — splice moves references, it never clones them — but
-// naturally drops off if the step itself is deleted) so cycling Off and back
-// through the same type restores what was there, and falls back to a sane
-// default otherwise.
-const _lastExitValue = new WeakMap(); // step -> { pressure?: number, flow?: number }
-
-// DEFAULT_STEP.exit.value (9.0 bar) is the single source of truth for a fresh
-// step's pressure exit; flow has no such default elsewhere, so 6.0 mL/s is
-// chosen to match PUMP_SEED_FLOW's already-established "reasonable default
-// flow" figure.
-const EXIT_FALLBACK_VALUE = { pressure: DEFAULT_STEP.exit.value, flow: 6.0 };
-
-function rememberExitValue(step, type, value) {
-    if ((type !== 'pressure' && type !== 'flow') || !(value > 0)) return;
-    const rec = _lastExitValue.get(step) || {};
-    rec[type] = value;
-    _lastExitValue.set(step, rec);
-}
-
-function recallExitValue(step, type) {
-    const remembered = _lastExitValue.get(step)?.[type];
-    const value = remembered > 0 ? remembered : EXIT_FALLBACK_VALUE[type];
-    return clamp(value, 0, EXIT_MAX_MAP[type]);
-}
 
 // ─── Render Functions ───────────────────────────────────────────────────────
 
@@ -1139,7 +929,7 @@ function renderStepCards() {
             chevLeft.appendChild(maskIcon(ICON_CHEVRON_LEFT, 45, chevLeftDisabled ? 'var(--profile-button-outline-color)' : 'var(--action-label)'));
             chevLeft.addEventListener('click', (e) => {
                 e.stopPropagation();
-                if (moveStep(index, index - 1)) { editorState.editingStep = index - 1; renderStepCards(); }
+                if (moveStep(editorState.profile, index, index - 1)) { editorState.editingStep = index - 1; renderStepCards(); }
             });
 
             const nameWrapper = document.createElement('div');
@@ -1179,7 +969,7 @@ function renderStepCards() {
             chevRight.appendChild(maskIcon(ICON_CHEVRON_RIGHT, 45, chevRightDisabled ? 'var(--profile-button-outline-color)' : 'var(--action-label)'));
             chevRight.addEventListener('click', (e) => {
                 e.stopPropagation();
-                if (moveStep(index, index + 1)) { editorState.editingStep = index + 1; renderStepCards(); }
+                if (moveStep(editorState.profile, index, index + 1)) { editorState.editingStep = index + 1; renderStepCards(); }
             });
 
             hCell.appendChild(chevLeft);
@@ -1287,7 +1077,7 @@ function renderStepCards() {
                 numpad: limNumpad,
                 onChange: (val) => {
                     const s = editorState.profile.steps[index];
-                    if (!s.limiter) s.limiter = { value: val, range: newLimiterRange(s.pump) };
+                    if (!s.limiter) s.limiter = { value: val, range: newLimiterRange(editorState.profile, s.pump) };
                     else s.limiter.value = val;
                     renderScriptGraph();
                 },
@@ -1468,7 +1258,7 @@ function renderStepCards() {
             e.stopPropagation();
             flashIconButton(deleteBtn);
             if (!await confirmDeleteStep(index)) return;
-            removeStepAt(index);
+            removeStepAt(editorState.profile, index);
             editorState.editingStep = editingStepAfterRemoval(editorState.editingStep, index);
             renderStepCards();
         });
@@ -1489,7 +1279,7 @@ function renderStepCards() {
                 // Cards were re-rendered (or the editor closed) meanwhile, so
                 // `index` is stale: drop the insert rather than misplace it.
                 if (!insertBtn.isConnected) return;
-                insertStepAfter(index);
+                insertStepAfter(editorState.profile, index);
                 editorState.editingStep = index + 1;
                 renderStepCards();
             }, 150);
@@ -1512,7 +1302,7 @@ function renderStepCards() {
         addBtn.title = getTranslation('Insert a step');
         addBtn.appendChild(maskIcon(ICON_PLUS, 37.5, 'var(--text-primary)'));
         addBtn.addEventListener('click', () => {
-            insertStepAfter(-1);
+            insertStepAfter(editorState.profile, -1);
             editorState.editingStep = 0;
             renderStepCards();
         });
@@ -1633,16 +1423,6 @@ function renderFlowCalPluginRow(col) {
 // beverage_type enum per rest_v1.yml (Profile schema) and the Figma grid
 // (node 2662-1507): espresso, filter, pourover, tea, tea_portafilter,
 // calibrate, cleaning, manual.
-const BEVERAGE_TYPE_TILES = [
-    { value: 'espresso', label: 'Espresso' },
-    { value: 'filter', label: 'Filter' },
-    { value: 'pourover', label: 'Pour Over' },
-    { value: 'tea', label: 'Tea' },
-    { value: 'tea_portafilter', label: 'Tea Portafilter' },
-    { value: 'calibrate', label: 'Calibration' },
-    { value: 'cleaning', label: 'Cleaning' },
-    { value: 'manual', label: 'Manual' },
-];
 
 // One bordered box inside a settings section row: a plain-text field label
 // over its control. Two boxes share a hairline border edge (mr-[-1.5px]) the
@@ -1905,13 +1685,13 @@ function renderSettingsTab() {
         // dead too -- there is no step to write a range to, and decaid drops
         // the field entirely for a limiter-less step (unified_de1.profile.dart).
         const rangeControl = (pump, unit, title) => {
-            const hasLimiter = limitedSteps(pump).length > 0;
+            const hasLimiter = limitedSteps(editorState.profile, pump).length > 0;
             return createSpinner(
-                limiterRangeOf(pump, 0), 0.1, unit,
+                limiterRangeOf(editorState.profile, pump, 0), 0.1, unit,
                 // Writes reach only the steps that already have a limiter.
                 // Creating one on every step of the pump type would flatten a
                 // profile that deliberately limits a single step.
-                (val) => limitedSteps(pump).forEach(step => { step.limiter.range = val; }),
+                (val) => limitedSteps(editorState.profile, pump).forEach(step => { step.limiter.range = val; }),
                 { min: 0, max: 5, disabled: !hasLimiter, displaySize: 25.5, title }
             );
         };
@@ -2197,7 +1977,7 @@ function renderSettingsTab() {
     // is, instead of just trailing whatever whitespace was left after it.
     // "Author: xxx" sits on one row like the label + control convention used
     // elsewhere in this panel, not stacked. Metadata field like title/notes:
-    // never part of the content hash (currentExecChanged's comment above), so
+    // never part of the content hash (PRESENTATION_FIELDS in profile-edit-rules.js), so
     // no updateSaveAsNewButtonState.
     const authorSection = document.createElement('div');
     authorSection.className = 'flex items-center gap-[15px] mt-auto pt-[36px] border-t-[1.5px] border-[var(--border-graph-grid)] shrink-0';
@@ -2471,7 +2251,7 @@ function renderScriptLine(line, step, index) {
                     format: scriptValueFormat(unit),
                     onCommit: (v) => {
                         const s = editorState.profile.steps[index];
-                        if (!s.limiter) s.limiter = { value: v, range: newLimiterRange(s.pump) };
+                        if (!s.limiter) s.limiter = { value: v, range: newLimiterRange(editorState.profile, s.pump) };
                         else s.limiter.value = v;
                         // Zeroing it retires the sentence entirely.
                         renderScriptTab();
@@ -2810,18 +2590,6 @@ function initTitleEditing() {
 
 // ─── Save / Cancel ──────────────────────────────────────────────────────────
 
-// Presentation fields don't feed the execution hash — REA treats a change to
-// only these as a metadata update (same id). Everything else is execution.
-const PRESENTATION_FIELDS = ['title', 'author', 'notes'];
-function executionChanged(orig, edited) {
-    const strip = p => {
-        const c = { ...p };
-        PRESENTATION_FIELDS.forEach(k => delete c[k]);
-        return JSON.stringify(c);
-    };
-    return strip(orig) !== strip(edited);
-}
-
 // Shared tail of a successful save (including the no-op "nothing changed"
 // case, which reports success without writing anything): hint the selector to
 // pre-select this profile, toast, and go to the main page.
@@ -2856,87 +2624,6 @@ async function pushSavedProfileToMachine(saved) {
     // existed -- not worth turning a good save into a failed one.
 }
 
-// Save routing for a profile opened from a local-only draft (see
-// profileManager.js duplicateProfileAsDraft / createOrUpdateDraft). Never
-// throws — called from saveProfile without an await, so an escaped rejection
-// here would be an unhandled promise rejection rather than the usual toast.
-async function saveDraftEdit(draftRecord) {
-    try {
-        const { uniqueProfileTitle } = await import('./profileManager.js');
-        // Same auto-suffix saveProfile applies before minting/renaming a real
-        // record — a draft can otherwise be renamed (or promoted) onto a title
-        // another profile or draft already holds, which then confuses any
-        // title-keyed lookup (resolveProfileKeyByTitle and friends).
-        const currentTitle = editorState.profile.title.trim();
-        const dedupedTitle = uniqueProfileTitle(currentTitle, draftRecord.id);
-        if (dedupedTitle !== currentTitle) {
-            editorState.profile.title = dedupedTitle;
-            const titleDisplay = document.getElementById('editor-title-display');
-            if (titleDisplay) titleDisplay.textContent = translateProfileTitle(dedupedTitle);
-        }
-
-        const sourceProfile = normalizeLegacySteps(deepCopy(draftRecord.profile));
-        const execChanged = executionChanged(sourceProfile, editorState.profile);
-
-        if (!execChanged) {
-            // Rename-only (or literally untouched): stays a local draft, no
-            // server round trip — same content still dedups against whatever
-            // it was copied from.
-            const { createOrUpdateDraft } = await import('./profileManager.js');
-            const updated = await createOrUpdateDraft({
-                draftId: draftRecord.id,
-                profile: editorState.profile,
-                parentId: draftRecord.parentId,
-            });
-            editorState.sourceProfileRecord = updated;
-            _baselineProfileJson = JSON.stringify(editorState.profile);
-            await pushSavedProfileToMachine(updated);
-            finishSaveSuccess(updated.id);
-            return;
-        }
-
-        // Real content change — promote out of the draft bucket into a real,
-        // server-backed profile.
-        const { uploadProfileWithParent, updateProfileVisibility } = await import('./api.js');
-        const { availableProfiles, remapFavorite, deleteProfileDraft } = await import('./profileManager.js');
-        const knownProfileIds = new Set(Object.keys(availableProfiles));
-        let saved = await uploadProfileWithParent(editorState.profile, draftRecord.parentId);
-        const outcome = classifySavedRecord(saved, draftRecord.parentId ?? null, knownProfileIds);
-        if (outcome === 'revive') {
-            saved = await updateProfileVisibility(saved.id, 'visible');
-        } else if (outcome !== 'new') {
-            showToast(getTranslation('This change matches an existing profile — nothing new was saved'), 4000, 'info');
-            return;
-        }
-
-        await deleteProfileDraft(draftRecord.id);
-        await remapFavorite(draftRecord.id, saved.id);
-
-        // Tile edits (dose/yield/grind/brew-temp/steam) made while this draft
-        // was the active profile were saved to KV keyed to its draft id —
-        // carry them over to the new id or they're orphaned in KV forever.
-        const { getProfileOverride, saveProfileOverride, clearProfileOverride } = await import('./profile-overrides.js');
-        const carriedOverride = getProfileOverride(draftRecord.id);
-        if (carriedOverride) {
-            const merged = await saveProfileOverride(saved.id, carriedOverride);
-            await clearProfileOverride(draftRecord.id);
-            saved.metadata = { ...(saved.metadata || {}), ...merged };
-        }
-
-        availableProfiles[saved.id] = saved;
-
-        editorState.sourceProfileRecord = saved;
-        editorState.sourceProfileId = saved.id;
-        _baselineProfileJson = JSON.stringify(editorState.profile);
-
-        await pushSavedProfileToMachine(saved);
-        finishSaveSuccess(saved.id);
-    } catch (err) {
-        console.error('Draft save failed:', err);
-        showToast(`${getTranslation('Upload failed!')} ${err.message}`, 4000, 'error');
-    }
-}
-
 // A brand-new profile arrives as a stub record carrying id null (see the Add
 // Profile handler in profile_selector.js), so "is there a source profile"
 // keys off the id, not record truthiness — the stub itself is always set.
@@ -2946,22 +2633,8 @@ function currentSaveSource() {
     return editorState.sourceProfileRecord?.id ? editorState.sourceProfileRecord : null;
 }
 
-// Whether the editor's current profile differs from the source in any
-// execution field (steps, beverage_type, tank_temperature, target_weight,
-// target_volume, … — see rest_v1.yml's content-hash inputs; title/author/
-// notes are a separate metadata hash and never count). Shared by saveProfile's
-// routing and the SAVE AS NEW button's enabled state so the two can't drift —
-// the same reason currentSaveSource() above is shared rather than each caller
-// re-deriving "is there a source" its own way.
-function currentExecChanged() {
-    const src = currentSaveSource();
-    if (!src?.profile) return true;
-    const sourceProfile = normalizeLegacySteps(deepCopy(src.profile));
-    return executionChanged(sourceProfile, editorState.profile);
-}
-
 // SAVE AS NEW only makes sense once an execution field has actually changed —
-// resolveSaveTarget below returns 'blocked' for asNew && !execChanged, because
+// saveEditedProfile refuses asNew without an execution change, because
 // a rename-only POST dedups back to the source by content hash (title isn't
 // part of that hash). Gating on the title instead — as this used to — enabled
 // the button in exactly the state where it could never succeed. This has to
@@ -2973,334 +2646,39 @@ function updateSaveAsNewButtonState() {
     const btn = document.getElementById('editor-save-as-btn');
     if (!btn || !editorState.profile) return;
     const src = currentSaveSource();
-    const enabled = !src || currentExecChanged();
+    const enabled = canSaveAsNew(src, editorState.profile);
     btn.classList.toggle('opacity-40', !enabled);
     btn.classList.toggle('pointer-events-none', !enabled);
     btn.setAttribute('aria-disabled', String(!enabled));
 }
 
-// ─── Save routing (pure) ────────────────────────────────────────────────────
-// SAVE (asNew=false) and SAVE AS NEW (asNew=true) are the explicit choice —
-// routing no longer infers "fork vs overwrite" from titleChanged, since that
-// left the one case the buttons exist for (title changed) with no way to
-// choose between them.
-//
-// 'put'     — updateProfile(src.id, …): same id, in place. Only reachable
-//             with a source, no execution change, not a default, not asNew —
-//             a presentation-only change (rename included) is always safe to
-//             PUT because PUT never hashes/dedups by content.
-// 'post'    — uploadProfileWithParent(…): mints a record via POST. Covers
-//             three different call sites in saveProfile (forced default fork,
-//             an explicit Save As New, and a plain overwrite's hide+replace
-//             dance) — which one is decided there from the same inputs.
-// 'blocked' — neither is possible: a default with no execution change (PUT is
-//             rejected server-side, and POST would dedup by content hash back
-//             to the same default, silently dropping the rename), or an
-//             explicit Save As New with no execution change (POST would
-//             dedup back to the *source* record for the same reason — title
-//             isn't part of a record's content hash).
-function resolveSaveTarget({ hasSource, isDefault, execChanged, titleChanged, asNew }) {
-    if (!hasSource) return 'post';
-    if (!execChanged) return (isDefault || asNew) ? 'blocked' : 'put';
-    // execChanged is true from here: every branch mints a record via POST —
-    // a forced default fork, an explicit Save As New, or a plain SAVE's
-    // hide+replace overwrite. Which of the three is decided in saveProfile
-    // from the same isDefault/asNew inputs; titleChanged plays no part here.
-    return 'post';
-}
-
-// Which title actually gets saved, and whether it needs an auto-suffix to
-// avoid colliding with another profile.
-//
-// `existingTitles` is every OTHER profile's title — the caller has already
-// excluded the source by id, because for a PUT/overwrite that's exactly
-// right (the source is the record being kept, not a collision candidate).
-// A real fork is different: it mints a second record, so if the title was
-// left unchanged that second record collides with its own still-visible
-// parent — this adds sourceTitle back in for exactly that case.
-//
-//  - PUT (in place), or SAVE's hide+replace overwrite: the same profile kept
-//    under whatever title it now has — no collision check at all, even if
-//    that title happens to match something else.
-//  - Everything else that mints a record (Save As New, or a brand-new/
-//    uploaded profile) must not silently share a title with its own source,
-//    which stays visible alongside it.
-function resolveFinalTitle({ title, existingTitles, sourceId, sourceTitle, asNew, target }) {
-    const trimmed = title.trim();
-    // The no-source case (a brand-new profile, or an uploaded file) is never
-    // "in place" — sourceId gates it explicitly so it still collision-checks
-    // against existingTitles, same as before this function existed.
-    const isInPlace = !!sourceId && (target === 'put' || (target === 'post' && !asNew));
-    if (isInPlace) return trimmed;
-
-    const collisionTitles = (sourceId && sourceTitle) ? new Set([...existingTitles, sourceTitle]) : existingTitles;
-    if (!collisionTitles.has(trimmed)) return trimmed;
-    const suffixed = /^(.*\S)\s\((\d+)\)$/.exec(trimmed);
-    const base = suffixed ? suffixed[1] : trimmed;
-    let n = suffixed ? parseInt(suffixed[2], 10) + 1 : 2;
-    while (collisionTitles.has(`${base} (${n})`)) n++;
-    return `${base} (${n})`;
-}
-
 async function saveProfile({ asNew = false } = {}) {
-    if (!editorState.profile.title?.trim()) {
-        showToast(getTranslation('Invalid name'), 3000, 'error');
-        return;
-    }
-    if (!editorState.profile.steps?.length) {
-        showToast(getTranslation('Insert a step'), 3000, 'error');
-        return;
-    }
     if (_savePending) return;
     _savePending = true;
 
     try {
-        const { updateProfile, uploadProfileWithParent, updateProfileVisibility } = await import('./api.js');
-        const { availableProfiles, remapFavorite } = await import('./profileManager.js');
-
-        // Overwrite-in-place is the default (SAVE): editing an existing user
-        // profile updates the same record, whatever the title says (no "(2)"
-        // cruft on a draft→test→tweak loop, and no surprise fork from a typo
-        // fix). SAVE AS NEW (asNew=true) is the explicit save-as instead.
-        const src = currentSaveSource();
-
-        // Editing a local-only draft (see profileManager.js duplicateProfileAsDraft
-        // / createOrUpdateDraft) follows a completely separate routing: it only
-        // reaches the server once its content actually diverges from the draft.
-        if (src?.isDraft) {
-            return await saveDraftEdit(src);
-        }
-
-        // Compare against the source put through the same normalisation the
-        // editor ran on load (initializeProfileEditor). Without it every profile
-        // still carrying legacy fields reads as modified the instant it opens —
-        // normalizeLegacySteps strips the off-pump pressure/flow keys from the
-        // editor's copy but not from the source record.
-        const sourceProfile = src?.profile ? normalizeLegacySteps(deepCopy(src.profile)) : null;
-        const sourceProfileJson = sourceProfile ? JSON.stringify(sourceProfile) : null;
-
-        // No-op save guard — nothing changed, so there is nothing worth writing.
-        // Two shapes of "nothing changed":
-        //  - an existing profile reopened and saved untouched: there is nothing
-        //    to write, but the user's intent was "keep this", so report success
-        //    and leave the editor exactly as a real save would.
-        //  - a brand-new profile saved straight off the Add Profile template,
-        //    which has no source record, so compare to the load-time baseline.
-        //    Blocking it keeps a generic "New Profile" of stock defaults out of
-        //    the list; the user still has to name it or edit something, so stay
-        //    on the editor — the toast names the way forward (renaming is the
-        //    save-as route, titleChanged below, which does mint a record).
-        // An uploaded file also has no source record and also resets the
-        // baseline, but saving it verbatim is the whole point of uploading —
-        // _hasImportedInSession excludes it from the template check.
-        // Either way stay on the editor rather than bouncing to the selector: the
-        // user pressed Save meaning to keep something, and navigating away reads
-        // as success. The toast names the way forward — renaming and pressing
-        // SAVE AS NEW is the save-as route, which does mint a record.
-        const editedJson = JSON.stringify(editorState.profile);
-        if (sourceProfileJson) {
-            if (sourceProfileJson === editedJson) {
-                await pushSavedProfileToMachine(src);
-                finishSaveSuccess(src.id);
-                return;
-            }
-        } else if (!_hasImportedInSession && editedJson === _baselineProfileJson) {
-            showToast(getTranslation('Pick a new name to save'), 3000, 'info');
-            return;
-        }
-
-        const sourceTitle = (src?.profile?.title || '').trim();
-        const currentTitle = editorState.profile.title.trim();
-        const titleChanged = sourceTitle && currentTitle !== sourceTitle;
-
-        // Shared with the SAVE AS NEW button's enabled state (currentExecChanged)
-        // so the two can't drift. Both sides are normalised there the same way
-        // sourceProfile is above, so a legacy field the editor drops on load
-        // can't masquerade as an execution change and fork the profile.
-        const execChanged = currentExecChanged();
-
-        const target = resolveSaveTarget({
-            hasSource: !!src,
-            isDefault: !!src?.isDefault,
-            execChanged,
-            titleChanged,
+        const { record, refusal } = await saveEditedProfile({
+            source: currentSaveSource(),
+            profile: editorState.profile,
             asNew,
+            untouchedTemplate: !_hasImportedInSession && JSON.stringify(editorState.profile) === _baselineProfileJson,
         });
-
-        // Neither PUT nor POST can honor this save — say so instead of
-        // pretending it stuck (PUT is rejected for defaults; POST would dedup
-        // by content hash and silently drop the rename either way).
-        if (target === 'blocked') {
-            showToast(getTranslation('Change a setting to save a copy'), 3500, 'info');
+        const titleDisplay = document.getElementById('editor-title-display');
+        if (titleDisplay) titleDisplay.textContent = editorTitleForDisplay();
+        if (refusal) {
+            showToast(getTranslation(refusal.key), refusal.duration, refusal.type);
             return;
         }
 
-        // existingTitles excludes the source itself — resolveFinalTitle below
-        // decides whether to add it back in (a real fork must collide with
-        // its own parent; an in-place PUT or overwrite is exempt because it's
-        // the same profile, not a second one).
-        const existingTitles = new Set(
-            Object.values(availableProfiles)
-                .filter(r => r.id !== src?.id)
-                .map(r => r.profile?.title)
-                .filter(Boolean)
-        );
-        const knownProfileIds = new Set(Object.keys(availableProfiles));
-
-        const finalTitle = resolveFinalTitle({
-            title: editorState.profile.title,
-            existingTitles,
-            sourceId: src?.id ?? null,
-            sourceTitle: src?.profile?.title ?? null,
-            asNew,
-            target,
-        });
-        if (finalTitle !== editorState.profile.title.trim()) {
-            editorState.profile.title = finalTitle;
-            const titleDisplay = document.getElementById('editor-title-display');
-            if (titleDisplay) titleDisplay.textContent = translateProfileTitle(finalTitle);
-        }
-
-        // Legacy-field stripping + REA Profile-model adaptation happens at the
-        // api.js write boundary (sanitizeProfileForRea), covering every path.
-
-        // A record's id IS the hash of its execution fields — title/author/notes
-        // are hashed separately and are not part of identity. So a rename with no
-        // execution change cannot mint a new record: POST hits the server's
-        // dedup (ProfileController.create returns the existing record untouched)
-        // and the new name is silently dropped. It has to go through PUT, which
-        // keeps the id and rewrites the metadata. A default can't be PUT at all
-        // (the server rejects content edits on defaults), so say so instead of
-        // pretending the rename stuck.
-        if (titleChanged && !execChanged && src.isDefault) {
-            showToast(getTranslation('Change a setting to save a copy'), 3500, 'info');
-            return;
-        }
-
-        // POST /profiles is content-addressed (ProfileController.create): if the
-        // execution hash we submit already matches a stored record — most often
-        // the very default/profile we're forking away from, because our
-        // executionChanged() diff is a raw JSON compare over a wider field set
-        // than the server's hash — it silently hands back that EXISTING record
-        // (its own id, its own title) instead of minting ours. The HTTP response
-        // still reads as success (201 via jsonCreated) either way.
-        //
-        // The tell is the id, never the title: titles are not unique
-        // (AI_PROFILES_NOTES), so a same-titled stranger read as our new record.
-        const classifySaved = (record, sourceId) => classifySavedRecord(record, sourceId, knownProfileIds);
-
-        // Save routing (REA versioning model):
-        //  - default + execution change → POST fork (PUT would be rejected); the
-        //    default stays as the parent/reset point.
-        //  - new profile, or save-as that actually changes execution → POST
-        //    (parentId links the source).
-        //  - otherwise → PUT in place; the server keeps the id on a
-        //    presentation-only change (rename included) or rehashes it (deleting
-        //    the old) on a user execution change.
-        let saved;
-        // Set by the hide+replace branch below: the source record is retired,
-        // so its id is dead and anything keyed by it (favorites, wakeProfileId,
-        // the KV override record) belongs to the new id instead.
-        let retiredSource = false;
-        if (target === 'put') {
-            // Presentation-only change (title/author/notes, no execution
-            // change), not a default, not an explicit Save As New — same id,
-            // PUT in place. Renaming a user profile with plain SAVE lands here.
-            saved = await updateProfile(src.id, editorState.profile);
-        } else if (!src || asNew) {
-            // New profile / uploaded file, or an explicit Save As New with a
-            // real execution change: a plain POST. src?.id links provenance
-            // (getProfileLineage) but the source's visibility is never
-            // touched — Save As New leaves the original completely untouched.
-            saved = await uploadProfileWithParent(editorState.profile, src?.id ?? null);
-            const outcome = classifySaved(saved, src?.id ?? null);
-            if (outcome === 'revive') {
-                // These values already exist as a retired snapshot. Save As New
-                // leaves the source alone, so bringing the snapshot back IS the
-                // new record the user asked for.
-                saved = await updateProfileVisibility(saved.id, 'visible');
-            } else if (outcome !== 'new') {
-                showToast(getTranslation('This change matches an existing profile — nothing new was saved'), 4000, 'info');
-                return;
-            }
-        } else {
-            // Plain SAVE overwriting an existing profile with a real execution
-            // change: the content rehashes to a new id, so keep the prior
-            // version as a hidden, restorable snapshot instead of letting the
-            // server drop it on rehash. The new record links back via parentId,
-            // so /lineage returns the full history the Revert picker reads.
-            //
-            // A bundled default comes through here too. Decaid refuses content
-            // edits on a default, so the fork is the only edit path — but
-            // leaving the default visible meant the edit landed as "… (2)"
-            // while the original kept the name, the favorite slot and
-            // wakeProfileId. Retiring it is reversible: setVisibility accepts
-            // hidden for a default, a hidden default survives Decaid's boot
-            // re-seed, and /lineage ignores visibility so Revert still offers
-            // it (see AI_PROFILES_NOTES).
-            retiredSource = true;
-            saved = await uploadProfileWithParent(editorState.profile, src.id);
-            const outcome = classifySaved(saved, src.id);
-            if (outcome === 'source' && !src.isDefault) {
-                // The store says these values are the ones src already holds,
-                // so there is nothing to retire — flipping src hidden here
-                // would erase the user's only copy of what they just saved.
-                // A PUT carries whatever metadata did change.
-                retiredSource = false;
-                saved = await updateProfile(src.id, editorState.profile);
-            } else if (outcome !== 'new' && outcome !== 'revive') {
-                // 'duplicate', 'failed', or 'source' on a default — Decaid
-                // refuses content PUTs on a default, so there is no save to
-                // make here.
-                retiredSource = false;
-                showToast(getTranslation('This change matches an existing profile — nothing new was saved'), 4000, 'info');
-                return;
-            } else {
-                // 'new' or 'revive' — a revived snapshot is this profile's own
-                // earlier version coming back (going back to values you saved
-                // before is a save, not a collision), so it takes over from src
-                // exactly as a freshly minted record does.
-                if (saved.visibility !== 'visible') {
-                    saved = await updateProfileVisibility(saved.id, 'visible');
-                }
-                try { await updateProfileVisibility(src.id, 'hidden'); } catch (_) {}
-            }
-        }
-
-        const oldId = editorState.sourceProfileId;
-        availableProfiles[saved.id] = saved;
-
-        if (retiredSource && oldId && oldId !== saved.id) {
-            delete availableProfiles[oldId];
-            await remapFavorite(oldId, saved.id);
-        }
-
-        // A rehash mints a new id, and the overrides (dose/yield/grind/brew-
-        // temp/steam/flow calibration) are keyed by the old one. Move them, or
-        // the edited profile silently loses numbers the user set — including
-        // the flow calibration they may have just typed on this tab.
-        if (retiredSource && oldId && oldId !== saved.id) {
-            await ensureProfileOverridesLoaded();
-            const carried = getProfileOverride(oldId);
-            if (carried) {
-                const merged = await saveProfileOverride(saved.id, carried);
-                saved.metadata = { ...(saved.metadata || {}), ...merged };
-                await clearProfileOverride(oldId);
-            }
-        }
-
-        // Rebind editor to the saved record so repeat saves update in place.
-        editorState.sourceProfileRecord = saved;
-        editorState.sourceProfileId = saved.id;
+        editorState.sourceProfileRecord = record;
+        editorState.sourceProfileId = record.id;
         _baselineProfileJson = JSON.stringify(editorState.profile);
         updateSaveAsNewButtonState();
 
-        await pushSavedProfileToMachine(saved);
-        finishSaveSuccess(saved.id);
+        await pushSavedProfileToMachine(record);
+        finishSaveSuccess(record.id);
     } catch (err) {
         logger.error('Profile save failed:', err);
-        // Every failure path here is a write to Rea Prime (POST/PUT), so the
-        // sheet's upload wording is the accurate one. err.message stays English.
         showToast(`${getTranslation('Upload failed!')} ${err.message}`, 4000, 'error');
     } finally {
         _savePending = false;
@@ -3385,24 +2763,6 @@ async function cancelEditor() {
 
 // ─── Version history / revert ────────────────────────────────────────────────
 
-// Coerce legacy step shape onto the current Rea spec: prior versions persisted
-// exit.type of 'weight'/'time'/'off' (not in spec) and stored both flow and
-// pressure on every step. Applied when loading any saved profile (fresh edit or
-// a restored older version) so the UI never reads undefined EXIT_UNIT_MAP entries.
-function normalizeLegacySteps(profile) {
-    if (Array.isArray(profile?.steps)) {
-        for (const step of profile.steps) {
-            if (step.pump === 'flow') delete step.pressure;
-            else if (step.pump === 'pressure') delete step.flow;
-            if (step.limiter && step.limiter.value === 0) step.limiter = null;
-            if (step.exit && step.exit.type !== 'pressure' && step.exit.type !== 'flow') {
-                step.exit = null;
-            }
-        }
-    }
-    return profile;
-}
-
 // ─── Init ───────────────────────────────────────────────────────────────────
 
 // The page the editor was opened from -- the main page's header/context menu,
@@ -3463,7 +2823,7 @@ export async function initializeProfileEditor() {
     const closeBtn = document.getElementById('editor-close-btn');
     // SAVE and SAVE AS NEW both call saveProfile(), but with an explicit
     // `asNew` flag rather than inferring the fork-vs-overwrite choice from
-    // whether the title changed — see resolveSaveTarget. SAVE AS NEW is
+    // whether the title changed — see resolveSaveTarget in profile-edit-rules.js. SAVE AS NEW is
     // disabled via updateSaveAsNewButtonState() until the title actually
     // differs from the source profile's.
     if (saveBtn) saveBtn.addEventListener('click', () => saveProfile({ asNew: false }));

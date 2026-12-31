@@ -46,9 +46,14 @@ const same = (field, a, b) => JSON.stringify(normalize(field, a)) === JSON.strin
 
 export const stepsDiffer = (a, b) => STEP_FIELDS.some(([field]) => !same(field, a?.[field], b?.[field]));
 
+const differing = (fields, a, b) => fields.filter(([field]) => !same(field, a?.[field], b?.[field]));
+const rawChanges = (fields) => (from, to) => differing(fields, from, to).map(([field]) => ({ field, from: from[field], to: to[field] }));
+
+export const changedStepFields = rawChanges(STEP_FIELDS);
+export const changedProfileFields = rawChanges(PROFILE_FIELDS);
+
 function fieldChanges(fields, current, other) {
-    return fields
-        .filter(([field]) => !same(field, current?.[field], other?.[field]))
+    return differing(fields, current, other)
         .map(([field, label, unit]) => ({
             label,
             from: formatValue(field, current?.[field], unit),

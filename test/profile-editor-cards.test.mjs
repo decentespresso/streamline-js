@@ -11,6 +11,9 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { FIELD_LIMITS, valueGrid } from '../src/modules/profile-field-limits.js';
+import {
+    applyPumpCycleState, PUMP_SEED_FLOW, PUMP_SEED_PRESSURE, resolveFinalTitle, resolveSaveTarget, snapToStep,
+} from '../src/modules/profile-edit-rules.js';
 
 const source = readFileSync(new URL('../src/modules/profile_editor.js', import.meta.url), 'utf8');
 
@@ -29,19 +32,8 @@ const TRANSLATIONS = {
 };
 const getTranslation = (key) => TRANSLATIONS[key] ?? key;
 
-// applyPumpCycleState seeds the new axis from the module-level PUMP_SEED_*
-// constants, which sit above the sliced block — read them out of the same
-// source rather than restating them here.
-const seedValue = (name) => {
-    const found = source.match(new RegExp(`const ${name} = ([0-9.]+);`));
-    assert.ok(found, `${name} not found in profile_editor.js`);
-    return parseFloat(found[1]);
-};
-const PUMP_SEED_FLOW = seedValue('PUMP_SEED_FLOW');
-const PUMP_SEED_PRESSURE = seedValue('PUMP_SEED_PRESSURE');
-
-const M = new Function('getTranslation', 'PUMP_SEED_FLOW', 'PUMP_SEED_PRESSURE', `${body}
-    return { PUMP_CYCLE_STATES, pumpCycleIndex, pumpChipLabel, pumpChipParts, EXIT_CYCLE_STATES, exitCycleIndex, exitChipLabel, exitChipParts, CARD_WIDTH, CARD_GAP, CARD_PITCH, isChevronDisabled, applyPumpCycleState, editingStepAfterRemoval, cardPagingEdges };`)(getTranslation, PUMP_SEED_FLOW, PUMP_SEED_PRESSURE);
+const M = new Function('getTranslation', `${body}
+    return { PUMP_CYCLE_STATES, pumpCycleIndex, pumpChipLabel, pumpChipParts, EXIT_CYCLE_STATES, exitCycleIndex, exitChipLabel, exitChipParts, CARD_WIDTH, CARD_GAP, CARD_PITCH, isChevronDisabled, editingStepAfterRemoval, cardPagingEdges };`)(getTranslation);
 
 // ── Pump-mode cycle ─────────────────────────────────────────────────────────
 
@@ -205,14 +197,14 @@ test('the last reachable snap position reads as at-end', () => {
 
 test('switching pump mode retires the limiter, on both chips', () => {
     const flowStep = { pump: 'flow', flow: 2, transition: 'fast', limiter: { value: 9, range: 0.6 } };
-    M.applyPumpCycleState(flowStep, { pump: 'pressure', transition: 'fast' });
+    applyPumpCycleState(flowStep, { pump: 'pressure', transition: 'fast' });
     assert.equal(flowStep.limiter, null);
     assert.equal(flowStep.pump, 'pressure');
     assert.equal(flowStep.pressure, PUMP_SEED_PRESSURE);
     assert.equal('flow' in flowStep, false);
 
     const pressureStep = { pump: 'pressure', pressure: 9, transition: 'fast', limiter: { value: 7, range: 0.6 } };
-    M.applyPumpCycleState(pressureStep, { pump: 'flow', transition: 'smooth' });
+    applyPumpCycleState(pressureStep, { pump: 'flow', transition: 'smooth' });
     assert.equal(pressureStep.limiter, null);
     assert.equal(pressureStep.pump, 'flow');
     assert.equal(pressureStep.flow, PUMP_SEED_FLOW);
@@ -228,7 +220,7 @@ test('no limiter can ever read above the ceiling of the axis it lands on', () =>
                 // Legal on the axis it was set on, over the ceiling of the other.
                 limiter: { value: from === 'flow' ? FIELD_LIMITS.pressureLimit.max : FIELD_LIMITS.flowLimit.max, range: 0.6 },
             };
-            M.applyPumpCycleState(step, state);
+            applyPumpCycleState(step, state);
             if (!step.limiter) continue;
             const ceiling = step.pump === 'flow' ? FIELD_LIMITS.pressureLimit.max : FIELD_LIMITS.flowLimit.max;
             assert.ok(step.limiter.value <= ceiling,
@@ -239,7 +231,7 @@ test('no limiter can ever read above the ceiling of the axis it lands on', () =>
 
 test('cycling transition within the same pump mode keeps the limiter', () => {
     const step = { pump: 'flow', flow: 2, transition: 'fast', limiter: { value: 9, range: 0.6 } };
-    M.applyPumpCycleState(step, { pump: 'flow', transition: 'smooth' });
+    applyPumpCycleState(step, { pump: 'flow', transition: 'smooth' });
     assert.deepEqual(step.limiter, { value: 9, range: 0.6 });
     assert.equal(step.transition, 'smooth');
     assert.equal(step.flow, 2);
@@ -247,16 +239,16 @@ test('cycling transition within the same pump mode keeps the limiter', () => {
 
 test('a step with no pump field reads as flow, and keeps its target when confirmed as flow', () => {
     const step = { flow: 3, transition: 'fast', limiter: { value: 9, range: 0.6 } };
-    M.applyPumpCycleState(step, { pump: 'flow', transition: 'fast' });
+    applyPumpCycleState(step, { pump: 'flow', transition: 'fast' });
     assert.equal(step.flow, 3);
     assert.deepEqual(step.limiter, { value: 9, range: 0.6 });
-    M.applyPumpCycleState(step, { pump: 'pressure', transition: 'fast' });
+    applyPumpCycleState(step, { pump: 'pressure', transition: 'fast' });
     assert.equal(step.limiter, null);
 });
 
 test('an existing target on the new axis is kept, not reseeded', () => {
     const step = { pump: 'flow', flow: 2, pressure: 8, transition: 'fast' };
-    M.applyPumpCycleState(step, { pump: 'pressure', transition: 'fast' });
+    applyPumpCycleState(step, { pump: 'pressure', transition: 'fast' });
     assert.equal(step.pressure, 8);
 });
 
@@ -286,9 +278,6 @@ test('deleting with everything collapsed stays collapsed', () => {
 // Extracted separately (it lives well past the pure state-cycle block, next
 // to saveProfile itself) and run for real rather than mirrored, so the full
 // put/post/blocked matrix can't silently drift from what saveProfile() calls.
-const resolveMatch = source.match(/function resolveSaveTarget\(\{[\s\S]*?\r?\n\}/);
-assert.ok(resolveMatch, 'resolveSaveTarget not found in profile_editor.js');
-const resolveSaveTarget = new Function(`${resolveMatch[0]}\nreturn resolveSaveTarget;`)();
 
 test('no source record always posts, regardless of asNew', () => {
     for (const asNew of [false, true]) {
@@ -347,9 +336,6 @@ test('SAVE AS NEW (asNew=true) with no execution change is blocked, not silently
 // visible source if the title was left unchanged — not just with every OTHER
 // profile. A PUT, or SAVE's hide+replace overwrite, is the same profile kept
 // under whatever title it now has, so neither ever gets suffixed.
-const finalTitleMatch = source.match(/function resolveFinalTitle\(\{[\s\S]*?\r?\n\}/);
-assert.ok(finalTitleMatch, 'resolveFinalTitle not found in profile_editor.js');
-const resolveFinalTitle = new Function(`${finalTitleMatch[0]}\nreturn resolveFinalTitle;`)();
 
 test('fork without a rename suffixes against its own parent', () => {
     // Save As New, title left unchanged: nothing else is named "Espresso",
@@ -441,8 +427,6 @@ test('the Settings tab spinners take their bounds from FIELD_LIMITS, not their o
 // card read 82.37, the SCRIPT tab's toFixed(1) read 82.4, and the next + tap
 // walked off the half-degree grid for good. Every commit path now snaps.
 
-const snapSrc = source.match(/function roundTo\(value, step\) \{[\s\S]*?\n\}\n[\s\S]*?function snapToStep\(value, step\) \{[\s\S]*?\n\}/)?.[0];
-const snapToStep = new Function(`${snapSrc}\nreturn snapToStep;`)();
 
 test('valueGrid keeps the tap increment and the value grid apart', () => {
     assert.equal(valueGrid(FIELD_LIMITS.weight), 0.1, 'a step named "Wet to 3.5g" really carries 3.5');
@@ -586,9 +570,7 @@ test('SAVE cannot be re-entered while a write is on the wire', () => {
     assert.ok(save, 'saveProfile not found');
     assert.match(save, /if \(_savePending\) return;\s*\n\s*_savePending = true;/);
     assert.match(save, /\} finally \{\s*\n\s*_savePending = false;\s*\n\s*\}/);
-    // The draft branch returns a promise out of the try, so it has to be
-    // awaited or the guard drops while that write is still in flight.
-    assert.match(save, /return await saveDraftEdit\(src\);/);
+    assert.match(save, /await saveEditedProfile\(/);
 });
 
 test('every step card reserves all three Maximum lines, so card height never depends on its limits', () => {

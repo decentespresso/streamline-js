@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_LIMITER_RANGE, FIELD_LIMITS, pumpFlowLimit } from '../src/modules/profile-field-limits.js';
+import { FIELD_LIMITS, pumpFlowLimit } from '../src/modules/profile-field-limits.js';
+import {
+    insertStepAfter, limitedSteps, limiterRangeOf, newLimiterRange, normalizeLegacySteps, readExitDef,
+} from '../src/modules/profile-edit-rules.js';
 
 // profile_editor.js pulls in browser-only modules, so lift the function out of
 // the source the same way the other editor tests do.
@@ -54,9 +57,6 @@ test('x and y stay equal length on every path', () => {
 });
 
 // ── readExitDef ─────────────────────────────────────────────────────────────
-const exitMatch = source.match(/function readExitDef\(step\) \{[\s\S]*?\r?\n\}/);
-assert.ok(exitMatch, 'readExitDef not found in profile_editor.js');
-const readExitDef = new Function(`${exitMatch[0]}\nreturn readExitDef;`)();
 
 test('a step with no exit reads as off, not as a 0-bar pressure exit', () => {
     assert.deepEqual(readExitDef({}), { type: 'off', condition: 'over', value: 0 });
@@ -104,9 +104,6 @@ const sanMatch = apiSource.match(/function sanitizeProfileForRea\(profileData\) 
 assert.ok(sanMatch, 'sanitizeProfileForRea not found in api.js');
 const sanitizeProfileForRea = new Function(`${sanMatch[0]}\nreturn sanitizeProfileForRea;`)();
 
-const normMatch = source.match(/function normalizeLegacySteps\(profile\) \{[\s\S]*?\r?\n\}\r?\n/);
-assert.ok(normMatch, 'normalizeLegacySteps not found in profile_editor.js');
-const normalizeLegacySteps = new Function(`${normMatch[0]}\nreturn normalizeLegacySteps;`)();
 
 test('an exit turned off stays off across save and reload', () => {
     // What the editor holds after tapping the Exit type toggle round to Off.
@@ -140,12 +137,8 @@ test('a real exit still survives the same round trip', () => {
 // really carries a limiter; editing it never creates one on a step that had
 // none; and a limiter added from a step card inherits the profile's tolerance
 // instead of a hardcoded 0.6.
-// DEFAULT_LIMITER_RANGE moved into profile-field-limits.js (imported above) so
-// the legacy-TCL importer can share it; it's injected below the same way the
-// other stubbed dependencies (createSpinner, ...) are.
-const limiterMatch = source.match(/function limitedSteps\(pump\) \{[\s\S]*?\nfunction newLimiterRange\(pump\) \{[\s\S]*?\r?\n\}/);
 const toleranceMatch = source.match(/const rangeControl = \(pump, unit, title\) => \{[\s\S]*?\r?\n        \};/);
-assert.ok(limiterMatch && toleranceMatch, 'limiter tolerance source not found in profile_editor.js');
+assert.ok(toleranceMatch, 'limiter tolerance source not found in profile_editor.js');
 
 // SETTINGS builds each spinner through rangeControl(pump, unit); stub
 // createSpinner to capture what a real render would have shown.
@@ -153,14 +146,14 @@ function limiterEditor(steps) {
     const editorState = { profile: { steps } };
     const createSpinner = (value, _step, unit, onChange, opts) => ({ value, unit, onChange, ...opts });
     const api = new Function(
-        'editorState', 'createSpinner', 'getTranslation', 'DEFAULT_LIMITER_RANGE',
-        `${limiterMatch[0]}\n${toleranceMatch[0]}\nreturn { rangeControl, newLimiterRange, limiterRangeOf };`
-    )(editorState, createSpinner, (x) => x, DEFAULT_LIMITER_RANGE);
+        'editorState', 'createSpinner', 'getTranslation', 'limitedSteps', 'limiterRangeOf',
+        `${toleranceMatch[0]}\nreturn { rangeControl };`
+    )(editorState, createSpinner, (x) => x, limitedSteps, limiterRangeOf);
     const fields = {
         'bar-field': api.rangeControl('flow', 'bar'),
         'mls-field': api.rangeControl('pressure', 'mL/s'),
     };
-    return { steps, fields, newLimiterRange: api.newLimiterRange };
+    return { steps, fields, newLimiterRange: (pump) => newLimiterRange(editorState.profile, pump) };
 }
 
 // Live from the shipped library: only step 3 limits, and it holds range 3.0.
@@ -245,20 +238,9 @@ test('with nothing to inherit a new limiter takes the DE1 band, not the 0 on scr
 
 // ── New-step insertion seeds from the neighbor it's inserted next to ────────
 {
-    const defaultStepMatch = source.match(/const DEFAULT_STEP = \{[\s\S]*?\r?\n\};/);
-    const makeNewStepMatch = source.match(/function makeNewStep\(neighbor\) \{[\s\S]*?\r?\n\}/);
-    const insertStepAfterMatch = source.match(/function insertStepAfter\(index\) \{[\s\S]*?\r?\n\}/);
-    assert.ok(defaultStepMatch, 'DEFAULT_STEP not found in profile_editor.js');
-    assert.ok(makeNewStepMatch, 'makeNewStep not found in profile_editor.js');
-    assert.ok(insertStepAfterMatch, 'insertStepAfter not found in profile_editor.js');
-
     const build = (steps, target_volume_count_start = 0) => {
         const editorState = { profile: { steps, target_volume_count_start } };
-        const insertStepAfter = new Function(
-            'editorState',
-            `const PUMP_SEED_FLOW = 6.0;\n${defaultStepMatch[0]}\n${makeNewStepMatch[0]}\n${insertStepAfterMatch[0]}\nreturn insertStepAfter;`
-        )(editorState);
-        return { insertStepAfter, editorState };
+        return { insertStepAfter: (index) => insertStepAfter(editorState.profile, index), editorState };
     };
 
     test("inserting after a step seeds the new one from that step's values, not the generic default", () => {

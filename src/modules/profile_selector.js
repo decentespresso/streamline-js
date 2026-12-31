@@ -14,6 +14,8 @@ import { initChart, plotProfile } from './chart.js';
 import { translatePage, getTranslation } from './i18n.js';
 import { loadPage } from './router.js';
 import { openContextMenu, closeContextMenu } from './context-menu.js';
+import { newProfileTemplate } from './profile-edit-rules.js';
+import { openPhoneEditor } from './phone-edit-sync.js';
 import { pluginMenuEntries } from './plugin-menu-items.js';
 import { showProfileQrModal, initQrShareModal } from './qrShare.js';
 import { timeNav } from './perf-probe.js';
@@ -24,7 +26,12 @@ const initializedProfileRoots = new WeakSet();
 let selectionIsFallback = false;
 let profilesUpdatedListenerInstalled = false;
 
-function handleProfilesUpdated() {
+function handleProfilesUpdated(event) {
+    const selectKey = event.detail?.selectKey;
+    if (selectKey) {
+        sessionStorage.setItem('lastEditedProfileKey', selectKey);
+        selectedProfileKey = null;
+    }
     logger.info('Received profiles-updated event, re-rendering profile list.');
     renderProfiles();
 }
@@ -570,12 +577,8 @@ function showProfileContextMenu(key, profileRecord, anchorEl) {
         })),
         { divider: true },
         {
-            label: getTranslation('Edit'),
-            onSelect: () => {
-                window.__pendingEditProfile = profileRecord;
-                sessionStorage.setItem('lastEditedProfileKey', key);
-                loadPage('src/profiles/profile_editor.html');
-            },
+            label: getTranslation('Edit on your phone'),
+            onSelect: () => openPhoneEditor(key),
         },
         {
             label: getTranslation('Share'),
@@ -1735,61 +1738,7 @@ export async function initializeProfileSelector() {
         originalAddProfileButton.parentNode.replaceChild(newAddProfileButton, originalAddProfileButton);
 
         newAddProfileButton.addEventListener('click', () => {
-            window.__pendingEditProfile = {
-                id: null,
-                profile: {
-                    title: 'New Profile',
-                    version: '2',
-                    beverage_type: 'espresso',
-                    target_weight: 0,
-                    tank_temperature: 0,
-                    target_volume: 0,
-                    target_volume_count_start: 0,
-                    author: '',
-                    notes: '',
-                    steps: [
-                        {
-                            name: 'Preinfusion',
-                            pump: 'flow',
-                            transition: 'fast',
-                            flow: 2.0,
-                            temperature: 93,
-                            sensor: 'coffee',
-                            seconds: 10,
-                            weight: 0,
-                            volume: 0,
-                            exit: { type: 'pressure', condition: 'over', value: 4.0 },
-                            limiter: { value: 4.0, range: 0.6 },
-                        },
-                        {
-                            name: 'Ramp',
-                            pump: 'flow',
-                            transition: 'fast',
-                            flow: 6.0,
-                            temperature: 93,
-                            sensor: 'coffee',
-                            seconds: 20,
-                            weight: 0,
-                            volume: 0,
-                            exit: { type: 'pressure', condition: 'over', value: 9.0 },
-                            limiter: { value: 9.0, range: 0.6 },
-                        },
-                        {
-                            name: 'Extraction',
-                            pump: 'pressure',
-                            transition: 'fast',
-                            pressure: 9.0,
-                            temperature: 93,
-                            sensor: 'coffee',
-                            seconds: 40,
-                            weight: 37,
-                            volume: 0,
-                            exit: null,
-                            limiter: null,
-                        },
-                    ],
-                },
-            };
+            window.__pendingEditProfile = { id: null, profile: newProfileTemplate() };
             if (selectedProfileKey) sessionStorage.setItem('lastEditedProfileKey', selectedProfileKey);
             loadPage('src/profiles/profile_editor.html');
         });

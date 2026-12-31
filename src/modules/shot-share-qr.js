@@ -27,7 +27,7 @@ const LOG_TAG = '[shot-share]';
 
 const OPEN_IN_BROWSER_ICON = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>';
 
-let currentShareUrl = null;
+let currentLinkUrl = null;
 let decentShareSupport = null;
 
 function renderQrToCanvas(qr, canvas) {
@@ -48,8 +48,8 @@ function renderQrToCanvas(qr, canvas) {
     }
 }
 
-// Built here rather than in index.html: the shot-history panel is the only
-// caller, and the profile selector's own QR modal lives in its injected page.
+// Built here rather than in index.html: shot sharing and the phone profile
+// editor are its only callers.
 function ensureDialog() {
     const existing = document.getElementById(DIALOG_ID);
     if (existing) return existing;
@@ -77,21 +77,19 @@ function ensureDialog() {
         const target = dialog.querySelector(id);
         target.style.cursor = 'pointer';
         target.addEventListener('click', () => {
-            if (currentShareUrl) window.location.assign(currentShareUrl);
+            if (currentLinkUrl) window.location.assign(currentLinkUrl);
         });
     }
     const openBtn = dialog.querySelector('#shot-share-qr-open');
-    openBtn.title = getTranslation('Tap here to open the shot in the system browser');
-    openBtn.setAttribute('aria-label', openBtn.title);
     openBtn.addEventListener('click', () => {
-        if (currentShareUrl) window.location.assign(currentShareUrl);
+        if (currentLinkUrl) window.location.assign(currentLinkUrl);
     });
     const copyBtn = dialog.querySelector('#shot-share-qr-copy');
     copyBtn.addEventListener('click', async () => {
-        if (!currentShareUrl) return;
+        if (!currentLinkUrl) return;
         const original = copyBtn.textContent;
         try {
-            await copyToClipboard(currentShareUrl);
+            await copyToClipboard(currentLinkUrl);
             copyBtn.textContent = 'Copied';
         } catch (error) {
             logger.warn('Clipboard copy failed:', error);
@@ -102,9 +100,35 @@ function ensureDialog() {
     return dialog;
 }
 
+export async function showPhoneLinkQr({ url, title, hint, openLabel }) {
+    currentLinkUrl = url;
+    const dialog = ensureDialog();
+    dialog.querySelector('#shot-share-qr-title').textContent = title;
+    dialog.querySelector('#shot-share-qr-hint').textContent = hint;
+    dialog.querySelector('#shot-share-qr-url').textContent = url;
+    const openBtn = dialog.querySelector('#shot-share-qr-open');
+    openBtn.title = openLabel;
+    openBtn.setAttribute('aria-label', openLabel);
+
+    const canvas = dialog.querySelector('#shot-share-qr-canvas');
+    try {
+        const qrcodegen = await loadQrCodeGen();
+        renderQrToCanvas(qrcodegen.QrCode.encodeText(url, qrcodegen.QrCode.Ecc.LOW), canvas);
+        canvas.style.display = '';
+    } catch (error) {
+        logger.error('Could not draw the QR code:', error);
+        canvas.style.display = 'none';
+    }
+    if (!dialog.open) dialog.showModal();
+}
+
+export function closePhoneLinkQr() {
+    document.getElementById(DIALOG_ID)?.close();
+}
+
 // The wifi address decaid reports for itself. localhost would QR-code a link
 // that only works on the tablet, which is the whole point of the code.
-async function fetchLocalIp() {
+export async function fetchLocalIp() {
     const response = await fetch(`${API_BASE_URL}/info`);
     if (!response.ok) throw new Error(`info -> HTTP ${response.status}`);
     const info = await response.json();
@@ -212,23 +236,11 @@ export async function openShotShareQr(shot) {
         showToast(getTranslation('No Wifi network'), 2400, 'error');
         return;
     }
-    currentShareUrl = url;
     logger.audit(`${LOG_TAG} share link: ${url}`);
-
-    const dialog = ensureDialog();
-    dialog.querySelector('#shot-share-qr-title').textContent = getTranslation('Download this shot');
-    dialog.querySelector('#shot-share-qr-hint').textContent =
-        getTranslation('Scan QR or tap here to open the shot in the system browser');
-    dialog.querySelector('#shot-share-qr-url').textContent = url;
-
-    const canvas = dialog.querySelector('#shot-share-qr-canvas');
-    try {
-        const qrcodegen = await loadQrCodeGen();
-        renderQrToCanvas(qrcodegen.QrCode.encodeText(url, qrcodegen.QrCode.Ecc.LOW), canvas);
-        canvas.style.display = '';
-    } catch (error) {
-        logger.error('Could not draw the QR code:', error);
-        canvas.style.display = 'none';
-    }
-    dialog.showModal();
+    await showPhoneLinkQr({
+        url,
+        title: getTranslation('Download this shot'),
+        hint: getTranslation('Scan QR or tap here to open the shot in the system browser'),
+        openLabel: getTranslation('Tap here to open the shot in the system browser'),
+    });
 }
