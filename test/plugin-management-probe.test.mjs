@@ -113,3 +113,35 @@ test('a save refused for authorization drops the remembered probe so the next pa
     await api.probePluginManagement();
     assert.equal(posts.filter(post => PROBE_KEY in post.body).length, 2);
 });
+
+for (const saveStatus of [401, 403]) {
+    test(`a ${saveStatus} save while a probe is pending does not let its late answer become the cached probe`, async () => {
+        let release;
+        let probeCount = 0;
+        const probeGate = () => {
+            probeCount += 1;
+            return probeCount === 2 ? new Promise(resolve => { release = resolve; }) : null;
+        };
+        const { api, posts, clock } = createApi({
+            saveStatus,
+            saveBody: JSON.stringify({ error: 'Missing or malformed bearer token' }),
+            probeGate,
+        });
+        const probePosts = () => posts.filter(post => PROBE_KEY in post.body).length;
+        assert.equal(await api.probePluginManagement(), 400);
+        assert.equal(probePosts(), 1);
+
+        clock.now = 5 * 60 * 1000;
+        const stale = api.probePluginManagement();
+        for (let i = 0; i < 10 && probePosts() < 2; i += 1) await Promise.resolve();
+        assert.equal(probePosts(), 2, 'the expired probe is pending');
+
+        await assert.rejects(api.setPluginSettings(E64, { AllowControl: 'true' }), /Missing or malformed bearer token/);
+        release();
+        assert.equal(await stale, 400);
+        assert.equal(probePosts(), 2, 'the late answer was not followed by an automatic probe');
+
+        assert.equal(await api.probePluginManagement(), 400);
+        assert.equal(probePosts(), 3, 'the next call starts a new POST instead of reusing the late answer');
+    });
+}
