@@ -825,9 +825,11 @@ function handleMilkSensorSnapshot(frame) {
 const MILK_PROBE_SENSOR_POLL_MS = 3000; // comfortably under MILK_PROBE_ABSENT_AFTER_MS (5s)
 
 async function pollMilkProbeSensor() {
+    const isBengle = isBengleMachine();
+    if (isBengle && isMachineAsleep(previousState.state)) return;
     let sensors;
     try {
-        sensors = await getSensors();
+        sensors = isBengle ? await getSensors() : [];
     } catch (error) {
         logger.warn('Milk-probe sensor poll failed:', error);
         return;
