@@ -4865,7 +4865,7 @@ export function renderQuickAdjustmentsSettings() {
 
 // --- Load-cell calibration wizard (Bengle two-point) -----------------------
 // Firmware two-point cal: precision-zero on an empty platform, then latch the
-// same known mass on the LEFT half (point 1) and the RIGHT half (point 2); the
+// same known mass on the RIGHT half (point 1) and the LEFT half (point 2); the
 // firmware solves both per-cell gains. Each cal REST call blocks ~15 s (10 s
 // settle + 5 s average). State is module-level; the 4-step flow re-renders the
 // settings content area on each transition (the app's "swap innerHTML" idiom).
