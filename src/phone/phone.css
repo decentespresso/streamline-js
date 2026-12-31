@@ -789,8 +789,9 @@ button:disabled {
 
 #qr-share-canvas {
     display: block;
+    width: calc(var(--qr-px) * 1px);
     max-width: 100%;
-    height: auto !important;
+    height: auto;
     margin: 8px auto 0;
     border-radius: 12px;
     image-rendering: pixelated;

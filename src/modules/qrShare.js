@@ -53,10 +53,6 @@ const QR_MODULE_PX = 8;
 // the old fixed 320px that was 2.0 per module, which is where scans fail.
 const QR_DISPLAY_PX_PER_MODULE = 4;
 const QR_DISPLAY_MIN = 320;
-// The tablet's design canvas is 800px tall and the modal has to fit inside it
-// with its title and buttons, so this ceiling is set by the screen, not by what
-// a camera would prefer. At the densest profile (157 modules including the quiet
-// zone) it still leaves 3.3px per module.
 const QR_DISPLAY_MAX = 520;
 
 function renderQrToCanvas(qr, canvas) {
@@ -66,8 +62,7 @@ function renderQrToCanvas(qr, canvas) {
     // Sized by module count, not fixed: a small profile stays compact and a
     // dense one grows instead of becoming unscannable.
     const display = Math.min(QR_DISPLAY_MAX, Math.max(QR_DISPLAY_MIN, modules * QR_DISPLAY_PX_PER_MODULE));
-    canvas.style.width = `${display}px`;
-    canvas.style.height = `${display}px`;
+    canvas.style.setProperty('--qr-px', display);
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);

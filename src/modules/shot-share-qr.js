@@ -21,11 +21,10 @@ import {
 const DIALOG_ID = 'shot-share-qr-modal';
 const QR_QUIET_ZONE = 4;
 const QR_MODULE_PX = 8;
-const QR_DISPLAY_PX = 420;
 const DECENT_PAGE_SIZE = 1000;
 const LOG_TAG = '[shot-share]';
 
-const OPEN_IN_BROWSER_ICON = '<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>';
+const OPEN_IN_BROWSER_ICON = '<svg aria-hidden="true" width="52%" height="52%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>';
 
 let currentLinkUrl = null;
 let decentShareSupport = null;
@@ -34,8 +33,6 @@ function renderQrToCanvas(qr, canvas) {
     const modules = qr.size + QR_QUIET_ZONE * 2;
     canvas.width = modules * QR_MODULE_PX;
     canvas.height = modules * QR_MODULE_PX;
-    canvas.style.width = `${QR_DISPLAY_PX}px`;
-    canvas.style.height = `${QR_DISPLAY_PX}px`;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -57,14 +54,14 @@ function ensureDialog() {
     dialog.id = DIALOG_ID;
     dialog.className = 'modal';
     dialog.innerHTML = `
-        <div class="modal-box bg-[var(--box-color)] max-w-[680px] rounded-[20px] p-8 flex flex-col items-center gap-4">
-            <h3 id="shot-share-qr-title" class="font-bold text-[26px] text-[var(--text-primary)]"></h3>
-            <canvas id="shot-share-qr-canvas" class="bg-white rounded-[8px]" style="image-rendering:pixelated;"></canvas>
-            <p id="shot-share-qr-hint" style="font-size:16px; color:var(--low-contrast-white); text-align:center; margin:0"></p>
-            <p id="shot-share-qr-url" style="font-size:16px; color:var(--text-primary); text-align:center; margin:0; word-break:break-all"></p>
-            <div class="flex items-center gap-3">
-                <button id="shot-share-qr-copy" type="button" style="font-size:18px; font-weight:700; color:var(--text-primary); background:transparent; border:1px solid var(--profile-button-outline-color); border-radius:999px; padding:8px 24px">Copy</button>
-                <button id="shot-share-qr-open" type="button" style="display:flex; align-items:center; justify-content:center; color:var(--text-primary); background:transparent; border:1px solid var(--profile-button-outline-color); border-radius:999px; width:46px; height:46px">
+        <div class="modal-box bg-[var(--box-color)] flex flex-col items-center" style="font-size:min(2vh, 2.8vw); max-width:42.5em; padding:2em; gap:1em; border-radius:1.25em">
+            <h3 id="shot-share-qr-title" class="font-bold text-[var(--text-primary)]" style="font-size:max(16px, 1.625em); line-height:1.35; text-align:center"></h3>
+            <canvas id="shot-share-qr-canvas" class="bg-white" style="image-rendering:pixelated; border-radius:0.5em; flex:0 1 26.25em; min-height:0"></canvas>
+            <p id="shot-share-qr-hint" style="font-size:max(12px, 1em); line-height:1.5; color:var(--low-contrast-white); text-align:center; margin:0"></p>
+            <p id="shot-share-qr-url" style="font-size:max(12px, 1em); line-height:1.5; color:var(--text-primary); text-align:center; margin:0; word-break:break-all"></p>
+            <div class="flex items-center" style="gap:0.75em">
+                <button id="shot-share-qr-copy" type="button" style="font-size:max(14px, 1.125em); min-height:40px; font-weight:700; color:var(--text-primary); background:transparent; border:1px solid var(--profile-button-outline-color); border-radius:999px; padding:0.45em 1.35em">Copy</button>
+                <button id="shot-share-qr-open" type="button" style="display:flex; align-items:center; justify-content:center; color:var(--text-primary); background:transparent; border:1px solid var(--profile-button-outline-color); border-radius:999px; width:max(40px, 2.875em); height:max(40px, 2.875em)">
                     ${OPEN_IN_BROWSER_ICON}
                 </button>
             </div>
