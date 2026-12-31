@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" data-companion-page>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Streamline</title>
+    <script>
+        (function() {
+            var dark = window.matchMedia('(prefers-color-scheme: dark)');
+            function applyTheme() {
+                document.documentElement.setAttribute('data-theme', dark.matches ? 'dark' : 'light');
+            }
+            applyTheme();
+            if (dark.addEventListener) dark.addEventListener('change', applyTheme);
+        })();
+    </script>
+    <link href="src/css/main.css" rel="stylesheet" type="text/css">
+    <link href="src/phone/phone.css" rel="stylesheet" type="text/css">
+    <script src="src/demo/boot.js" type="module"></script>
+    <script src="src/phone/phone-app.js" type="module"></script>
+</head>
+<body>
+    <div id="page"></div>
+    <dialog id="sheet"></dialog>
+    <dialog id="qr-share-modal"></dialog>
+    <div id="app-toast" style="display: none;">
+        <div class="alert"><span id="app-toast-message"></span></div>
+    </div>
+</body>
+</html>
