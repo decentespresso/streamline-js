@@ -12,9 +12,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const sha256 = text => createHash('sha256').update(text, 'utf8').digest('hex');
 
 async function readKit(source = here) {
-    const read = async name => source.startsWith('https://')
-        ? (await fetch(`${source.replace(/\/$/, '')}/${name}`, { signal: AbortSignal.timeout(15000) })).text()
-        : readFile(join(source, name), 'utf8');
+    const read = async name => {
+        if (!source.startsWith('https://')) return readFile(join(source, name), 'utf8');
+        const url = `${source.replace(/\/$/, '')}/${name}`;
+        const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+        if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+        return response.text();
+    };
     const kit = { css: await read(FILES.css), js: await read(FILES.js) };
     if (/<\/style/i.test(kit.css) || /<\/script/i.test(kit.js)) throw new Error('kit text must not close its <style> or <script> element');
     return kit;

@@ -16,7 +16,7 @@
       Object.keys(opts.strings || {}).forEach(function (l) { strings[l] = Object.assign(strings[l] || {}, opts.strings[l]); });
       document.querySelectorAll("[data-pu-t]").forEach(function (el) { el.textContent = pu.t(el.getAttribute("data-pu-t")); });
       fit = Boolean(opts.fit) && embedded;
-      parentPost({type: "streamline:ready"});
+      if (embedded) parentPost({type: "streamline:ready"});
       if (fit) { pu.size(); if (window.ResizeObserver) new ResizeObserver(pu.size).observe(document.querySelector(".pu-page") || document.body); }
     },
     size: function () {
@@ -26,24 +26,31 @@
     },
     done: async function () {
       if (window.parent !== window) return parentPost({type: "streamline:close"});
-      var bridge = window.flutter_inappwebview;
-      if (bridge && bridge.callHandler) return bridge.callHandler("pluginSurface", {type: "close"});
-      var target = q.get("returnTo"), skin = null, path = q.get("return");
+      var target = q.get("returnTo"), skinOrigin = null, path = q.get("return");
       try {
         if (!target && path && /^\/(?![\/\\])/.test(path)) {
-          var s = await (await fetch("/api/v1/webui/server/status")).json();
-          if (s.serving && Number.isInteger(s.port)) { skin = new URL(location.href); skin.port = String(s.port); target = new URL(path, skin.origin).href; }
+          var response = await fetch("/api/v1/webui/server/status");
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          var s = await response.json();
+          if (s.serving && Number.isInteger(s.port)) {
+            var skin = new URL(location.href);
+            skin.port = String(s.port);
+            skinOrigin = skin.origin;
+            target = new URL(path, skinOrigin).href;
+          }
         }
         if (target) {
           var u = new URL(target);
-          if (/^https?:$/.test(u.protocol) && u.hostname === location.hostname && !u.username && !u.password && (!skin || u.origin === skin.origin)) return location.assign(u.href);
+          if (/^https?:$/.test(u.protocol) && u.hostname === location.hostname && !u.username && !u.password && (!skinOrigin || u.origin === skinOrigin)) return location.assign(u.href);
         }
       } catch (e) { target = null; }
       history.back();
     },
     api: async function (path, opts) {
       opts = opts || {};
-      var res = await fetch(path, {method: opts.method || (opts.body === undefined ? "GET" : "POST"),
+      var url = new URL(path, location.href);
+      if (url.origin !== new URL(location.href).origin) throw new Error("pu.api only fetches this page's origin");
+      var res = await fetch(url.href, {method: opts.method || (opts.body === undefined ? "GET" : "POST"),
         headers: opts.body === undefined ? {} : {"Content-Type": "application/json"},
         body: opts.body === undefined ? undefined : JSON.stringify(opts.body)});
       var data = null; try { data = await res.json(); } catch (e) { data = null; }
@@ -59,6 +66,7 @@
     },
     wizard: function (container, onNext) {
       var steps = Array.prototype.slice.call(container.querySelectorAll("[data-pu-step]")), i = 0;
+      if (!steps.length) return {show: function () {}, get index() { return -1; }};
       var back = container.querySelector("[data-pu-back]"), next = container.querySelector("[data-pu-next]"), bar = container.querySelector("[data-pu-stepper]");
       function show(n) {
         i = n;
