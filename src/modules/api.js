@@ -3540,6 +3540,17 @@ export async function disablePlugin(pluginId) {
     return result;
 }
 
+/** The assisted dial-in plugin's recommendation for a shot; null when the plugin offers none (404) or cannot answer. */
+export async function getDialInRecommendation(shotId) {
+    try {
+        const response = await fetch(`${API_BASE_URL}/plugins/assisted-dialin.reaplugin/recommendations?shotId=${encodeURIComponent(shotId)}`);
+        return response.ok ? await response.json() : null;
+    } catch (error) {
+        logger.debug('Dial-in recommendation unavailable:', error);
+        return null;
+    }
+}
+
 // Plugin distribution is Decaid's job: it records where each plugin came from
 // (.rea_source.json) and installs updates itself on its normal update cadence.
 // These three cover everything Streamline needs — no direct GitHub calls, so no

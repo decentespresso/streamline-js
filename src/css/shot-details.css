@@ -1,0 +1,102 @@
+/* Shot details dialog (see src/modules/shot-details-dialog.js).
+   Native top-layer <dialog>, so sizes are viewport pixels, not the 1920x1200 canvas. */
+
+.shot-details-dialog {
+    border: none;
+    padding: 0;
+    background: transparent;
+    color: var(--text-primary, #121212);
+    max-width: 94vw;
+    max-height: 92vh;
+    overflow: visible;
+}
+
+.shot-details-dialog::backdrop {
+    background: rgba(15, 23, 42, 0.4);
+    backdrop-filter: blur(4px);
+}
+
+[data-theme="dark"] .shot-details-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.65);
+}
+
+.shot-details-card {
+    display: flex;
+    flex-direction: column;
+    width: min(94vw, 680px);
+    max-height: 92vh;
+    box-sizing: border-box;
+    overflow: hidden;
+    background: var(--bgmain-color, #ffffff);
+    color: var(--text-primary, #121212);
+    border: 1px solid var(--border-primary, #c9c9c9);
+    border-radius: 20px;
+    box-shadow: 0 24px 70px rgba(15, 23, 42, 0.28);
+    font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+[data-theme="dark"] .shot-details-card {
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+}
+
+.shot-details-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border-primary, #c9c9c9);
+}
+
+.shot-details-title {
+    margin: 0;
+    font-size: clamp(20px, 2.4vh, 28px);
+    font-weight: 700;
+    color: var(--text-primary, #121212);
+}
+
+.shot-details-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 48px;
+    min-height: 48px;
+    border: none;
+    border-radius: 50%;
+    background: var(--button-secondary-bg, #e8e8e8);
+    color: var(--button-secondary-text, #121212);
+    font-size: 28px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.shot-details-close:focus-visible {
+    outline: 3px solid var(--mimoja-blue-v2, #385a92);
+    outline-offset: 2px;
+}
+
+.shot-details-list {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 14px 24px;
+    margin: 0;
+    padding: 24px;
+    overflow-y: auto;
+    font-size: clamp(16px, 2.2vh, 24px);
+    line-height: 1.35;
+}
+
+.shot-details-list dt {
+    font-weight: 600;
+    opacity: 0.65;
+}
+
+.shot-details-list dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.shot-details-list dd.shot-details-note {
+    font-size: 0.9em;
+    opacity: 0.8;
+}
