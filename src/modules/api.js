@@ -3055,7 +3055,12 @@ export async function setPluginSettings(pluginId, settings) {
         });
 
         if (!response.ok) {
-            if (response.status === 401 || response.status === 403) pluginManagementProbe = null;
+            if (response.status === 401 || response.status === 403) {
+                pluginManagementProbe = null;
+                pluginManagementProbeAt = 0;
+                pluginManagementProbeInFlight = null;
+                pluginManagementProbeGeneration += 1;
+            }
             throw pluginEndpointError(pluginId, 'settings', response.status, await response.text());
         }
         logger.info(`Plugin settings for ${pluginId} updated successfully.`);
@@ -3069,11 +3074,15 @@ export async function setPluginSettings(pluginId, settings) {
 const PLUGIN_MANAGEMENT_PROBE_TTL_MS = 5 * 60 * 1000;
 let pluginManagementProbe = null;
 let pluginManagementProbeAt = 0;
+let pluginManagementProbeInFlight = null;
+let pluginManagementProbeGeneration = 0;
 
 export function probePluginManagement() {
     if (pluginManagementProbe && Date.now() - pluginManagementProbeAt < PLUGIN_MANAGEMENT_PROBE_TTL_MS) {
         return pluginManagementProbe;
     }
+    if (pluginManagementProbeInFlight) return pluginManagementProbeInFlight;
+    const generation = pluginManagementProbeGeneration;
     const probe = getPlugins()
         .then(plugins => {
             const target = pluginManagementProbeTarget(plugins);
@@ -3086,11 +3095,19 @@ export function probePluginManagement() {
         })
         .catch(() => null)
         .then(status => {
-            if (Number.isInteger(status)) pluginManagementProbeAt = Date.now();
-            else if (pluginManagementProbe === probe) pluginManagementProbe = null;
+            if (generation === pluginManagementProbeGeneration) {
+                if (pluginManagementProbeInFlight === probe) pluginManagementProbeInFlight = null;
+                if (Number.isInteger(status)) {
+                    pluginManagementProbe = probe;
+                    pluginManagementProbeAt = Date.now();
+                } else {
+                    pluginManagementProbe = null;
+                    pluginManagementProbeAt = 0;
+                }
+            }
             return status;
         });
-    pluginManagementProbe = probe;
+    pluginManagementProbeInFlight = probe;
     return probe;
 }
 

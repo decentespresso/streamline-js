@@ -18,13 +18,18 @@ const E64 = 'mahlkoenig-e64.reaplugin';
 const PROBE_KEY = '__streamline_probe__';
 const settingRejected = key => JSON.stringify({ error: `Setting "${key}" not defined in plugin manifest` });
 
-function createApi({ probeStatus = 400, saveStatus = 200, saveBody = '{}', unreachable = false } = {}) {
+function createApi({ probeStatus = 400, saveStatus = 200, saveBody = '{}', unreachable = false, probeGate = null } = {}) {
     const clock = { now: 0 };
     const posts = [];
     const fetch = async (url, init) => {
         if (unreachable) { posts.push(url); throw new TypeError('Failed to fetch'); }
-        posts.push({ url, body: JSON.parse(init.body) });
-        const isProbe = PROBE_KEY in JSON.parse(init.body);
+        const body = JSON.parse(init.body);
+        posts.push({ url, body });
+        const isProbe = PROBE_KEY in body;
+        if (isProbe && probeGate) {
+            const gate = typeof probeGate === 'function' ? probeGate() : probeGate;
+            if (gate) await gate;
+        }
         const status = isProbe ? probeStatus : saveStatus;
         return { ok: status < 400, status, text: async () => (isProbe ? settingRejected(PROBE_KEY) : saveBody) };
     };
@@ -56,6 +61,33 @@ test('opening plugin pages one after another reuses the probe instead of posting
     clock.now = 5 * 60 * 1000;
     await api.probePluginManagement();
     assert.equal(posts.length, 2);
+});
+
+test('concurrent calls after the TTL expired start one probe, and the TTL starts at its answer', async () => {
+    let release, gate = null;
+    const { api, posts, clock } = createApi({ probeGate: () => gate });
+    assert.equal(await api.probePluginManagement(), 400);
+    assert.equal(posts.length, 1);
+
+    clock.now = 5 * 60 * 1000;
+    gate = new Promise(resolve => { release = resolve; });
+    const second = api.probePluginManagement();
+    const third = api.probePluginManagement();
+    assert.equal(second, third, 'the calls share one in-flight probe');
+    await Promise.resolve();
+    assert.equal(posts.length, 2, 'only one new probe starts while the first probe is pending');
+
+    clock.now = 5 * 60 * 1000 + 30_000;
+    release();
+    assert.deepEqual(await Promise.all([second, third]), [400, 400]);
+    assert.equal(posts.length, 2);
+
+    clock.now = 5 * 60 * 1000 + 30_000 + 5 * 60 * 1000 - 1;
+    assert.equal(await api.probePluginManagement(), 400);
+    assert.equal(posts.length, 2, 'the TTL is measured from the answer, not the start');
+    clock.now = 5 * 60 * 1000 + 30_000 + 5 * 60 * 1000;
+    await api.probePluginManagement();
+    assert.equal(posts.length, 3);
 });
 
 test('a probe that could not reach the host is not remembered', async () => {
