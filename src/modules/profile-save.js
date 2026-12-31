@@ -52,6 +52,14 @@ async function carryOverrides(store, fromId, record) {
     await store.clearOverride(fromId);
 }
 
+async function updateInPlace(store, source, profile) {
+    const record = await store.updateProfile(source.id, profile);
+    await store.ensureOverrides();
+    record.metadata = { ...record.metadata, ...store.getOverride(record.id) };
+    store.profiles[record.id] = record;
+    return saved(record);
+}
+
 async function revive(store, record, profile) {
     const shown = await store.setVisibility(record.id, 'visible');
     const renamed = PRESENTATION_FIELDS.some(field => (shown.profile?.[field] ?? '') !== (profile[field] ?? ''));
@@ -92,11 +100,7 @@ async function replaceSource(store, source, profile) {
     const knownIds = new Set(Object.keys(store.profiles));
     let record = await store.createProfile(profile, source.id);
     const outcome = classifySavedRecord(record, source.id, knownIds);
-    if (outcome === 'source' && !source.isDefault) {
-        record = await store.updateProfile(source.id, profile);
-        store.profiles[record.id] = record;
-        return saved(record);
-    }
+    if (outcome === 'source' && !source.isDefault) return updateInPlace(store, source, profile);
     if (outcome !== 'new' && outcome !== 'revive') return refused('duplicate');
 
     if (record.visibility !== 'visible') record = await revive(store, record, profile);
@@ -145,10 +149,6 @@ export async function saveEditedProfile({ source, profile, asNew = false, untouc
         target: route,
     });
 
-    if (route === 'put') {
-        const record = await target.updateProfile(source.id, profile);
-        target.profiles[record.id] = record;
-        return saved(record);
-    }
+    if (route === 'put') return updateInPlace(target, source, profile);
     return !source || asNew ? saveCopy(target, source, profile) : replaceSource(target, source, profile);
 }

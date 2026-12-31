@@ -81,7 +81,9 @@ async function moveWakeProfile(previousId, id) {
 }
 
 export async function saveProfile(request) {
-    const { record, previousId, refusal } = await saveEditedProfile(request);
+    if (await loadLibrary() !== 'API') throw new Error('Decaid did not answer');
+    const source = request.source && (findProfile(request.source.id) ?? request.source);
+    const { record, previousId, refusal } = await saveEditedProfile({ ...request, source });
     if (refusal) return { refusal };
     await moveWakeProfile(previousId, record.id);
     return { record, load: await loadOntoMachine(record, previousId) };
@@ -92,7 +94,9 @@ export async function hasQueuedLoad() {
 }
 
 let watching = false;
+let reportOutcome = null;
 export async function watchQueuedLoad(onDone) {
+    reportOutcome = onDone;
     if (watching) return;
     watching = true;
     let clearSince = null;
@@ -107,7 +111,7 @@ export async function watchQueuedLoad(onDone) {
         clearSince ??= Date.now();
         const edit = await readPhoneEdit().catch(() => undefined);
         if (edit === undefined) continue;
-        if (!edit?.queued) outcome = 'sent';
+        if (!edit?.queued) outcome = edit?.loaded === false ? 'replaced' : 'sent';
         else if (Date.now() - clearSince >= TABLET_HEAD_START_MS) {
             outcome = await deliverQueuedEdit({
                 read: readPhoneEdit,
@@ -118,5 +122,5 @@ export async function watchQueuedLoad(onDone) {
         }
     }
     watching = false;
-    onDone(outcome);
+    reportOutcome(outcome);
 }

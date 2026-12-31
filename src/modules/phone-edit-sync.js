@@ -1,7 +1,8 @@
 import { getValueFromStore, setValueInStore } from './api.js';
 import { getTranslation } from './i18n.js';
 import { logger } from './logger.js';
-import { buildPhoneEditUrl, deliverQueuedEdit } from './phone-edit-link.js';
+import { buildPhoneEditUrl, deliverQueuedEdit, queuedEditReplacesHeld } from './phone-edit-link.js';
+import { clearPendingProfileSend, pendingProfileSendSince } from './profile-send-gate.js';
 import {
     availableProfiles, flushPendingProfileSend, loadAssignments, loadAvailableProfiles, remapFavorite,
     sendProfileRecordToMachine, setActiveProfile, translateProfileTitle, updateButtonUI,
@@ -87,11 +88,13 @@ async function loadQueuedEdit(edit) {
 }
 
 export async function flushHeldProfiles() {
+    const edit = await readPhoneEdit().catch(() => null);
+    if (queuedEditReplacesHeld(edit, pendingProfileSendSince(), Date.now())) clearPendingProfileSend();
     const held = await flushPendingProfileSend();
     await deliverQueuedEdit({
         read: readPhoneEdit,
         write: writePhoneEdit,
-        load: held === 'idle' ? loadQueuedEdit : async () => held,
+        load: held === 'idle' ? loadQueuedEdit : async () => (held === 'sent' ? 'replaced' : held),
         now: Date.now(),
     });
 }

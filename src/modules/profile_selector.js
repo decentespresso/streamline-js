@@ -663,7 +663,7 @@ function renderProfiles() {
             const h = document.createElement('div');
             const spacing = sectionHeaderCount++ === 0 ? 'pt-4' : 'border-t border-[var(--border-primary)] mt-3 pt-5';
             h.className = `px-3 ${spacing} pb-1 text-[20px] font-semibold uppercase tracking-wider text-[var(--text-primary)] select-none`;
-            h.textContent = label;
+            h.textContent = getTranslation(label);
             frag.appendChild(h);
         };
 

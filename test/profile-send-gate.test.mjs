@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
     PROFILE_SEND_BLOCKING_STATES, profileSendBlocked, shouldFlushPendingSend,
-    setPendingProfileSend, peekPendingProfileSend, takePendingProfileSend, clearPendingProfileSend,
+    setPendingProfileSend, peekPendingProfileSend, takePendingProfileSend, clearPendingProfileSend, pendingProfileSendSince,
 } from '../src/modules/profile-send-gate.js';
 import { profileSwitchDial } from '../src/modules/profile-overrides.js';
 
@@ -46,10 +46,12 @@ test('the pending slot holds one profile, last write wins', () => {
     // Picking A then B during one shot must leave B on the machine -- not a
     // queue replaying switches the user already changed their mind about.
     assert.equal(peekPendingProfileSend(), b);
+    assert.ok(Math.abs(Date.now() - pendingProfileSendSince()) < 1000);
 
     assert.equal(takePendingProfileSend(), b);
     assert.equal(peekPendingProfileSend(), null, 'taking clears the slot');
     assert.equal(takePendingProfileSend(), null, 'and does not hand it out twice');
+    assert.equal(pendingProfileSendSince(), null);
 
     // Nothing sendable is nothing held, so a flush has no reason to run.
     for (const junk of [null, undefined, {}, { id: 'x' }, { profile: null }]) {

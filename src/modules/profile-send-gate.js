@@ -31,11 +31,17 @@ export function shouldFlushPendingSend(previousState, nextState) {
 // must leave B on the machine, not A then B -- and never a queue of switches
 // the user has long since changed their mind about.
 let pending = null;
+let pendingSince = null;
 
 /** Hold a record to send when the shot ends. Returns what is now held. */
 export function setPendingProfileSend(record) {
     pending = record?.profile ? record : null;
+    pendingSince = Date.now();
     return pending;
+}
+
+export function pendingProfileSendSince() {
+    return pending ? pendingSince : null;
 }
 
 export function peekPendingProfileSend() {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildPhoneEditUrl, deliverQueuedEdit, isQueuedEdit } from '../src/modules/phone-edit-link.js';
+import { buildPhoneEditUrl, deliverQueuedEdit, isQueuedEdit, queuedEditReplacesHeld } from '../src/modules/phone-edit-link.js';
 import { isCompanionPage } from '../src/modules/settingsSync.js';
 import { compareProfiles, profileVersions } from '../src/phone/profile-versions.js';
 import { formatValue, parseTypedNumber, riverSegments } from '../src/phone/shot-river.js';
@@ -42,7 +42,11 @@ test('a queued edit goes stale instead of replacing a later profile choice', () 
 test('a queued edit is cleared only once the machine has it', async () => {
     const sent = harness(queued, 'sent');
     assert.equal(await sent.run(), 'sent');
-    assert.deepEqual(sent.writes, [{ ...queued, queued: false }]);
+    assert.deepEqual(sent.writes, [{ ...queued, queued: false, loaded: true }]);
+
+    const replaced = harness(queued, 'replaced');
+    assert.equal(await replaced.run(), 'replaced');
+    assert.deepEqual(replaced.writes, [{ ...queued, queued: false, loaded: false }]);
 
     for (const result of ['queued', 'failed']) {
         const waiting = harness(queued, result);
@@ -53,6 +57,14 @@ test('a queued edit is cleared only once the machine has it', async () => {
     const nothing = harness(null, 'sent');
     assert.equal(await nothing.run(), 'idle');
     assert.deepEqual(nothing.loads, []);
+});
+
+test('the last profile picked during a shot wins, on whichever device', () => {
+    const savedAt = Date.parse(queued.at);
+    assert.equal(queuedEditReplacesHeld(queued, savedAt - 1000, now), true);
+    assert.equal(queuedEditReplacesHeld(queued, savedAt + 1000, now), false);
+    assert.equal(queuedEditReplacesHeld({ ...queued, queued: false }, savedAt - 1000, now), false);
+    assert.equal(queuedEditReplacesHeld(null, savedAt, now), false);
 });
 
 test('each step starts where the previous one ended', () => {

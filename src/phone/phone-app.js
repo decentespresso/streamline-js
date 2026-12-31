@@ -453,6 +453,11 @@ function reportLoad(result, record) {
         showToast(record ? `${t('Profile Set')}: ${translateProfileTitle(record.profile.title)}` : t('Profile Set'), 3000, 'success');
         return;
     }
+    if (result === 'replaced') {
+        showNotice(null);
+        showToast(t('Saved profile'), 3000, 'success');
+        return;
+    }
     showNotice({
         type: 'is-failed',
         text: `${t('Saved profile')}. ${t('Upload failed!')}`,
@@ -463,6 +468,7 @@ function reportLoad(result, record) {
 async function save({ asNew = false } = {}) {
     if (editor.saving) return;
     editor.saving = true;
+    page.inert = true;
     showNotice(null);
     const { source, draftKey } = editor;
     try {
@@ -486,6 +492,7 @@ async function save({ asNew = false } = {}) {
         showToast(`${t('Upload failed!')} ${error.message}`, 4000, 'error');
     } finally {
         editor.saving = false;
+        page.inert = false;
         if (editor.profile) paintBar();
     }
 }
@@ -541,6 +548,7 @@ function changeStepOrder(index, to) {
 
 function deleteStep(index) {
     removeStepAt(editor.profile, index);
+    sheetBuilder = null;
     sheet.close();
     restructure();
 }

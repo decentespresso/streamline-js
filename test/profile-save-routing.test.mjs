@@ -349,6 +349,14 @@ draftEdited.steps[0].flow = 3;
     assert.strictEqual(record.profile.title, 'Taken (2)', 'a draft is de-duped even when it stays a draft');
 }
 
+{
+    const mine = { id: 'profile:mine', profile: mkProfile('Mine', [flowStep()]) };
+    const store = fakeStore([mine], { 'profile:mine': { targetYield: 44 } });
+    const { record } = await saveEditedProfile({ source: mine, profile: { ...asEdited(mine), title: 'Renamed' } }, store);
+    assert.strictEqual(record.profile.title, 'Renamed');
+    assert.strictEqual(record.metadata.targetYield, 44, 'a rename must not send the profile without its saved numbers');
+}
+
 // Pin profileManager.js's uniqueProfileTitle directly from source.
 const pmSource = readFileSync(new URL('../src/modules/profileManager.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const uniqueTitleSrc = pmSource.match(/function uniqueProfileTitle\(baseTitle, excludeId\) \{[\s\S]*?\n\}/)?.[0];

@@ -45,7 +45,9 @@ Plain SAVE on a bundled default takes the same hide+replace route as a user prof
 
 The phone page and the tablet share no memory, so a phone save leaves one record in Decaid KV, `streamline-app/phone-edit`: `{from, to, queued, loaded, at}`. The tablet follows it to move its active profile and favorites to the new ID.
 
-A phone save always loads the profile on the machine, except during `espresso`: rewriting the frames mid-shot would change the shot. It is then stored with `queued: true` and sent when the shot ends, by the tablet's espresso-end hook, or by the phone page if no tablet page picks it up. A queued record older than ten minutes is ignored, so a forgotten edit cannot replace a later profile choice.
+A phone save always loads the profile on the machine, except during `espresso`: rewriting the frames mid-shot would change the shot. It is then stored with `queued: true` and sent when the shot ends, by the tablet's espresso-end hook, or by the phone page if no tablet page picks it up. A queued record older than ten minutes is ignored, so a forgotten edit cannot replace a later profile choice. If the tablet also held a pick during that shot, the later of the two wins.
+
+A phone page stays open while the tablet keeps changing favorites, drafts, and dose/yield/grind, and each of those is written back whole. `saveProfile` in `phone-store.js` therefore reloads the library before every save.
 
 `edit.html` carries `data-companion-page`, which keeps `settingsSync.js` from mirroring. Without it the phone's own locale overwrites the tablet's synchronized language. The phone reads the tablet's `language` and moves `wakeProfileId` through explicit KV calls instead; its theme follows the phone.
 
