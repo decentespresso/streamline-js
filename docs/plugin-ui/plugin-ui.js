@@ -22,7 +22,9 @@
     size: function () {
       if (!fit) return;
       var r = (document.querySelector(".pu-page") || document.body).getBoundingClientRect();
-      var width = Math.ceil(r.width), height = Math.ceil(r.height), key = width + "x" + height;
+      var doc = document.documentElement || {};
+      var scrollbar = Math.max(0, (window.innerWidth || 0) - (doc.clientWidth || 0));
+      var width = Math.ceil(r.width) + scrollbar, height = Math.ceil(r.height), key = width + "x" + height;
       if (key === lastSize) return;
       lastSize = key;
       parentPost({type: "streamline:size", width: width, height: height});
