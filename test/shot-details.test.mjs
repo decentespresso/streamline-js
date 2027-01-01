@@ -89,7 +89,7 @@ test('shot details: the advice the shot was brewed with, from the workflow snaps
 });
 
 function liftOpenCurrentShotDetails() {
-    const start = historySrc.indexOf('async function openCurrentShotDetails()');
+    const start = historySrc.indexOf('let detailsOpenRequest = 0;');
     const end = historySrc.indexOf('\nfunction setupHistoryLongPress()', start);
     assert.ok(start > 0 && end > start, 'openCurrentShotDetails found');
     return historySrc.slice(start, end)
@@ -122,9 +122,9 @@ function createOpenCurrentShotDetails({
         'shots', 'currentShotIndex', 'dialInAvailable', 'getPlugins', 'findAssistedDialInPlugin',
         'getDialInRecommendation', 'shotDetailRows', 'pickDialInRecommendation', 'dialInRecommendationRows',
         'loadShotDetailsDialog', 'showToast', 'getTranslation',
-        `${liftOpenCurrentShotDetails()}\nreturn openCurrentShotDetails;`,
+        `${liftOpenCurrentShotDetails()}\nreturn { openCurrentShotDetails, setCurrentShotIndex: value => { currentShotIndex = value; } };`,
     );
-    const open = fn(
+    const { openCurrentShotDetails: open, setCurrentShotIndex } = fn(
         shots, currentShotIndex, dialInAvailable, getPlugins, findAssistedDialInPlugin,
         getDialInImpl || (async id => { calls.dialIn.push(id); return recommendationBody; }),
         shotDetailRows, pickDialInRecommendation, dialInRecommendationRows,
@@ -132,7 +132,7 @@ function createOpenCurrentShotDetails({
         (...args) => calls.toasts.push(args),
         key => key,
     );
-    return { open, calls };
+    return { open, calls, setCurrentShotIndex };
 }
 
 async function runOpenCurrentShotDetails(options) {
@@ -295,37 +295,78 @@ function createShotDetailsDialogModule({ document, loadStyle = () => Promise.res
         `${source}\nreturn { openShotDetails };`)(document, loadStyle, getTranslation);
 }
 
-test('shot details dialog: repeated taps while the stylesheet loads reuse one open modal', async () => {
+test('shot details dialog: repeated taps while the stylesheet loads open one modal for the latest request', async () => {
     let resolveStyle;
     const stylePending = new Promise(resolve => { resolveStyle = resolve; });
     const { document, body, dialogs } = makeFakeDom();
     const { openShotDetails } = createShotDetailsDialogModule({ document, loadStyle: () => stylePending });
 
-    const first = openShotDetails('Shot details', [{ label: 'Coffee', value: 'Red Brick' }]);
-    const second = openShotDetails('Shot details', [{ label: 'Coffee', value: 'Red Brick' }]);
+    const first = openShotDetails('Shot details', [{ label: 'Coffee', value: 'First' }]);
+    const second = openShotDetails('Shot details', [{ label: 'Coffee', value: 'Second' }]);
     assert.equal(dialogs.length, 0, 'no dialog before the stylesheet arrives');
 
     resolveStyle();
-    const [dialogA, dialogB] = await Promise.all([first, second]);
-    assert.equal(dialogA, dialogB, 'the repeated tap reuses the dialog');
+    const [superseded, dialog] = await Promise.all([first, second]);
+    assert.equal(superseded, null, 'the older pending request is discarded');
     assert.equal(dialogs.length, 1);
-    assert.equal(dialogA.showCalls, 1, 'showModal is called once');
-    assert.equal(body.children.filter(child => child === dialogA).length, 1);
-    assert.equal(dialogA.querySelector('.shot-details-title').textContent, 'Shot details');
-    assert.equal(dialogA.querySelector('.shot-details-list').children.length, 2);
+    assert.equal(dialog.showCalls, 1, 'showModal is called once');
+    assert.equal(body.children.filter(child => child === dialog).length, 1);
+    assert.equal(dialog.querySelector('.shot-details-title').textContent, 'Shot details');
+    assert.equal(dialog.querySelector('.shot-details-list').children[1].textContent, 'Second');
 
-    dialogA.querySelector('.shot-details-close').dispatchEvent(new Event('click'));
-    assert.equal(dialogA.isConnected, false);
-    assert.equal(dialogA.open, false);
+    const reused = await openShotDetails('Shot details', [{ label: 'Coffee', value: 'Updated' }], null, () => true);
+    assert.equal(reused, dialog, 'an already-open dialog is reused');
+    assert.equal(dialogs.length, 1);
+    assert.equal(dialog.querySelector('.shot-details-list').children[1].textContent, 'Updated');
+
+    dialog.querySelector('.shot-details-close').dispatchEvent(new Event('click'));
+    assert.equal(dialog.isConnected, false);
+    assert.equal(dialog.open, false);
     assert.equal(body.children.length, 0, 'closing removes the only dialog');
 
     const reopened = await openShotDetails('Shot details', []);
-    assert.notEqual(reopened, dialogA, 'a later tap opens a fresh dialog');
+    assert.notEqual(reopened, dialog, 'a later tap opens a fresh dialog');
     assert.equal(reopened.showCalls, 1);
     assert.equal(body.children.length, 1);
 });
 
-test('shot details: rapid taps while the dynamic import is pending reuse one dialog', async () => {
+test('shot details dialog: selection change during the stylesheet wait discards the stale open', async () => {
+    let resolveStyle;
+    const stylePending = new Promise(resolve => { resolveStyle = resolve; });
+    let selectedShot = 's1';
+    const { document, dialogs } = makeFakeDom();
+    const { openShotDetails } = createShotDetailsDialogModule({ document, loadStyle: () => stylePending });
+
+    const stale = openShotDetails('Shot details', [{ label: 'Coffee', value: 'First' }], null, () => selectedShot === 's1');
+    selectedShot = 's2';
+    resolveStyle();
+    assert.equal(await stale, null);
+    assert.equal(dialogs.length, 0, 'the previous shot\'s dialog is not created');
+
+    const current = await openShotDetails('Shot details', [{ label: 'Coffee', value: 'Second' }], null, () => selectedShot === 's2');
+    assert.ok(current);
+    assert.equal(dialogs.length, 1);
+    assert.equal(current.querySelector('.shot-details-list').children[1].textContent, 'Second');
+});
+
+test('shot details dialog: two rapid taps for different shots while stylesheet pending open only the latest', async () => {
+    let resolveStyle;
+    const stylePending = new Promise(resolve => { resolveStyle = resolve; });
+    let selectedShot = 's1';
+    const { document, dialogs } = makeFakeDom();
+    const { openShotDetails } = createShotDetailsDialogModule({ document, loadStyle: () => stylePending });
+
+    const first = openShotDetails('Shot details', [{ label: 'Coffee', value: 'First' }], null, () => selectedShot === 's1');
+    selectedShot = 's2';
+    const second = openShotDetails('Shot details', [{ label: 'Coffee', value: 'Second' }], null, () => selectedShot === 's2');
+    resolveStyle();
+    const [superseded, dialog] = await Promise.all([first, second]);
+    assert.equal(superseded, null);
+    assert.equal(dialogs.length, 1);
+    assert.equal(dialog.querySelector('.shot-details-list').children[1].textContent, 'Second');
+});
+
+test('shot details: rapid taps while the dynamic import is pending open one dialog', async () => {
     const { document, body, dialogs } = makeFakeDom();
     const dialogModule = createShotDetailsDialogModule({ document });
     let resolveImport;
@@ -346,6 +387,55 @@ test('shot details: rapid taps while the dynamic import is pending reuse one dia
     assert.equal(dialogs.length, 1, 'only one modal is created');
     assert.equal(dialogs[0].showCalls, 1);
     assert.equal(body.children.length, 1);
+});
+
+test('shot details: rapid taps for different shots while import is pending open only the latest shot', async () => {
+    const { document, body, dialogs } = makeFakeDom();
+    const dialogModule = createShotDetailsDialogModule({ document });
+    let resolveImport;
+    const importPending = new Promise(resolve => { resolveImport = resolve; });
+    const firstShot = { id: 's1', workflow: { context: { coffeeName: 'First' } } };
+    const secondShot = { id: 's2', workflow: { context: { coffeeName: 'Second' } } };
+    const h = createOpenCurrentShotDetails({
+        shots: [firstShot, secondShot], currentShotIndex: 0, dialInAvailable: false,
+        getPlugins: () => [],
+        loadShotDetailsDialog: () => importPending.then(() => dialogModule),
+    });
+
+    const first = h.open();
+    h.setCurrentShotIndex(1);
+    const second = h.open();
+    assert.equal(dialogs.length, 0, 'both taps wait on the import');
+    resolveImport();
+    await Promise.all([first, second]);
+    assert.equal(dialogs.length, 1, 'only the latest shot modal is created');
+    assert.equal(dialogs[0].showCalls, 1);
+    assert.equal(body.children.length, 1);
+    assert.equal(dialogs[0].querySelector('.shot-details-list').children[1].textContent, 'Second');
+});
+
+test('shot details: selection change while import is pending suppresses the stale dialog', async () => {
+    const { document, dialogs } = makeFakeDom();
+    const dialogModule = createShotDetailsDialogModule({ document });
+    let resolveImport;
+    const importPending = new Promise(resolve => { resolveImport = resolve; });
+    const firstShot = { id: 's1', workflow: { context: { coffeeName: 'First' } } };
+    const secondShot = { id: 's2', workflow: { context: { coffeeName: 'Second' } } };
+    const h = createOpenCurrentShotDetails({
+        shots: [firstShot, secondShot], currentShotIndex: 0, dialInAvailable: false,
+        getPlugins: () => [],
+        loadShotDetailsDialog: () => importPending.then(() => dialogModule),
+    });
+
+    const stale = h.open();
+    h.setCurrentShotIndex(1);
+    resolveImport();
+    await stale;
+    assert.equal(dialogs.length, 0, 'the previous shot is no longer selected');
+
+    await h.open();
+    assert.equal(dialogs.length, 1);
+    assert.equal(dialogs[0].querySelector('.shot-details-list').children[1].textContent, 'Second');
 });
 
 test('dial-in recommendation request: shotId query, 404 or network failure adds nothing', async () => {

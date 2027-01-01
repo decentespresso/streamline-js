@@ -546,7 +546,10 @@ async function openShotInDye2() {
     });
 }
 
+let detailsOpenRequest = 0;
+
 async function openCurrentShotDetails() {
+    const request = ++detailsOpenRequest;
     const shot = shots[currentShotIndex];
     if (!shot?.id) {
         showToast(getTranslation('No shot selected'), 2400, 'warning');
@@ -564,7 +567,13 @@ async function openCurrentShotDetails() {
         }
     })();
     const { openShotDetails } = await import('./shot-details-dialog.js');
-    await openShotDetails(getTranslation('Shot details'), shotDetailRows(shot), recommendation);
+    if (request !== detailsOpenRequest || shots[currentShotIndex]?.id !== shot.id) return;
+    await openShotDetails(
+        getTranslation('Shot details'),
+        shotDetailRows(shot),
+        recommendation,
+        () => request === detailsOpenRequest && shots[currentShotIndex]?.id === shot.id,
+    );
 }
 
 function setupHistoryLongPress() {

@@ -6,6 +6,7 @@ import { loadStyle } from './vendor-loader.js';
 
 const styleReady = loadStyle(new URL('../css/shot-details.css', import.meta.url).href).catch(() => {});
 let activeDialog = null;
+let detailsRequest = 0;
 
 function rowElements(rows) {
     return rows.flatMap(({ label, value, translate }) => {
@@ -18,10 +19,32 @@ function rowElements(rows) {
     });
 }
 
-export async function openShotDetails(title, rows, laterRows = null) {
+function paintRows(dialog, rows) {
+    const list = dialog.querySelector('.shot-details-list');
+    list.replaceChildren(...(rows.length ? rowElements(rows) : rowElements([{ label: '', value: getTranslation('No details recorded for this shot.') }])));
+}
+
+export async function openShotDetails(title, rows, laterRows = null, isStillCurrent = null) {
     const opener = document.activeElement;
+    const request = ++detailsRequest;
     await styleReady;
-    if (activeDialog?.isConnected) return activeDialog;
+    if (request !== detailsRequest) return null;
+    if (typeof isStillCurrent === 'function' && !isStillCurrent()) return null;
+
+    const attachLaterRows = dialog => {
+        laterRows?.then(extra => {
+            if (request !== detailsRequest || !dialog.isConnected || !extra?.length) return;
+            paintRows(dialog, [...rows, ...extra]);
+        }).catch(() => {});
+    };
+
+    if (activeDialog?.isConnected) {
+        activeDialog.querySelector('.shot-details-title').textContent = title;
+        paintRows(activeDialog, rows);
+        attachLaterRows(activeDialog);
+        return activeDialog;
+    }
+
     const dialog = document.createElement('dialog');
     activeDialog = dialog;
     dialog.className = 'shot-details-dialog';
@@ -38,9 +61,7 @@ export async function openShotDetails(title, rows, laterRows = null) {
     const closeLabel = getTranslation('Close');
     dialog.querySelector('[data-label]').textContent = closeLabel;
     dialog.querySelector('.shot-details-close').setAttribute('aria-label', closeLabel);
-    const list = dialog.querySelector('.shot-details-list');
-    const paint = all => list.replaceChildren(...(all.length ? rowElements(all) : rowElements([{ label: '', value: getTranslation('No details recorded for this shot.') }])));
-    paint(rows);
+    paintRows(dialog, rows);
 
     const close = () => {
         if (activeDialog === dialog) activeDialog = null;
@@ -56,6 +77,6 @@ export async function openShotDetails(title, rows, laterRows = null) {
     dialog.showModal();
     dialog.querySelector('.shot-details-close').focus();
 
-    laterRows?.then(extra => { if (dialog.isConnected && extra?.length) paint([...rows, ...extra]); }).catch(() => {});
+    attachLaterRows(dialog);
     return dialog;
 }
