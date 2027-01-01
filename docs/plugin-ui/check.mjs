@@ -221,6 +221,58 @@ function loadKit(query = '', { parent = null, fetchImpl = null } = {}) {
     const emptyWizard = loadKit('').pu.wizard(emptyContainer);
     assert.equal(emptyWizard.index, -1);
     emptyWizard.show(0);
+
+    const createWizardDom = count => {
+        const button = () => {
+            const listeners = {};
+            return {
+                disabled: false, hidden: false, textContent: '',
+                addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+                async click() {
+                    if (this.disabled) return;
+                    for (const fn of listeners.click || []) await fn({ target: this, currentTarget: this });
+                },
+            };
+        };
+        const steps = Array.from({ length: count }, (_, index) => {
+            const heading = { tabIndex: 0, focus() {} };
+            return { hidden: index !== 0, querySelector(selector) { return selector === 'h2' ? heading : null; } };
+        });
+        const back = button(), next = button();
+        const bar = {
+            lastChild: { textContent: '' },
+            set innerHTML(value) { this._html = value; this.lastChild = { textContent: '' }; },
+            get innerHTML() { return this._html; },
+        };
+        const container = {
+            querySelectorAll(selector) { return selector === '[data-pu-step]' ? steps : []; },
+            querySelector(selector) {
+                if (selector === '[data-pu-back]') return back;
+                if (selector === '[data-pu-next]') return next;
+                if (selector === '[data-pu-stepper]') return bar;
+                return null;
+            },
+        };
+        return { container, steps, back, next, bar };
+    };
+    let resolveValidation;
+    const validation = new Promise(resolve => { resolveValidation = resolve; });
+    const wizardDom = createWizardDom(3);
+    const wizard = loadKit('').pu.wizard(wizardDom.container, index => index === 1 ? validation : true);
+    assert.equal(wizard.index, 0);
+    await wizardDom.next.click();
+    assert.equal(wizard.index, 1, 'valid Next advances');
+    assert.deepEqual(wizardDom.steps.map(step => step.hidden), [true, false, true]);
+    const pendingNext = wizardDom.next.click();
+    assert.equal(wizardDom.next.disabled, true, 'Next is disabled while validation is pending');
+    await wizardDom.back.click();
+    assert.equal(wizard.index, 0, 'Back works while validation is pending');
+    assert.deepEqual(wizardDom.steps.map(step => step.hidden), [false, true, true]);
+    resolveValidation(true);
+    await pendingNext;
+    assert.equal(wizard.index, 0, 'late validation cannot override Back');
+    assert.deepEqual(wizardDom.steps.map(step => step.hidden), [false, true, true]);
+    assert.equal(wizardDom.next.disabled, false, 'Next is re-enabled after validation settles');
     console.log('script: ok');
 }
 
@@ -233,7 +285,7 @@ try {
 }
 const browser = await chromium.launch().catch(() => chromium.launch({ channel: 'chrome' }));
 try {
-    for (const [theme, width] of [['light', 412], ['dark', 412], ['light', 1280], ['dark', 1280]]) {
+    for (const [theme, width] of [['light', 320], ['dark', 320], ['light', 412], ['dark', 412], ['light', 1280], ['dark', 1280]]) {
         const page = await browser.newPage({ viewport: { width, height: 900 } });
         await page.goto(`file://${join(here, 'demo.html')}?theme=${theme}&lang=de`);
         const report = await page.evaluate(() => {
@@ -245,14 +297,42 @@ try {
             document.getElementById('host').value = 'grinder.local';
             return (async () => {
                 for (let i = 0; i < 4; i += 1) {
-                    steps.push([
-                        ...tooSmall('.pu-btn', 56),
-                        ...tooSmall('.pu-row, .pu-switch, input:not([type=checkbox]):not([type=radio]), select, .pu-choice label, summary', 48),
-                    ]);
+                    const step = {
+                        small: [
+                            ...tooSmall('.pu-btn', 56),
+                            ...tooSmall('.pu-row, .pu-switch, input:not([type=checkbox]):not([type=radio]), select, .pu-choice label, summary', 48),
+                        ],
+                        overflow: document.documentElement.scrollWidth > innerWidth,
+                        secure: null,
+                    };
+                    const secure = document.querySelector('.pu-secure');
+                    if (secure && visible(secure)) {
+                        const input = secure.querySelector('input');
+                        const toggle = secure.querySelector('[data-pu-reveal]');
+                        const initialLabel = toggle.textContent;
+                        toggle.click();
+                        const toggledLabel = toggle.textContent;
+                        const box = secure.getBoundingClientRect();
+                        const inputBox = input.getBoundingClientRect();
+                        const toggleBox = toggle.getBoundingClientRect();
+                        const container = secure.closest('.pu-card').getBoundingClientRect();
+                        step.secure = {
+                            minWidth: getComputedStyle(secure).minWidth,
+                            inputMinWidth: getComputedStyle(input).minWidth,
+                            initialLabel,
+                            toggledLabel,
+                            overflow: document.documentElement.scrollWidth > innerWidth,
+                            withinCard: box.left >= container.left - 0.5 && box.right <= container.right + 0.5,
+                            inputPositive: inputBox.width > 0 && inputBox.height >= 48,
+                            toggleInside: toggleBox.left >= box.left - 0.5 && toggleBox.right <= box.right + 0.5,
+                        };
+                        toggle.click();
+                    }
+                    steps.push(step);
                     if (!next.hidden) { next.click(); await new Promise(r => setTimeout(r, 0)); }
                 }
                 return {
-                    small: steps.flat(),
+                    steps,
                     overflow: document.documentElement.scrollWidth > innerWidth,
                     themeAttr: document.documentElement.dataset.theme,
                     bg: getComputedStyle(document.body).backgroundColor,
@@ -261,8 +341,19 @@ try {
                 };
             })();
         });
-        assert.deepEqual(report.small, [], `${theme}@${width}: undersized targets`);
+        assert.deepEqual(report.steps.flatMap(step => step.small), [], `${theme}@${width}: undersized targets`);
+        report.steps.forEach((step, index) => assert.equal(step.overflow, false, `${theme}@${width}: horizontal overflow on step ${index + 1}`));
         assert.equal(report.overflow, false, `${theme}@${width}: horizontal overflow`);
+        const secure = report.steps.find(step => step.secure)?.secure;
+        assert.ok(secure, `${theme}@${width}: secure input is rendered`);
+        assert.equal(secure.minWidth, '0px', `${theme}@${width}: secure wrapper can shrink`);
+        assert.equal(secure.inputMinWidth, '0px', `${theme}@${width}: secure input can shrink`);
+        assert.equal(secure.overflow, false, `${theme}@${width}: secure row has no horizontal overflow`);
+        assert.equal(secure.withinCard, true, `${theme}@${width}: secure row stays within its card`);
+        assert.equal(secure.inputPositive, true, `${theme}@${width}: secure input keeps a usable width`);
+        assert.equal(secure.toggleInside, true, `${theme}@${width}: Show/Hide stays inside the secure row`);
+        assert.equal(secure.initialLabel, 'Anzeigen', `${theme}@${width}: German Show label`);
+        assert.equal(secure.toggledLabel, 'Verbergen', `${theme}@${width}: German Hide label`);
         assert.equal(report.themeAttr, theme);
         assert.equal(report.bg, theme === 'dark' ? 'rgb(16, 18, 23)' : 'rgb(255, 255, 255)');
         assert.equal(report.stepper, 'Schritt 4 von 4');

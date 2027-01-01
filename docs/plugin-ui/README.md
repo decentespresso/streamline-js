@@ -96,7 +96,8 @@ instead.
   `GET /api/v1/plugins/<id>/settings`. Clear the input after saving.
 - `pu.fingerprint(hex)` formats a SHA-256 digest as `91:B4:...` for display.
 - `pu.wizard(container, onNext)` runs the `[data-pu-step]` sections. `onNext(index, section)` may return
-  `false` (or a promise of `false`) to stay on the current step. Moving to a step focuses its `<h2>`.
+  `false` (or a promise of `false`) to stay on the current step. `Next` is disabled while an async check runs,
+  and a late result is ignored if the user moved to another step meanwhile. Moving to a step focuses its `<h2>`.
 
 ## Using it from a plugin
 
@@ -148,6 +149,7 @@ node docs/plugin-ui/check.mjs
 
 It tests inject and check (a hand edit, a stale copy, missing markers, remote download HTTP failures) and
 runs the script checks for `pu.done()` target validation, frame close, embedded Decaid bridge close,
-`pu.secureValue`, `pu.api`, `pu.init` and an empty `pu.wizard()`. When Playwright is available it renders `demo.html` at 412px and 1280px in both
-themes, and checks touch-target sizes, horizontal overflow, theme background and the German strings. It uses
-Playwright's browser, or the installed Chrome when Playwright's browser is not downloaded.
+`pu.secureValue`, `pu.api`, `pu.init`, an empty `pu.wizard()` and the async `onNext`/Back race. When Playwright
+is available it renders `demo.html` at 320px, 412px and 1280px in both themes, and checks touch-target sizes,
+horizontal overflow, secure-input shrinking with the German Show/Hide labels, theme background and the German
+strings. It uses Playwright's browser, or the installed Chrome when Playwright's browser is not downloaded.

@@ -42,6 +42,6 @@ body.pu{margin:0;background:var(--pu-bg);color:var(--pu-text);font:18px/1.4 syst
 .pu-alert{padding:12px 16px;margin:0 0 16px;border-radius:var(--pu-radius);border-left:6px solid var(--pu-accent);background:var(--pu-surface)}
 .pu-alert.pu-ok{border-color:var(--pu-ok)}.pu-alert.pu-warn{border-color:var(--pu-warn)}.pu-alert.pu-error{border-color:var(--pu-danger)}
 .pu-code{display:block;padding:12px;font:15px/1.6 ui-monospace,monospace;background:var(--pu-bg);border:1px solid var(--pu-border);border-radius:8px;overflow-wrap:anywhere}
-.pu-secure{display:flex;gap:8px}.pu-secure input{flex:1}.pu-secure .pu-btn{padding:0 16px}
+.pu-secure{display:flex;gap:8px;min-width:0}.pu-secure input{flex:1;min-width:0}.pu-secure .pu-btn{padding:0 16px;flex:none}
 details.pu-details{margin:0 0 16px}details.pu-details>summary{min-height:var(--pu-row);display:flex;align-items:center;cursor:pointer;font-weight:600;color:var(--pu-link)}
 @media (prefers-reduced-motion:reduce){.pu *{transition:none!important}}

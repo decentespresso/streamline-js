@@ -71,8 +71,10 @@
       var steps = Array.prototype.slice.call(container.querySelectorAll("[data-pu-step]")), i = 0;
       if (!steps.length) return {show: function () {}, get index() { return -1; }};
       var back = container.querySelector("[data-pu-back]"), next = container.querySelector("[data-pu-next]"), bar = container.querySelector("[data-pu-stepper]");
+      var shown = 0;
       function show(n) {
         i = n;
+        shown += 1;
         steps.forEach(function (s, k) { s.hidden = k !== i; });
         if (back) back.disabled = i === 0;
         if (next) next.hidden = i === steps.length - 1;
@@ -83,8 +85,12 @@
       }
       if (back) back.addEventListener("click", function () { if (i > 0) show(i - 1); });
       if (next) next.addEventListener("click", async function () {
+        var at = i, version = shown;
         next.disabled = true;
-        try { if (!onNext || (await onNext(i, steps[i])) !== false) show(Math.min(i + 1, steps.length - 1)); } finally { next.disabled = false; }
+        try {
+          if (onNext && (await onNext(at, steps[at])) === false) return;
+          if (i === at && version === shown) show(Math.min(at + 1, steps.length - 1));
+        } finally { next.disabled = false; }
       });
       show(0);
       return {show: show, get index() { return i; }};
