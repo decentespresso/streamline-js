@@ -54,7 +54,7 @@ in both themes.
 ## Tokens
 
 `--pu-bg`, `--pu-surface`, `--pu-text`, `--pu-muted`, `--pu-border`, `--pu-accent`, `--pu-link`,
-`--pu-on-accent`, `--pu-ok`, `--pu-warn`, `--pu-danger`, `--pu-radius`, `--pu-tap`, `--pu-row`, `--pu-scheme`.
+`--pu-on-accent`, `--pu-on-danger`, `--pu-ok`, `--pu-warn`, `--pu-danger`, `--pu-radius`, `--pu-tap`, `--pu-row`, `--pu-scheme`.
 Light and dark values follow Streamline's palette (`src/css/main.css`, `src/css/dark-mode.css`).
 
 `<html>` never gets `color-scheme: dark`, because a framed page would then paint an opaque canvas (see
