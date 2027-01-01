@@ -5,6 +5,7 @@ import { getTranslation } from './i18n.js';
 import { loadStyle } from './vendor-loader.js';
 
 const styleReady = loadStyle(new URL('../css/shot-details.css', import.meta.url).href).catch(() => {});
+let activeDialog = null;
 
 function rowElements(rows) {
     return rows.flatMap(({ label, value, translate }) => {
@@ -20,7 +21,9 @@ function rowElements(rows) {
 export async function openShotDetails(title, rows, laterRows = null) {
     const opener = document.activeElement;
     await styleReady;
+    if (activeDialog?.isConnected) return activeDialog;
     const dialog = document.createElement('dialog');
+    activeDialog = dialog;
     dialog.className = 'shot-details-dialog';
     dialog.setAttribute('aria-labelledby', 'shot-details-title');
     dialog.innerHTML = `
@@ -40,6 +43,7 @@ export async function openShotDetails(title, rows, laterRows = null) {
     paint(rows);
 
     const close = () => {
+        if (activeDialog === dialog) activeDialog = null;
         if (!dialog.isConnected) return;
         if (dialog.open) dialog.close();
         dialog.remove();

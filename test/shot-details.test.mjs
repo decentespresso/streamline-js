@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { shotDetailRows, pickDialInRecommendation, dialInRecommendationRows, E64_PLUGIN_ID } from '../src/modules/shot-details.js';
+import { findAssistedDialInPlugin } from '../src/modules/assisted-dialin.js';
 
 const historySrc = readFileSync(new URL('../src/modules/history.js', import.meta.url), 'utf8');
 const apiSrc = readFileSync(new URL('../src/modules/api.js', import.meta.url), 'utf8');
@@ -92,26 +93,51 @@ function liftOpenCurrentShotDetails() {
     const end = historySrc.indexOf('\nfunction setupHistoryLongPress()', start);
     assert.ok(start > 0 && end > start, 'openCurrentShotDetails found');
     return historySrc.slice(start, end)
-        .replace(/const \{ openShotDetails \} = await import\('\.\/shot-details-dialog\.js'\);/, '');
+        .replace(/const \{ openShotDetails \} = await import\('\.\/shot-details-dialog\.js'\);/, 'const { openShotDetails } = await loadShotDetailsDialog();');
 }
 
-async function runOpenCurrentShotDetails({ shots, currentShotIndex, dialInAvailable, recommendationBody }) {
-    const calls = { dialIn: [], opened: [], toasts: [] };
+const DIALIN_PLUGIN = {
+    id: 'assisted-dialin.reaplugin',
+    loaded: true,
+    api: [{ type: 'http', id: 'ui' }],
+};
+
+function createOpenCurrentShotDetails({
+    shots, currentShotIndex, dialInAvailable = false,
+    getPlugins: getPluginsImpl = () => null,
+    getDialInRecommendation: getDialInImpl,
+    recommendationBody,
+    loadShotDetailsDialog: loader,
+}) {
+    const calls = { dialIn: [], opened: [], pluginChecks: [], toasts: [] };
+    const openShotDetails = async (title, rows, laterRows) => {
+        calls.opened.push({ title, rows, laterRows });
+    };
+    const getPlugins = async () => {
+        calls.pluginChecks.push(true);
+        return getPluginsImpl();
+    };
+    const loadShotDetailsDialog = loader || (async () => ({ openShotDetails }));
     const fn = new Function(
-        'shots', 'currentShotIndex', 'dialInAvailable', 'getDialInRecommendation',
-        'shotDetailRows', 'pickDialInRecommendation', 'dialInRecommendationRows',
-        'openShotDetails', 'showToast', 'getTranslation',
+        'shots', 'currentShotIndex', 'dialInAvailable', 'getPlugins', 'findAssistedDialInPlugin',
+        'getDialInRecommendation', 'shotDetailRows', 'pickDialInRecommendation', 'dialInRecommendationRows',
+        'loadShotDetailsDialog', 'showToast', 'getTranslation',
         `${liftOpenCurrentShotDetails()}\nreturn openCurrentShotDetails;`,
     );
-    const run = fn(
-        shots, currentShotIndex, dialInAvailable,
-        async id => { calls.dialIn.push(id); return recommendationBody; },
+    const open = fn(
+        shots, currentShotIndex, dialInAvailable, getPlugins, findAssistedDialInPlugin,
+        getDialInImpl || (async id => { calls.dialIn.push(id); return recommendationBody; }),
         shotDetailRows, pickDialInRecommendation, dialInRecommendationRows,
-        async (title, rows, laterRows) => { calls.opened.push({ title, rows, laterRows }); },
+        loadShotDetailsDialog,
         (...args) => calls.toasts.push(args),
         key => key,
     );
-    await run();
+    return { open, calls };
+}
+
+async function runOpenCurrentShotDetails(options) {
+    const { open, calls } = createOpenCurrentShotDetails(options);
+    await open();
     return calls;
 }
 
@@ -126,6 +152,7 @@ test('shot details: opens with the recorded rows and adds the dial-in answer whe
     const s = { id: 's1', workflow: { context: { coffeeName: 'Red Brick', grinderSetting: '12' } } };
     const calls = await runOpenCurrentShotDetails({
         shots: [s], currentShotIndex: 0, dialInAvailable: true,
+        getPlugins: () => [DIALIN_PLUGIN],
         recommendationBody: { shotId: 's1', recommendation: stored },
     });
     assert.deepEqual(calls.dialIn, ['s1']);
@@ -138,16 +165,187 @@ test('shot details: opens with the recorded rows and adds the dial-in answer whe
     assert.deepEqual(await calls.opened[0].laterRows, dialInRecommendationRows(stored));
 
     const withoutPlugin = await runOpenCurrentShotDetails({
-        shots: [s], currentShotIndex: 0, dialInAvailable: false, recommendationBody: null,
+        shots: [s], currentShotIndex: 0, dialInAvailable: false,
+        getPlugins: () => [], recommendationBody: null,
     });
-    assert.deepEqual(withoutPlugin.dialIn, [], 'no request when the plugin is not loaded');
-    assert.equal(withoutPlugin.opened[0].laterRows, null);
+    assert.deepEqual(withoutPlugin.dialIn, [], 'no request when the plugin is no longer loaded');
+    assert.deepEqual(await withoutPlugin.opened[0].laterRows, []);
+});
+
+test('shot details: recorded rows open immediately and plugin availability is rechecked before requesting advice', async () => {
+    let resolvePlugins;
+    const pluginsPending = new Promise(resolve => { resolvePlugins = resolve; });
+    const s = { id: 's1', workflow: { context: { coffeeName: 'Red Brick' } } };
+    const h = createOpenCurrentShotDetails({
+        shots: [s], currentShotIndex: 0, dialInAvailable: false,
+        getPlugins: () => pluginsPending,
+        recommendationBody: { shotId: 's1', recommendation: stored },
+    });
+    await h.open();
+    assert.equal(h.calls.opened.length, 1, 'the recorded details dialog opens while plugin discovery is pending');
+    assert.deepEqual(h.calls.opened[0].rows, [{ label: 'Coffee', value: 'Red Brick' }]);
+    assert.deepEqual(h.calls.dialIn, [], 'the recommendation is not requested before the plugin check resolves');
+
+    resolvePlugins([DIALIN_PLUGIN]);
+    assert.deepEqual(await h.calls.opened[0].laterRows, dialInRecommendationRows(stored));
+    assert.deepEqual(h.calls.dialIn, ['s1'], 'an initially missed plugin is picked up when enabled later');
+
+    const disabled = await runOpenCurrentShotDetails({
+        shots: [s], currentShotIndex: 0, dialInAvailable: true,
+        getPlugins: () => [],
+        recommendationBody: { shotId: 's1', recommendation: stored },
+    });
+    assert.equal(disabled.pluginChecks.length, 1, 'cached availability does not skip the recheck');
+    assert.deepEqual(disabled.dialIn, [], 'advice is skipped when the plugin was disabled after startup');
+    assert.deepEqual(await disabled.opened[0].laterRows, []);
+
+    const offline = await runOpenCurrentShotDetails({
+        shots: [s], currentShotIndex: 0, dialInAvailable: false,
+        getPlugins: () => Promise.reject(new Error('offline')),
+        recommendationBody: null,
+    });
+    assert.equal(offline.opened.length, 1, 'details still open when plugin discovery fails');
+    assert.deepEqual(await offline.opened[0].laterRows, []);
 });
 
 test('shot details: no shot on screen says so instead of opening an empty dialog', async () => {
     const calls = await runOpenCurrentShotDetails({ shots: [], currentShotIndex: -1, dialInAvailable: false });
     assert.equal(calls.opened.length, 0);
     assert.deepEqual(calls.toasts, [['No shot selected', 2400, 'warning']]);
+});
+
+const dialogSrc = readFileSync(new URL('../src/modules/shot-details-dialog.js', import.meta.url), 'utf8');
+
+class FakeElement extends EventTarget {
+    constructor(tag) {
+        super();
+        this.tag = tag;
+        this.children = [];
+        this.attrs = {};
+        this.className = '';
+        this.textContent = '';
+        this.isConnected = false;
+        this.open = false;
+    }
+    setAttribute(name, value) { this.attrs[name] = value; }
+    appendChild(child) {
+        this.children.push(child);
+        child.parentNode = this;
+        child.isConnected = true;
+        return child;
+    }
+    replaceChildren(...children) {
+        this.children = children;
+        for (const child of children) {
+            child.parentNode = this;
+            child.isConnected = true;
+        }
+    }
+    remove() {
+        this.isConnected = false;
+        this.removed = true;
+        if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(child => child !== this);
+    }
+    showModal() {
+        assert.equal(this.isConnected, true, 'must not open a detached dialog');
+        this.open = true;
+        this.showCalls = (this.showCalls || 0) + 1;
+    }
+    close() {
+        if (!this.open) return;
+        this.open = false;
+        this.dispatchEvent(new Event('close'));
+    }
+    focus() { this.focused = true; }
+    querySelector(selector) { return this.nodes?.[selector]; }
+    set innerHTML(_) {
+        this.nodes = {
+            '.shot-details-title': new FakeElement('h2'),
+            '[data-label]': new FakeElement('span'),
+            '.shot-details-close': new FakeElement('button'),
+            '.shot-details-list': new FakeElement('dl'),
+        };
+    }
+}
+
+function makeFakeDom() {
+    const dialogs = [];
+    const body = new FakeElement('body');
+    body.isConnected = true;
+    const opener = new FakeElement('button');
+    opener.isConnected = true;
+    const document = {
+        body,
+        activeElement: opener,
+        createElement(tag) {
+            const element = new FakeElement(tag);
+            if (tag === 'dialog') dialogs.push(element);
+            return element;
+        },
+    };
+    return { document, body, dialogs };
+}
+
+function createShotDetailsDialogModule({ document, loadStyle = () => Promise.resolve(), getTranslation = key => key }) {
+    const source = dialogSrc
+        .replace(/^import .*;\n/gm, '')
+        .replace("loadStyle(new URL('../css/shot-details.css', import.meta.url).href)", "loadStyle('shot-details.css')")
+        .replace('export async function openShotDetails', 'async function openShotDetails');
+    return new Function('document', 'loadStyle', 'getTranslation',
+        `${source}\nreturn { openShotDetails };`)(document, loadStyle, getTranslation);
+}
+
+test('shot details dialog: repeated taps while the stylesheet loads reuse one open modal', async () => {
+    let resolveStyle;
+    const stylePending = new Promise(resolve => { resolveStyle = resolve; });
+    const { document, body, dialogs } = makeFakeDom();
+    const { openShotDetails } = createShotDetailsDialogModule({ document, loadStyle: () => stylePending });
+
+    const first = openShotDetails('Shot details', [{ label: 'Coffee', value: 'Red Brick' }]);
+    const second = openShotDetails('Shot details', [{ label: 'Coffee', value: 'Red Brick' }]);
+    assert.equal(dialogs.length, 0, 'no dialog before the stylesheet arrives');
+
+    resolveStyle();
+    const [dialogA, dialogB] = await Promise.all([first, second]);
+    assert.equal(dialogA, dialogB, 'the repeated tap reuses the dialog');
+    assert.equal(dialogs.length, 1);
+    assert.equal(dialogA.showCalls, 1, 'showModal is called once');
+    assert.equal(body.children.filter(child => child === dialogA).length, 1);
+    assert.equal(dialogA.querySelector('.shot-details-title').textContent, 'Shot details');
+    assert.equal(dialogA.querySelector('.shot-details-list').children.length, 2);
+
+    dialogA.querySelector('.shot-details-close').dispatchEvent(new Event('click'));
+    assert.equal(dialogA.isConnected, false);
+    assert.equal(dialogA.open, false);
+    assert.equal(body.children.length, 0, 'closing removes the only dialog');
+
+    const reopened = await openShotDetails('Shot details', []);
+    assert.notEqual(reopened, dialogA, 'a later tap opens a fresh dialog');
+    assert.equal(reopened.showCalls, 1);
+    assert.equal(body.children.length, 1);
+});
+
+test('shot details: rapid taps while the dynamic import is pending reuse one dialog', async () => {
+    const { document, body, dialogs } = makeFakeDom();
+    const dialogModule = createShotDetailsDialogModule({ document });
+    let resolveImport;
+    const importPending = new Promise(resolve => { resolveImport = resolve; });
+    const s = { id: 's1', workflow: { context: { coffeeName: 'Red Brick' } } };
+    const h = createOpenCurrentShotDetails({
+        shots: [s], currentShotIndex: 0, dialInAvailable: false,
+        getPlugins: () => [DIALIN_PLUGIN],
+        recommendationBody: { shotId: 's1', recommendation: stored },
+        loadShotDetailsDialog: () => importPending.then(() => dialogModule),
+    });
+
+    const first = h.open();
+    const second = h.open();
+    assert.equal(dialogs.length, 0, 'both taps wait on the import');
+    resolveImport();
+    await Promise.all([first, second]);
+    assert.equal(dialogs.length, 1, 'only one modal is created');
+    assert.equal(dialogs[0].showCalls, 1);
+    assert.equal(body.children.length, 1);
 });
 
 test('dial-in recommendation request: shotId query, 404 or network failure adds nothing', async () => {

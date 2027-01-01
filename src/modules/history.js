@@ -552,9 +552,17 @@ async function openCurrentShotDetails() {
         showToast(getTranslation('No shot selected'), 2400, 'warning');
         return;
     }
-    const recommendation = dialInAvailable
-        ? getDialInRecommendation(shot.id).then(body => dialInRecommendationRows(pickDialInRecommendation(body, shot.id)))
-        : null;
+    const recommendation = (async () => {
+        try {
+            dialInAvailable = !!findAssistedDialInPlugin(await getPlugins());
+            if (!dialInAvailable) return [];
+            const body = await getDialInRecommendation(shot.id);
+            return dialInRecommendationRows(pickDialInRecommendation(body, shot.id));
+        } catch {
+            dialInAvailable = false;
+            return [];
+        }
+    })();
     const { openShotDetails } = await import('./shot-details-dialog.js');
     await openShotDetails(getTranslation('Shot details'), shotDetailRows(shot), recommendation);
 }
