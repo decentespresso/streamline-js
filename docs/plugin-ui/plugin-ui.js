@@ -3,7 +3,7 @@
   var q = new URLSearchParams(location.search), root = document.documentElement;
   var lang = (q.get("lang") || "en").toLowerCase().split("-")[0];
   var strings = {de: {Back: "Zurück", Next: "Weiter", Done: "Fertig", Show: "Anzeigen", Hide: "Verbergen", "Step {n} of {m}": "Schritt {n} von {m}"}};
-  var embedded = q.get("embed") === "1", fit = false;
+  var embedded = q.get("embed") === "1", fit = false, lastSize = null;
   var parentPost = function (msg) { if (window.parent !== window) window.parent.postMessage(msg, "*"); };
   var pu = {
     lang: lang, embedded: embedded, params: q,
@@ -22,7 +22,10 @@
     size: function () {
       if (!fit) return;
       var r = (document.querySelector(".pu-page") || document.body).getBoundingClientRect();
-      parentPost({type: "streamline:size", width: Math.ceil(r.width), height: Math.ceil(r.height)});
+      var width = Math.ceil(r.width), height = Math.ceil(r.height), key = width + "x" + height;
+      if (key === lastSize) return;
+      lastSize = key;
+      parentPost({type: "streamline:size", width: width, height: height});
     },
     done: async function () {
       if (window.parent !== window) return parentPost({type: "streamline:close"});
@@ -71,13 +74,14 @@
       var steps = Array.prototype.slice.call(container.querySelectorAll("[data-pu-step]")), i = 0;
       if (!steps.length) return {show: function () {}, get index() { return -1; }};
       var back = container.querySelector("[data-pu-back]"), next = container.querySelector("[data-pu-next]"), bar = container.querySelector("[data-pu-stepper]");
-      var shown = 0;
+      var shown = 0, run = 0;
       function show(n) {
         i = n;
         shown += 1;
+        run += 1;
         steps.forEach(function (s, k) { s.hidden = k !== i; });
         if (back) back.disabled = i === 0;
-        if (next) next.hidden = i === steps.length - 1;
+        if (next) { next.hidden = i === steps.length - 1; next.disabled = false; }
         if (bar) bar.innerHTML = steps.map(function (_, k) { return "<i class=\"" + (k <= i ? "on" : "") + "\"></i>"; }).join("") + "<span></span>";
         if (bar) bar.lastChild.textContent = pu.t("Step {n} of {m}", {n: i + 1, m: steps.length});
         var h = steps[i].querySelector("h2"); if (h) { h.tabIndex = -1; h.focus(); }
@@ -85,12 +89,12 @@
       }
       if (back) back.addEventListener("click", function () { if (i > 0) show(i - 1); });
       if (next) next.addEventListener("click", async function () {
-        var at = i, version = shown;
+        var at = i, version = shown, active = ++run;
         next.disabled = true;
         try {
           if (onNext && (await onNext(at, steps[at])) === false) return;
           if (i === at && version === shown) show(Math.min(at + 1, steps.length - 1));
-        } finally { next.disabled = false; }
+        } finally { if (active === run) next.disabled = false; }
       });
       show(0);
       return {show: show, get index() { return i; }};
