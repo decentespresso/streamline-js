@@ -8,8 +8,9 @@
   var pu = {
     lang: lang, embedded: embedded, params: q,
     t: function (key, vars) {
-      var s = (strings[lang] && strings[lang][key]) || key;
-      return s.replace(/\{(\w+)\}/g, function (_, k) { return vars && k in vars ? vars[k] : "{" + k + "}"; });
+      var table = strings[lang];
+      var s = table && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : key;
+      return String(s).replace(/\{(\w+)\}/g, function (_, k) { return vars && k in vars ? vars[k] : "{" + k + "}"; });
     },
     init: function (opts) {
       opts = opts || {};

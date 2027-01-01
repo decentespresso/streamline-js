@@ -217,6 +217,10 @@ function loadKit(query = '', { parent = null, fetchImpl = null } = {}) {
     kit.pu.init();
     assert.deepEqual(plain(readyMessages), [[{ type: 'streamline:ready' }, '*']], 'embed=1 posts ready to the host');
 
+    kit = loadKit('');
+    for (const key of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+        assert.equal(kit.pu.t(key), key, `untranslated ${key} falls back to the key`);
+    }
     const emptyContainer = { querySelectorAll() { return []; }, querySelector() { return null; } };
     const emptyWizard = loadKit('').pu.wizard(emptyContainer);
     assert.equal(emptyWizard.index, -1);
